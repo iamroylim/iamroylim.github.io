@@ -72,8 +72,13 @@ function initCategoryTabs(): void {
       tab.setAttribute('aria-pressed', String(isSelected));
     }
 
+    const hideFeaturedInAll = cards.length > 3;
     for (const card of cards) {
-      const match = active === '全部' || card.dataset.postCategory === active;
+      const isFeatured = card.dataset.featuredCard === 'true';
+      const match =
+        active === '全部'
+          ? !(hideFeaturedInAll && isFeatured)
+          : card.dataset.postCategory === active;
       card.hidden = !match;
       if (match) visibleCount += 1;
     }

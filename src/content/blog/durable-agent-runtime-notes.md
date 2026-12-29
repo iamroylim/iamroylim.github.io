@@ -1,10 +1,11 @@
 ---
 title: 可持久化 Agent Runtime 的三个工程边界
 description: 从控制面与执行面解耦、不可变检查点到分层沙箱，拆解长程 AI Agent 在生产环境里真正容易出问题的环节。
-pubDate: 2026-12-26
+pubDate: 2026-12-29
 category: Agent
 tags: [AI Agent, Runtime, TypeScript]
 coverTheme: agent
+featured: true
 ---
 
 很多 Agent 原型在本地跑通只需要几十行代码：一个 `while` 循环、几条工具定义、一次模型调用。但一旦任务从十秒钟拉长到几十分钟，甚至需要在进程重启、网络抖动或人工审批后继续推进，玩具循环就会迅速暴露出三个结构性边界。

@@ -29,7 +29,9 @@ interface Props {
 
 const { post, related } = Astro.props;
 const { Content, headings } = await render(post);
-const tocHeadings = headings.filter((h) => h.depth === 2 || h.depth === 3);
+const tocHeadings = headings
+  .filter((h) => h.depth === 2 || h.depth === 3)
+  .map((h) => ({ ...h, text: h.text.replace(/#$/, '').trim() }));
 const readingMinutes = estimateReadingMinutes(post.body);
 const isoDate = post.data.pubDate.toISOString().slice(0, 10);
 

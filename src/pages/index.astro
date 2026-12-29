@@ -89,33 +89,38 @@ const jsonLd = {
       {posts.length > 0 ? (
         <>
           <div class="posts-grid" data-posts-grid>
-            {posts.map((post) => (
-              <a
-                class="post-card"
-                href={`/posts/${post.id}/`}
-                data-post-category={post.data.category}
-              >
-                <div class="post-card-media">
-                  <CoverArt
-                    cover={post.data.cover}
-                    coverAlt={post.data.coverAlt}
-                    coverTheme={resolveCoverTheme(post)}
-                    category={post.data.category}
-                    title={post.data.title}
-                  />
-                </div>
-                <div class="post-card-body">
-                  <h3 class="post-card-title">{post.data.title}</h3>
-                  <div class="meta-line post-card-meta">
-                    <span>{post.data.category}</span>
-                    <span class="meta-dot" aria-hidden="true">·</span>
-                    <time datetime={post.data.pubDate.toISOString().slice(0, 10)}>
-                      {formatZhDate(post.data.pubDate)}
-                    </time>
+            {posts.map((post) => {
+              const isFeatured = featuredPost?.id === post.id;
+              return (
+                <a
+                  class="post-card"
+                  href={`/posts/${post.id}/`}
+                  data-post-category={post.data.category}
+                  data-featured-card={isFeatured ? 'true' : undefined}
+                  hidden={isFeatured && posts.length > 3 ? true : undefined}
+                >
+                  <div class="post-card-media">
+                    <CoverArt
+                      cover={post.data.cover}
+                      coverAlt={post.data.coverAlt}
+                      coverTheme={resolveCoverTheme(post)}
+                      category={post.data.category}
+                      title={post.data.title}
+                    />
                   </div>
-                </div>
-              </a>
-            ))}
+                  <div class="post-card-body">
+                    <h3 class="post-card-title">{post.data.title}</h3>
+                    <div class="meta-line post-card-meta">
+                      <span>{post.data.category}</span>
+                      <span class="meta-dot" aria-hidden="true">·</span>
+                      <time datetime={post.data.pubDate.toISOString().slice(0, 10)}>
+                        {formatZhDate(post.data.pubDate)}
+                      </time>
+                    </div>
+                  </div>
+                </a>
+              );
+            })}
           </div>
 
           <div class="empty-state" data-empty-state role="status" hidden>

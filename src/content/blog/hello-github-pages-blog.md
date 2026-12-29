@@ -1,11 +1,11 @@
 ---
 title: 用 Astro 与 GitHub Pages 搭建极简个人博客
 description: 从零成本托管、纯 Markdown 写作流，到在 GitHub Pages 上自由编写自定义 CSS 样式与轻量 JavaScript 交互。
-pubDate: 2026-12-29
+pubDate: 2026-12-27
 category: 随笔
 tags: [Astro, GitHub Pages, 博客]
 coverTheme: system
-featured: true
+featured: false
 ---
 
 写技术博客最容易半途而废的原因，往往不是没东西写，而是维护成本太高：服务器续费、数据库升级、后台编辑器迁移，或者为了发一篇笔记折腾半天部署环境。
