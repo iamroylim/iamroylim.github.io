@@ -1,5 +1,14 @@
 ---
-export type CoverTheme = 'agent' | 'context' | 'growth' | 'seo' | 'system' | 'notes';
+export type CoverTheme =
+  | 'agent'
+  | 'context'
+  | 'growth'
+  | 'seo'
+  | 'system'
+  | 'notes'
+  | 'stream'
+  | 'git-session'
+  | 'multimodal';
 
 interface Props {
   cover?: string;
@@ -249,6 +258,121 @@ const uid = `${coverTheme}-${Math.abs(
         <text x="556" y="308" fill="#a3a3a3" font-size="10">STAGE 04</text>
         <text x="556" y="328" fill="#ffffff" font-weight="600">Money Page</text>
       </g>
+    </svg>
+  ) : coverTheme === 'stream' ? (
+    <svg
+      class="cover-svg"
+      viewBox="0 0 800 450"
+      preserveAspectRatio="xMidYMid slice"
+      role="img"
+      aria-label={alt}
+      xmlns="http://www.w3.org/2000/svg"
+    >
+      <defs>
+        <linearGradient id={`${uid}-bg`} x1="0" y1="0" x2="1" y2="1">
+          <stop offset="0%" stop-color="#0f1420" />
+          <stop offset="100%" stop-color="#1a2234" />
+        </linearGradient>
+        <radialGradient id={`${uid}-glow`} cx="75%" cy="28%" r="55%">
+          <stop offset="0%" stop-color="#38bdf8" stop-opacity="0.22" />
+          <stop offset="100%" stop-color="#0f1420" stop-opacity="0" />
+        </radialGradient>
+      </defs>
+      <rect width="800" height="450" fill={`url(#${uid}-bg)`} />
+      <rect width="800" height="450" fill={`url(#${uid}-glow)`} />
+      <g stroke="#ffffff" stroke-opacity="0.06" stroke-width="1">
+        <path d="M0 112H800M0 225H800M0 338H800" />
+      </g>
+      <text x="56" y="54" fill="#94a3b8" font-family="JetBrains Mono Variable, ui-monospace, monospace" font-size="12" letter-spacing="1.6">SSE · PUB/SUB · LAST-EVENT-ID</text>
+      <rect x="64" y="114" width="230" height="76" rx="10" fill="#ffffff" fill-opacity="0.06" stroke="#34d399" stroke-opacity="0.55" />
+      <text x="84" y="144" fill="#34d399" font-family="JetBrains Mono Variable, ui-monospace, monospace" font-size="12" font-weight="600">PG tiny_events</text>
+      <text x="84" y="168" fill="#e2e8f0" font-family="JetBrains Mono Variable, ui-monospace, monospace" font-size="12">id: 4 · seq &gt; cursor</text>
+      <rect x="64" y="254" width="230" height="76" rx="10" fill="#ffffff" fill-opacity="0.06" stroke="#38bdf8" stroke-opacity="0.55" />
+      <text x="84" y="284" fill="#38bdf8" font-family="JetBrains Mono Variable, ui-monospace, monospace" font-size="12" font-weight="600">Redis tiny:delta</text>
+      <text x="84" y="308" fill="#e2e8f0" font-family="JetBrains Mono Variable, ui-monospace, monospace" font-size="12">offset === prefix.len</text>
+      <path d="M294 152 C 370 152, 370 222, 444 222" fill="none" stroke="#34d399" stroke-width="2" />
+      <path d="M294 292 C 370 292, 370 222, 444 222" fill="none" stroke="#38bdf8" stroke-width="2" stroke-dasharray="5 4" />
+      <circle cx="444" cy="222" r="6" fill="#ffffff" />
+      <rect x="468" y="164" width="268" height="116" rx="12" fill="#0b0f19" stroke="#ffffff" stroke-opacity="0.22" />
+      <text x="492" y="198" fill="#ffffff" font-family="Inter Variable, system-ui, sans-serif" font-size="18" font-weight="600">Unified SSE Stream</text>
+      <text x="492" y="226" fill="#94a3b8" font-family="JetBrains Mono Variable, ui-monospace, monospace" font-size="12">event: delta · replace: true</text>
+      <text x="492" y="252" fill="#34d399" font-family="JetBrains Mono Variable, ui-monospace, monospace" font-size="12">✓ Zero loss on reconnect</text>
+    </svg>
+  ) : coverTheme === 'git-session' ? (
+    <svg
+      class="cover-svg"
+      viewBox="0 0 800 450"
+      preserveAspectRatio="xMidYMid slice"
+      role="img"
+      aria-label={alt}
+      xmlns="http://www.w3.org/2000/svg"
+    >
+      <rect width="800" height="450" fill="#fbfaf7" />
+      <g stroke="#1a1a1a" stroke-opacity="0.06" stroke-width="1">
+        <path d="M0 90H800M0 180H800M0 270H800M0 360H800" />
+        <path d="M160 0V450M320 0V450M480 0V450M640 0V450" />
+      </g>
+      <text x="56" y="56" fill="#737373" font-family="JetBrains Mono Variable, ui-monospace, monospace" font-size="12" letter-spacing="1.5">GIT-STYLE SESSION · IMMUTABLE SNAPSHOTS</text>
+      <text x="56" y="94" fill="#1a1a1a" font-family="Lora Variable, Georgia, serif" font-size="25" font-weight="600">Parent Lineage &amp; Non-Destructive Undo</text>
+      <path d="M132 250 H322" fill="none" stroke="#1a1a1a" stroke-width="2.5" />
+      <path d="M322 250 C 386 250, 396 172, 474 172 H578" fill="none" stroke="#a3a3a3" stroke-width="2" stroke-dasharray="6 5" />
+      <path d="M322 250 C 392 250, 404 316, 480 316 H638" fill="none" stroke="#0081f2" stroke-width="2.8" />
+      <circle cx="132" cy="250" r="14" fill="#ffffff" stroke="#1a1a1a" stroke-width="2.4" />
+      <circle cx="322" cy="250" r="14" fill="#1a1a19" />
+      <circle cx="516" cy="172" r="13" fill="#ffffff" stroke="#a3a3a3" stroke-width="2" />
+      <circle cx="574" cy="316" r="15" fill="#0081f2" />
+      <circle cx="574" cy="316" r="6" fill="#ffffff" />
+      <text x="132" y="294" text-anchor="middle" fill="#525252" font-family="JetBrains Mono Variable, ui-monospace, monospace" font-size="12">project_files v0</text>
+      <text x="322" y="294" text-anchor="middle" fill="#1a1a1a" font-family="JetBrains Mono Variable, ui-monospace, monospace" font-size="12" font-weight="600">run-1 (done)</text>
+      <rect x="546" y="156" width="144" height="32" rx="7" fill="#f1f0ec" stroke="#d4d4d0" />
+      <text x="618" y="176" text-anchor="middle" fill="#737373" font-family="JetBrains Mono Variable, ui-monospace, monospace" font-size="11.5">run-2 · undone</text>
+      <rect x="608" y="298" width="128" height="36" rx="8" fill="#1a1a19" />
+      <text x="672" y="320" text-anchor="middle" fill="#ffffff" font-family="JetBrains Mono Variable, ui-monospace, monospace" font-size="12" font-weight="600">run-3 ◀ HEAD</text>
+      <text x="56" y="400" fill="#737373" font-family="JetBrains Mono Variable, ui-monospace, monospace" font-size="12">PG: WITH RECURSIVE lineage()  ·  OSS: .json.gz snapshot ptr</text>
+    </svg>
+  ) : coverTheme === 'multimodal' ? (
+    <svg
+      class="cover-svg"
+      viewBox="0 0 800 450"
+      preserveAspectRatio="xMidYMid slice"
+      role="img"
+      aria-label={alt}
+      xmlns="http://www.w3.org/2000/svg"
+    >
+      <defs>
+        <linearGradient id={`${uid}-bg`} x1="0" y1="0" x2="1" y2="1">
+          <stop offset="0%" stop-color="#ebe8f2" />
+          <stop offset="55%" stop-color="#f3efe8" />
+          <stop offset="100%" stop-color="#e4ebf4" />
+        </linearGradient>
+        <filter id={`${uid}-shadow`} x="-8%" y="-8%" width="116%" height="124%">
+          <feDropShadow dx="0" dy="12" stdDeviation="16" flood-color="#1a1c2b" flood-opacity="0.09" />
+        </filter>
+      </defs>
+      <rect width="800" height="450" fill={`url(#${uid}-bg)`} />
+      <g filter={`url(#${uid}-shadow)`}>
+        <rect x="74" y="82" width="652" height="286" rx="16" fill="#ffffff" stroke="#1a1a1a" stroke-opacity="0.08" />
+      </g>
+      <text x="112" y="126" fill="#737373" font-family="JetBrains Mono Variable, ui-monospace, monospace" font-size="11.5" letter-spacing="1.4">ASSET REFERENCE · MICROVM EVOLUTION</text>
+      <text x="112" y="160" fill="#1a1a1a" font-family="Inter Variable, system-ui, sans-serif" font-size="22" font-weight="600">Zero-Copy Media &amp; Resumable Sandboxes</text>
+      <g font-family="JetBrains Mono Variable, ui-monospace, monospace">
+        <rect x="112" y="196" width="166" height="124" rx="10" fill="#f8f8f7" stroke="#1a1a1a" stroke-opacity="0.09" />
+        <text x="130" y="226" fill="#737373" font-size="10.5">01 · UPLOAD</text>
+        <text x="130" y="252" fill="#1a1a1a" font-size="13" font-weight="600">Presigned PUT</text>
+        <text x="130" y="276" fill="#525252" font-size="11">Direct to OSS</text>
+        <text x="130" y="296" fill="#0081f2" font-size="11">Bypass Control</text>
+        <rect x="316" y="196" width="166" height="124" rx="10" fill="#1a1a19" />
+        <text x="334" y="226" fill="#a3a3a3" font-size="10.5">02 · SNAPSHOT</text>
+        <text x="334" y="252" fill="#ffffff" font-size="13" font-weight="600">asset_id ptr</text>
+        <text x="334" y="276" fill="#d4d4d4" font-size="11">sha256 dedupe</text>
+        <text x="334" y="296" fill="#60a5fa" font-size="11">1× binary copy</text>
+        <rect x="520" y="196" width="166" height="124" rx="10" fill="#f8f8f7" stroke="#1a1a1a" stroke-opacity="0.09" />
+        <text x="538" y="226" fill="#737373" font-size="10.5">03 · SANDBOX</text>
+        <text x="538" y="252" fill="#1a1a1a" font-size="13" font-weight="600">Pause / Resume</text>
+        <text x="538" y="276" fill="#525252" font-size="11">MicroVM + NAS</text>
+        <text x="538" y="296" fill="#047857" font-size="11">Keep dev server</text>
+      </g>
+      <path d="M278 258H308M482 258H512" stroke="#1a1a1a" stroke-opacity="0.35" stroke-width="1.8" stroke-linecap="round" />
     </svg>
   ) : coverTheme === 'system' ? (
     <svg
