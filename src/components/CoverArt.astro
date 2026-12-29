@@ -1,5 +1,5 @@
 ---
-export type CoverTheme = 'agent' | 'context' | 'growth' | 'system' | 'notes';
+export type CoverTheme = 'agent' | 'context' | 'growth' | 'seo' | 'system' | 'notes';
 
 interface Props {
   cover?: string;
@@ -79,35 +79,35 @@ const uid = `${coverTheme}-${Math.abs(
         fill="#ffffff"
         fill-opacity="0.72"
         font-family="Inter Variable, system-ui, sans-serif"
-        font-size="22"
+        font-size="21"
         font-weight="400"
         letter-spacing="-0.2"
       >
-        Engineering Notes
+        Architecture Deep Dive
       </text>
       <text
         x="400"
-        y="250"
+        y="252"
         text-anchor="middle"
         fill="#ffffff"
         font-family="Inter Variable, system-ui, sans-serif"
-        font-size="44"
+        font-size="48"
         font-weight="600"
         letter-spacing="-1.2"
       >
-        Durable Agent Runtime
+        Tiny Agent
       </text>
       <text
         x="400"
-        y="292"
+        y="294"
         text-anchor="middle"
         fill="#c5d9ff"
-        fill-opacity="0.72"
+        fill-opacity="0.75"
         font-family="JetBrains Mono Variable, ui-monospace, monospace"
         font-size="13"
         letter-spacing="1.6"
       >
-        CONTROL · CHECKPOINT · SANDBOX
+        CONTROL · PG · OSS · REDIS · SANDBOX
       </text>
     </svg>
   ) : coverTheme === 'context' ? (
@@ -197,6 +197,58 @@ const uid = `${coverTheme}-${Math.abs(
       <text x="322" y="394" text-anchor="middle" fill="#8c8c8c" font-family="JetBrains Mono Variable, ui-monospace, monospace" font-size="11">CI GATE</text>
       <text x="506" y="394" text-anchor="middle" fill="#8c8c8c" font-family="JetBrains Mono Variable, ui-monospace, monospace" font-size="11">REDIRECT</text>
       <text x="678" y="394" text-anchor="middle" fill="#1a1a1a" font-family="JetBrains Mono Variable, ui-monospace, monospace" font-size="11" font-weight="600">VERIFIED</text>
+    </svg>
+  ) : coverTheme === 'seo' ? (
+    <svg
+      class="cover-svg"
+      viewBox="0 0 800 450"
+      preserveAspectRatio="xMidYMid slice"
+      role="img"
+      aria-label={alt}
+      xmlns="http://www.w3.org/2000/svg"
+    >
+      <defs>
+        <linearGradient id={`${uid}-bg`} x1="0" y1="0" x2="1" y2="1">
+          <stop offset="0%" stop-color="#f4f8f6" />
+          <stop offset="55%" stop-color="#edf5f0" />
+          <stop offset="100%" stop-color="#e5efe9" />
+        </linearGradient>
+        <filter id={`${uid}-card-shadow`} x="-8%" y="-8%" width="116%" height="124%">
+          <feDropShadow dx="0" dy="10" stdDeviation="14" flood-color="#132a1e" flood-opacity="0.09" />
+        </filter>
+      </defs>
+      <rect width="800" height="450" fill={`url(#${uid}-bg)`} />
+      <g stroke="#1b3a2b" stroke-opacity="0.06" stroke-width="1">
+        <path d="M0 90H800M0 180H800M0 270H800M0 360H800" />
+        <path d="M160 0V450M320 0V450M480 0V450M640 0V450" />
+      </g>
+      <g filter={`url(#${uid}-card-shadow)`}>
+        <rect x="96" y="74" width="608" height="302" rx="14" fill="#ffffff" stroke="#1b3a2b" stroke-opacity="0.09" />
+      </g>
+      <rect x="132" y="108" width="536" height="40" rx="20" fill="#f5f7f6" stroke="#1b3a2b" stroke-opacity="0.1" />
+      <circle cx="158" cy="128" r="6.5" fill="none" stroke="#10b981" stroke-width="2" />
+      <line x1="163" y1="133" x2="167" y2="137" stroke="#10b981" stroke-width="2" stroke-linecap="round" />
+      <text x="182" y="133" fill="#1a1a1a" font-family="JetBrains Mono Variable, ui-monospace, monospace" font-size="13.5">ai product demo video generator</text>
+      <rect x="576" y="116" width="78" height="24" rx="12" fill="#10b981" fill-opacity="0.14" />
+      <text x="615" y="132" text-anchor="middle" fill="#047857" font-family="JetBrains Mono Variable, ui-monospace, monospace" font-size="11" font-weight="600">INTENT ✓</text>
+      <text x="136" y="182" fill="#047857" font-family="JetBrains Mono Variable, ui-monospace, monospace" font-size="11.5">https://example.com/studio/tools/ai-product-demo-video-generator/</text>
+      <text x="136" y="212" fill="#0081f2" font-family="Inter Variable, system-ui, sans-serif" font-size="21" font-weight="600">AI Product Demo Video Generator | Studio</text>
+      <text x="136" y="238" fill="#525252" font-family="Inter Variable, system-ui, sans-serif" font-size="13.5">Turn screenshots into 60s demos in 3 steps · Self-canonical · Money Page Funnel</text>
+      <line x1="136" y1="264" x2="664" y2="264" stroke="#1a1a1a" stroke-opacity="0.08" />
+      <g font-family="JetBrains Mono Variable, ui-monospace, monospace" font-size="11">
+        <rect x="136" y="286" width="118" height="54" rx="8" fill="#f8faf9" stroke="#1b3a2b" stroke-opacity="0.08" />
+        <text x="148" y="308" fill="#737373" font-size="10">STAGE 01</text>
+        <text x="148" y="328" fill="#1a1a1a" font-weight="600">Intent Cluster</text>
+        <rect x="272" y="286" width="118" height="54" rx="8" fill="#f8faf9" stroke="#1b3a2b" stroke-opacity="0.08" />
+        <text x="284" y="308" fill="#737373" font-size="10">STAGE 02</text>
+        <text x="284" y="328" fill="#1a1a1a" font-weight="600">Tech Index</text>
+        <rect x="408" y="286" width="118" height="54" rx="8" fill="#f8faf9" stroke="#1b3a2b" stroke-opacity="0.08" />
+        <text x="420" y="308" fill="#737373" font-size="10">STAGE 03</text>
+        <text x="420" y="328" fill="#1a1a1a" font-weight="600">Info Gain</text>
+        <rect x="544" y="286" width="120" height="54" rx="8" fill="#1a1a19" />
+        <text x="556" y="308" fill="#a3a3a3" font-size="10">STAGE 04</text>
+        <text x="556" y="328" fill="#ffffff" font-weight="600">Money Page</text>
+      </g>
     </svg>
   ) : coverTheme === 'system' ? (
     <svg

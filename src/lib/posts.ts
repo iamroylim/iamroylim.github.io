@@ -43,7 +43,7 @@ export function getCategories(posts: BlogPost[]): string[] {
   return categories;
 }
 
-const FALLBACK_THEMES: CoverTheme[] = ['agent', 'context', 'growth', 'system', 'notes'];
+const FALLBACK_THEMES: CoverTheme[] = ['agent', 'context', 'growth', 'seo', 'system', 'notes'];
 
 export function resolveCoverTheme(post: BlogPost): CoverTheme {
   if (post.data.coverTheme) return post.data.coverTheme;

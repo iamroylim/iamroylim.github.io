@@ -1,7 +1,7 @@
 ---
 title: 增长基础设施笔记：把埋点契约与归因校验前置到 CI
 description: 为什么数据口径漂移和隐私字段误报往往不是分析阶段的问题，以及如何用离线契约检查把它们挡在上线之前。
-pubDate: 2026-12-22
+pubDate: 2026-12-24
 category: 增长
 tags: [增长工程, 埋点, Cloudflare Workers]
 coverTheme: growth

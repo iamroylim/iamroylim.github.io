@@ -899,10 +899,12 @@ svg {
 }
 
 .prose img {
+  width: 100%;
   max-width: 100%;
   height: auto;
   border-radius: var(--radius-md);
   border: 1px solid var(--border-light);
+  box-shadow: 0 2px 12px rgba(0, 0, 0, 0.045);
   margin: 32px auto;
 }
 

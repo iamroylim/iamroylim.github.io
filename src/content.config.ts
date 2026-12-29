@@ -13,7 +13,7 @@ const blog = defineCollection({
     tags: z.array(z.string()).default([]),
     cover: z.string().optional(),
     coverAlt: z.string().optional(),
-    coverTheme: z.enum(['agent', 'context', 'growth', 'system', 'notes']).optional(),
+    coverTheme: z.enum(['agent', 'context', 'growth', 'seo', 'system', 'notes']).optional(),
     featured: z.boolean().default(false),
     draft: z.boolean().default(false),
   }),
