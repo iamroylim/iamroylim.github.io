@@ -85,6 +85,23 @@ export default defineConfig({
     shikiConfig: {
       theme: editorialLightTheme,
       wrap: false,
+      transformers: [
+        {
+          name: 'codeblock-meta-title',
+          pre(node) {
+            const raw = this.options.meta?.__raw ?? '';
+            const match = raw.match(/title="([^"]+)"/) ?? raw.match(/title='([^']+)'/);
+            if (match?.[1]) {
+              node.properties['data-title'] = match[1];
+            }
+            const lang = String(this.options.lang ?? '').toLowerCase();
+            const lineCount = this.source ? this.source.trimEnd().split('\n').length : 0;
+            if (lineCount >= 4 && !['text', 'plaintext', 'txt'].includes(lang)) {
+              this.addClassToHast(node, 'has-lines');
+            }
+          },
+        },
+      ],
     },
   },
 });

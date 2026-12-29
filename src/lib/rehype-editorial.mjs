@@ -122,11 +122,12 @@ export function rehypeCodeblockFrame() {
       }
 
       let rawLang = node.properties?.dataLanguage || node.properties?.['data-language'];
-      if (!rawLang) {
-        const codeChild = node.children?.find(
-          (c) => c.type === 'element' && c.tagName === 'code'
-        );
-        const classNames = codeChild?.properties?.className;
+      const rawTitle = node.properties?.dataTitle || node.properties?.['data-title'];
+      const codeChild = node.children?.find(
+        (c) => c.type === 'element' && c.tagName === 'code'
+      );
+      if (!rawLang && codeChild) {
+        const classNames = codeChild.properties?.className;
         if (Array.isArray(classNames)) {
           const langClass = classNames.find((c) => String(c).startsWith('language-'));
           if (langClass) {
@@ -135,12 +136,36 @@ export function rehypeCodeblockFrame() {
         }
       }
 
-      // Let the editorial paper background shine through without Shiki's inline background-color
+      // Let the editorial code surface shine through without Shiki's inline background-color
       if (typeof node.properties?.style === 'string') {
         node.properties.style = node.properties.style
           .replace(/background-color\s*:[^;]+;?/gi, '')
           .trim();
       }
+
+      const langLabel = formatLanguageLabel(rawLang);
+      const headLeftChildren = [
+        {
+          type: 'element',
+          tagName: 'span',
+          properties: { className: ['cb-dots'], ariaHidden: 'true' },
+          children: [
+            { type: 'element', tagName: 'i', properties: {}, children: [] },
+            { type: 'element', tagName: 'i', properties: {}, children: [] },
+            { type: 'element', tagName: 'i', properties: {}, children: [] },
+          ],
+        },
+        ...(rawTitle
+          ? [
+              {
+                type: 'element',
+                tagName: 'span',
+                properties: { className: ['cb-title'] },
+                children: [{ type: 'text', value: String(rawTitle) }],
+              },
+            ]
+          : []),
+      ];
 
       parent.children[index] = {
         type: 'element',
@@ -154,19 +179,32 @@ export function rehypeCodeblockFrame() {
             children: [
               {
                 type: 'element',
-                tagName: 'span',
-                properties: {},
-                children: [{ type: 'text', value: formatLanguageLabel(rawLang) }],
+                tagName: 'div',
+                properties: { className: ['cb-meta'] },
+                children: headLeftChildren,
               },
               {
                 type: 'element',
-                tagName: 'button',
-                properties: {
-                  className: ['cb-copy'],
-                  type: 'button',
-                  ariaLabel: '复制代码',
-                },
-                children: [{ type: 'text', value: '复制' }],
+                tagName: 'div',
+                properties: { className: ['cb-tools'] },
+                children: [
+                  {
+                    type: 'element',
+                    tagName: 'span',
+                    properties: { className: ['cb-lang'] },
+                    children: [{ type: 'text', value: langLabel }],
+                  },
+                  {
+                    type: 'element',
+                    tagName: 'button',
+                    properties: {
+                      className: ['cb-copy'],
+                      type: 'button',
+                      ariaLabel: '复制代码',
+                    },
+                    children: [{ type: 'text', value: '复制' }],
+                  },
+                ],
               },
             ],
           },

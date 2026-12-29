@@ -1,0 +1,107 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 960 540" width="960" height="540" role="img" aria-label="父子 Agent 编排边界、七维运行透视与 20 项故障注入验收闭环">
+  <defs>
+    <style>
+      .sans { font-family: -apple-system, BlinkMacSystemFont, "PingFang SC", "Hiragino Sans GB", "Microsoft YaHei", sans-serif; }
+      .mono { font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; }
+      .h1:not([fill]) { fill: #1a1a1a; }
+      .h1 { font-size: 16px; font-weight: 700; }
+      .h2:not([fill]) { fill: #1a1a1a; }
+      .h2 { font-size: 13.5px; font-weight: 600; }
+      .sub:not([fill]) { fill: #525252; }
+      .sub { font-size: 11.5px; }
+      .muted:not([fill]) { fill: #737373; }
+      .muted { font-size: 11px; }
+      .tag { font-size: 11px; font-weight: 600; }
+    </style>
+    <marker id="arr-ink" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6.5" markerHeight="6.5" orient="auto">
+      <path d="M0 1L9 5L0 9Z" fill="#3f3f46" />
+    </marker>
+    <marker id="arr-green" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6.5" markerHeight="6.5" orient="auto">
+      <path d="M0 1L9 5L0 9Z" fill="#047857" />
+    </marker>
+  </defs>
+
+  <rect width="960" height="540" rx="14" fill="#ffffff" />
+  <rect x="0.5" y="0.5" width="959" height="539" rx="13.5" fill="none" stroke="#e7e5e0" />
+
+  <text x="32" y="38" class="sans h1">一、受控多 Agent 编排（Orchestrator-Workers）：有限并发、只读交集、Span 原子归并</text>
+
+  <!-- Parent Agent -->
+  <rect x="32" y="60" width="242" height="196" rx="10" fill="#1a1a19" />
+  <text x="50" y="88" class="mono tag" fill="#93c5fd">Parent Agent (主循环)</text>
+  <rect x="48" y="102" width="210" height="54" rx="7" fill="#ffffff" fill-opacity="0.09" />
+  <text x="60" y="122" class="mono tag" fill="#ffffff">update_plan(revision)</text>
+  <text x="60" y="142" class="sans muted" fill="#d4d4d4">最多 12 项 · 同刻仅 1 项进行中</text>
+  <rect x="48" y="166" width="210" height="72" rx="7" fill="#ffffff" fill-opacity="0.09" />
+  <text x="60" y="186" class="mono tag" fill="#fde68a">delegate_agents(tasks)</text>
+  <text x="60" y="204" class="sans muted" fill="#d4d4d4">每批 ≤4 项 · 并发默认 2 · 批限 60s</text>
+  <text x="60" y="222" class="sans muted" fill="#fca5a5">仅父 Agent 持有写文件与审批权</text>
+
+  <!-- Subagents -->
+  <rect x="324" y="60" width="278" height="90" rx="10" fill="#faf9f6" stroke="#d4d4d0" />
+  <text x="342" y="84" class="mono h2">Subagent #1 · 独立 runLoop</text>
+  <text x="342" y="104" class="sans sub">只读交集：list / read / load_skill / check_js</text>
+  <text x="342" y="124" class="sans muted">独立临时目录 · 默认 4 步 · 超时 20s · 不继承审批</text>
+  <text x="342" y="140" class="sans muted">看不到父对话与兄弟结果（防注意力污染）</text>
+
+  <rect x="324" y="166" width="278" height="90" rx="10" fill="#faf9f6" stroke="#d4d4d0" />
+  <text x="342" y="190" class="mono h2">Subagent #2 · 独立 runLoop</text>
+  <text x="342" y="210" class="sans sub">同一冻结路由 · 独立 agent Span 树</text>
+  <text x="342" y="230" class="sans muted">答案截断 ≤1500 字符按序返回父 Agent</text>
+  <text x="342" y="246" class="sans muted">父取消立即中断全部子任务并返回 interrupted</text>
+
+  <!-- Trace Merge -->
+  <rect x="652" y="60" width="276" height="196" rx="10" fill="#f7fbf9" stroke="#10b981" />
+  <text x="670" y="88" class="sans h2" fill="#065f46">Span 树与检查点原子提交</text>
+  <text x="670" y="114" class="mono sub" fill="#065f46">parent: a{epoch}/t{step}</text>
+  <text x="684" y="136" class="mono muted">├─ agent: sub-1 (read_file)</text>
+  <text x="684" y="156" class="mono muted">└─ agent: sub-2 (check_js)</text>
+  <line x1="670" y1="174" x2="910" y2="174" stroke="#bbf7d0" />
+  <text x="670" y="198" class="sans muted">• 子任务不直接写 PG，返回 teamSpans</text>
+  <text x="670" y="216" class="sans muted">• 父 Worker 在 owned() 事务内统一落库</text>
+  <text x="670" y="234" class="sans muted">• 观测异常走 SAVEPOINT 回滚，不毁业务</text>
+
+  <!-- Top arrows -->
+  <path d="M274 118H318" stroke="#3f3f46" stroke-width="1.8" marker-end="url(#arr-ink)" />
+  <path d="M274 202H318" stroke="#3f3f46" stroke-width="1.8" marker-end="url(#arr-ink)" />
+  <path d="M602 105H646" stroke="#047857" stroke-width="1.8" marker-end="url(#arr-green)" />
+  <path d="M602 210H646" stroke="#047857" stroke-width="1.8" marker-end="url(#arr-green)" />
+
+  <line x1="32" y1="286" x2="928" y2="286" stroke="#eceae4" />
+
+  <!-- Bottom: 7-View Inspector + 20 Fault Experiments -->
+  <text x="32" y="318" class="sans h1">二、把架构承诺落到实证：七维运行透视 + 20 项可复现故障注入实验</text>
+
+  <!-- 7-View Inspector -->
+  <rect x="32" y="338" width="430" height="176" rx="10" fill="#faf9f6" stroke="#d4d4d0" />
+  <text x="50" y="364" class="sans h2">七维运行透视（/#flow）与三维单步调试（/#debug）</text>
+  <g font-family="ui-monospace, monospace" font-size="11.5">
+    <rect x="50" y="380" width="90" height="32" rx="6" fill="#ffffff" stroke="#d4d4d0" />
+    <text x="95" y="400" text-anchor="middle" fill="#1a1a1a">Message</text>
+    <rect x="150" y="380" width="90" height="32" rx="6" fill="#ffffff" stroke="#d4d4d0" />
+    <text x="195" y="400" text-anchor="middle" fill="#1a1a1a">Worker</text>
+    <rect x="250" y="380" width="90" height="32" rx="6" fill="#ffffff" stroke="#d4d4d0" />
+    <text x="295" y="400" text-anchor="middle" fill="#1a1a1a">Sandbox</text>
+    <rect x="350" y="380" width="94" height="32" rx="6" fill="#ffffff" stroke="#d4d4d0" />
+    <text x="397" y="400" text-anchor="middle" fill="#1a1a1a">Window</text>
+
+    <rect x="50" y="422" width="124" height="32" rx="6" fill="#ecfdf5" stroke="#a7f3d0" />
+    <text x="112" y="442" text-anchor="middle" fill="#065f46">PG 行与表</text>
+    <rect x="184" y="422" width="124" height="32" rx="6" fill="#eff6ff" stroke="#bfdbfe" />
+    <text x="246" y="442" text-anchor="middle" fill="#1d4ed8">Redis Stream</text>
+    <rect x="318" y="422" width="126" height="32" rx="6" fill="#fefce8" stroke="#fde047" />
+    <text x="381" y="442" text-anchor="middle" fill="#a16207">OSS 解压快照</text>
+  </g>
+  <text x="50" y="484" class="sans muted">按步回看裁剪前后 Token、租约记录、沙箱绑定/关闭回执与原始快照</text>
+  <text x="50" y="501" class="sans muted">配套 Promptfoo 矩阵评测 + 独立只读脚本复核最终提交代码</text>
+
+  <!-- 20 Fault Experiments -->
+  <rect x="486" y="338" width="442" height="176" rx="10" fill="#1a1a19" />
+  <text x="504" y="364" class="sans h2" fill="#ffffff">20 项自动化故障注入实验（npm run experiment）</text>
+  <text x="504" y="392" class="mono sub" fill="#6ee7b7">✓ zombie-worker   · 过期 epoch 写入被 owned() 拦截</text>
+  <text x="504" y="414" class="mono sub" fill="#6ee7b7">✓ handoff         · 跨 Worker 审批与断点零重调续跑</text>
+  <text x="504" y="436" class="mono sub" fill="#6ee7b7">✓ object-failure  · OSS 上传失败时 PG 指针原子安全</text>
+  <text x="504" y="458" class="mono sub" fill="#93c5fd">✓ routing / loop  · 503 降级重算 &amp; SHA-256 停滞护栏</text>
+  <text x="504" y="480" class="mono sub" fill="#fde68a">✓ redis-off       · Redis 断连无损退回 PG 轮询收敛</text>
+  <text x="504" y="501" class="sans muted" fill="#a3a3a3">全部基于真实 PGlite / Compose 运行，不靠口头宣称</text>
+</svg>

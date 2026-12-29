@@ -1,17 +1,21 @@
 ---
 import BaseLayout from '../layouts/BaseLayout.astro';
 import CoverArt from '../components/CoverArt.astro';
-import { SITE } from '../config/site';
+import { SERIES_MAP, SITE } from '../config/site';
 import {
+  formatOrder,
   formatZhDate,
   getCategories,
   getPublishedPosts,
+  getSeriesPosts,
   resolveCoverTheme,
 } from '../lib/posts';
 
 const posts = await getPublishedPosts();
 const featuredPost = posts.find((p) => p.data.featured) ?? posts[0];
 const categories = getCategories(posts);
+const flagshipSeries = SERIES_MAP['industrial-agent'];
+const seriesPosts = getSeriesPosts(flagshipSeries.id, posts);
 
 const jsonLd = {
   '@context': 'https://schema.org',
@@ -48,6 +52,14 @@ const jsonLd = {
 
           <div class="featured-body">
             <div class="meta-line">
+              {featuredPost.data.seriesOrder && (
+                <>
+                  <span class="series-tag">
+                    专栏 {formatOrder(featuredPost.data.seriesOrder)}
+                  </span>
+                  <span class="meta-dot" aria-hidden="true">·</span>
+                </>
+              )}
               <span>{featuredPost.data.category}</span>
               <span class="meta-dot" aria-hidden="true">·</span>
               <time datetime={featuredPost.data.pubDate.toISOString().slice(0, 10)}>
@@ -57,6 +69,25 @@ const jsonLd = {
             <h2 class="featured-title">{featuredPost.data.title}</h2>
             <p class="featured-excerpt">{featuredPost.data.description}</p>
           </div>
+        </a>
+      )}
+
+      {seriesPosts.length > 0 && (
+        <a class="series-banner" href="/series/">
+          <div class="series-banner-left">
+            <div class="series-banner-eyebrow">
+              <span>体系专栏</span>
+              <span class="meta-dot" aria-hidden="true">·</span>
+              <span>全 {seriesPosts.length} 篇</span>
+            </div>
+            <div class="series-banner-title">{flagshipSeries.title}</div>
+            <div class="series-banner-flow">
+              宏观全景 → 跨模块连接 → 运行内核 → 状态存储 → 上下文工程 → 模型网关 → 记忆防注入 → 沙箱多模态 → 编排与验证
+            </div>
+          </div>
+          <span class="series-banner-cta">
+            查看完整路线 <span aria-hidden="true">→</span>
+          </span>
         </a>
       )}
     </div>
@@ -111,6 +142,14 @@ const jsonLd = {
                   <div class="post-card-body">
                     <h3 class="post-card-title">{post.data.title}</h3>
                     <div class="meta-line post-card-meta">
+                      {post.data.seriesOrder && (
+                        <>
+                          <span class="series-tag">
+                            专栏 {formatOrder(post.data.seriesOrder)}
+                          </span>
+                          <span class="meta-dot" aria-hidden="true">·</span>
+                        </>
+                      )}
                       <span>{post.data.category}</span>
                       <span class="meta-dot" aria-hidden="true">·</span>
                       <time datetime={post.data.pubDate.toISOString().slice(0, 10)}>

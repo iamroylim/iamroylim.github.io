@@ -14,10 +14,26 @@ const blog = defineCollection({
     cover: z.string().optional(),
     coverAlt: z.string().optional(),
     coverTheme: z
-      .enum(['agent', 'context', 'growth', 'seo', 'system', 'notes', 'stream', 'git-session', 'multimodal'])
+      .enum([
+        'agent',
+        'context',
+        'growth',
+        'seo',
+        'system',
+        'notes',
+        'stream',
+        'git-session',
+        'multimodal',
+        'gateway',
+        'memory',
+        'orchestration',
+      ])
       .optional(),
     featured: z.boolean().default(false),
     draft: z.boolean().default(false),
+    series: z.string().optional(),
+    seriesOrder: z.number().int().positive().optional(),
+    seriesStage: z.string().optional(),
   }),
 });
 

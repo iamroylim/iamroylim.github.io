@@ -1,0 +1,91 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 960 520" width="960" height="520" role="img" aria-label="模型网关路由降级、128K 到 8K 跨窗口重算与失败门禁规则">
+  <defs>
+    <style>
+      .sans { font-family: -apple-system, BlinkMacSystemFont, "PingFang SC", "Hiragino Sans GB", "Microsoft YaHei", sans-serif; }
+      .mono { font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; }
+      .h1:not([fill]) { fill: #1a1a1a; }
+      .h1 { font-size: 16px; font-weight: 700; }
+      .h2:not([fill]) { fill: #1a1a1a; }
+      .h2 { font-size: 13.5px; font-weight: 600; }
+      .sub:not([fill]) { fill: #525252; }
+      .sub { font-size: 11.5px; }
+      .muted:not([fill]) { fill: #737373; }
+      .muted { font-size: 11px; }
+      .tag { font-size: 11px; font-weight: 600; }
+    </style>
+    <marker id="arr-ink" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6.5" markerHeight="6.5" orient="auto">
+      <path d="M0 1L9 5L0 9Z" fill="#3f3f46" />
+    </marker>
+    <marker id="arr-green" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6.5" markerHeight="6.5" orient="auto">
+      <path d="M0 1L9 5L0 9Z" fill="#047857" />
+    </marker>
+    <marker id="arr-red" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6.5" markerHeight="6.5" orient="auto">
+      <path d="M0 1L9 5L0 9Z" fill="#dc2626" />
+    </marker>
+  </defs>
+
+  <rect width="960" height="520" rx="14" fill="#ffffff" />
+  <rect x="0.5" y="0.5" width="959" height="519" rx="13.5" fill="none" stroke="#e7e5e0" />
+
+  <text x="32" y="38" class="sans h1">模型网关路由降级（ADR 0005）：三重计数、跨窗口重算与失败停止门禁</text>
+
+  <!-- Left: Runtime Step -->
+  <rect x="32" y="70" width="176" height="148" rx="10" fill="#1a1a19" />
+  <text x="48" y="98" class="mono tag" fill="#93c5fd">Runtime · step = 1</text>
+  <text x="48" y="122" class="sans sub" fill="#ffffff">先落盘扣 1 步预算</text>
+  <text x="48" y="144" class="sans muted" fill="#d4d4d4">读取入队时冻结的</text>
+  <text x="48" y="162" class="mono muted" fill="#fde68a">context.route</text>
+  <text x="48" y="188" class="sans muted" fill="#9ca3af">整步共享 120s 超时</text>
+  <text x="48" y="204" class="sans muted" fill="#9ca3af">最多发 2 次物理尝试</text>
+
+  <!-- Filter & Attempts -->
+  <rect x="234" y="64" width="408" height="56" rx="9" fill="#f8f8f7" stroke="#d4d4d0" stroke-dasharray="4 3" />
+  <text x="250" y="88" class="mono tag" fill="#737373">候选 0 · text (tools: false)  ━━▶  能力不匹配，直接跳过</text>
+  <text x="250" y="108" class="sans muted">Agent 主循环强制要求支持工具调用，未发任何网络请求</text>
+
+  <!-- Attempt 1 -->
+  <rect x="234" y="138" width="408" height="84" rx="9" fill="#fef2f2" stroke="#fca5a5" />
+  <text x="250" y="162" class="mono h2" style="font-size:12.6px" fill="#991b1b">attempt = 1 · primary (128K · o200k_base)</text>
+  <text x="250" y="184" class="mono sub" fill="#b91c1c">→ 收到明确 HTTP 503 Service Unavailable（无输出）</text>
+  <text x="250" y="206" class="sans muted" fill="#7f1d1d">记录 routes[0] 到 tiny_dispatches · 允许触发唯一一次备选切换</text>
+
+  <!-- Recompile bridge -->
+  <rect x="234" y="246" width="408" height="62" rx="9" fill="#eff6ff" stroke="#93c5fd" />
+  <text x="250" y="270" class="sans h2" fill="#1d4ed8">联动第 05 篇 · 按备用模型重新编译上下文</text>
+  <text x="250" y="292" class="mono muted" fill="#1e40af">128K → 8K 窗口收窄 · 切换 cl100k_base 重算预算与裁剪</text>
+
+  <!-- Attempt 2 -->
+  <rect x="234" y="332" width="408" height="84" rx="9" fill="#f7fbf9" stroke="#10b981" stroke-width="1.5" />
+  <text x="250" y="356" class="mono h2" style="font-size:12.6px" fill="#065f46">attempt = 2 · openai:backup (8K · cl100k_base)</text>
+  <text x="250" y="378" class="mono sub" fill="#047857">→ HTTP 200 · 读到完整 [DONE] 与合法 JSON 参数 ✓</text>
+  <text x="250" y="400" class="sans muted" fill="#065f46">返回给 Runtime 继续推进 · 仍只消耗 1 条逻辑 step，不重置护栏</text>
+
+  <!-- Arrows left/middle -->
+  <path d="M208 144H228" stroke="#3f3f46" stroke-width="1.8" marker-end="url(#arr-ink)" />
+  <path d="M438 222V240" stroke="#dc2626" stroke-width="1.8" marker-end="url(#arr-red)" />
+  <path d="M438 308V326" stroke="#047857" stroke-width="1.8" marker-end="url(#arr-green)" />
+
+  <!-- Right Panel: Strict Switch Gate -->
+  <rect x="664" y="64" width="264" height="352" rx="10" fill="#faf9f6" stroke="#d4d4d0" />
+  <text x="682" y="92" class="sans h2">切换门禁：绝不盲目重试</text>
+  <line x1="682" y1="104" x2="910" y2="104" stroke="#e5e5e0" />
+
+  <rect x="682" y="118" width="228" height="74" rx="8" fill="#ecfdf5" stroke="#a7f3d0" />
+  <text x="696" y="140" class="sans tag" fill="#065f46">✓ 允许切备选（最多 1 次）</text>
+  <text x="696" y="160" class="mono sub" fill="#047857">HTTP 429 / 503</text>
+  <text x="696" y="178" class="sans muted">明确忙碌，尚无任何已产出内容</text>
+
+  <rect x="682" y="208" width="228" height="190" rx="8" fill="#fef2f2" stroke="#fecaca" />
+  <text x="696" y="232" class="sans tag" fill="#b91c1c">✕ 必须立刻停止报错</text>
+  <text x="696" y="256" class="sans sub" fill="#7f1d1d">• 400 / 401 / 403 / 500</text>
+  <text x="708" y="274" class="sans muted">参数或鉴权缺陷须显式暴露</text>
+  <text x="696" y="298" class="sans sub" fill="#7f1d1d">• 超时 / 断网 / 失租 / 取消</text>
+  <text x="708" y="316" class="sans muted">远端状态未知或执行权已变</text>
+  <text x="696" y="340" class="sans sub" fill="#7f1d1d">• 200 建流后中断 / JSON 残缺</text>
+  <text x="708" y="358" class="sans muted">绝不拼接两个模型的半截答案</text>
+  <text x="708" y="376" class="sans muted">绝不执行半条工具参数</text>
+
+  <!-- Bottom counters summary -->
+  <rect x="32" y="440" width="896" height="56" rx="10" fill="#f8f8f7" stroke="#e5e5e0" />
+  <text x="52" y="473" class="mono sub" fill="#1a1a1a">三重正交编号：  epoch (Worker 认领任期)   ·   step (逻辑决策步数)   ·   attempt (同一步物理模型尝试次数)</text>
+</svg>

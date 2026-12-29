@@ -197,9 +197,11 @@ function initCopyActions(): void {
       if (!code) return;
       const ok = await copyText(code);
       if (ok) {
-        btn.textContent = '已复制';
+        btn.textContent = '✓ 已复制';
+        btn.classList.add('is-copied');
         window.setTimeout(() => {
           btn.textContent = '复制';
+          btn.classList.remove('is-copied');
         }, 1400);
       }
     });

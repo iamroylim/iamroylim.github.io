@@ -1,5 +1,6 @@
 import { getCollection, type CollectionEntry } from 'astro:content';
 import type { CoverTheme } from '../components/CoverArt.astro';
+import { SERIES_MAP, type SeriesConfig } from '../config/site';
 
 export type BlogPost = CollectionEntry<'blog'>;
 
@@ -15,6 +16,10 @@ export function formatZhDate(date: Date): string {
   return `${year}年${month}月${day}日`;
 }
 
+export function formatOrder(order: number): string {
+  return String(order).padStart(2, '0');
+}
+
 export function estimateReadingMinutes(markdownBody: string | undefined): number {
   if (!markdownBody) return 1;
   const text = markdownBody
@@ -25,7 +30,9 @@ export function estimateReadingMinutes(markdownBody: string | undefined): number
     .replace(/[#>*_~\-|]/g, ' ');
 
   const cjkChars = (text.match(/[\u4e00-\u9fff\u3400-\u4dbf]/g) ?? []).length;
-  const latinWords = (text.replace(/[\u4e00-\u9fff\u3400-\u4dbf]/g, ' ').match(/[A-Za-z0-9_]+/g) ?? []).length;
+  const latinWords = (
+    text.replace(/[\u4e00-\u9fff\u3400-\u4dbf]/g, ' ').match(/[A-Za-z0-9_]+/g) ?? []
+  ).length;
 
   const minutes = cjkChars / 350 + latinWords / 220;
   return Math.max(1, Math.round(minutes));
@@ -43,6 +50,35 @@ export function getCategories(posts: BlogPost[]): string[] {
   return categories;
 }
 
+export function getSeriesPosts(seriesId: string, posts: BlogPost[]): BlogPost[] {
+  return posts
+    .filter((post) => post.data.series === seriesId)
+    .sort((a, b) => (a.data.seriesOrder ?? 999) - (b.data.seriesOrder ?? 999));
+}
+
+export interface SeriesContext {
+  config: SeriesConfig;
+  posts: BlogPost[];
+  index: number;
+  prev?: BlogPost;
+  next?: BlogPost;
+}
+
+export function getSeriesContext(post: BlogPost, allPosts: BlogPost[]): SeriesContext | undefined {
+  const seriesId = post.data.series;
+  if (!seriesId || !SERIES_MAP[seriesId]) return undefined;
+  const items = getSeriesPosts(seriesId, allPosts);
+  const index = items.findIndex((item) => item.id === post.id);
+  if (index === -1) return undefined;
+  return {
+    config: SERIES_MAP[seriesId],
+    posts: items,
+    index,
+    prev: index > 0 ? items[index - 1] : undefined,
+    next: index < items.length - 1 ? items[index + 1] : undefined,
+  };
+}
+
 const FALLBACK_THEMES: CoverTheme[] = [
   'agent',
   'context',
@@ -53,6 +89,9 @@ const FALLBACK_THEMES: CoverTheme[] = [
   'stream',
   'git-session',
   'multimodal',
+  'gateway',
+  'memory',
+  'orchestration',
 ];
 
 export function resolveCoverTheme(post: BlogPost): CoverTheme {
