@@ -1,0 +1,55 @@
+import { getCollection, type CollectionEntry } from 'astro:content';
+import type { CoverTheme } from '../components/CoverArt.astro';
+
+export type BlogPost = CollectionEntry<'blog'>;
+
+export async function getPublishedPosts(): Promise<BlogPost[]> {
+  const posts = await getCollection('blog', ({ data }) => !data.draft);
+  return posts.sort((a, b) => b.data.pubDate.valueOf() - a.data.pubDate.valueOf());
+}
+
+export function formatZhDate(date: Date): string {
+  const year = date.getFullYear();
+  const month = date.getMonth() + 1;
+  const day = date.getDate();
+  return `${year}年${month}月${day}日`;
+}
+
+export function estimateReadingMinutes(markdownBody: string | undefined): number {
+  if (!markdownBody) return 1;
+  const text = markdownBody
+    .replace(/```[\s\S]*?```/g, ' ')
+    .replace(/`[^`]*`/g, ' ')
+    .replace(/!\[[^\]]*\]\([^)]*\)/g, ' ')
+    .replace(/\[([^\]]*)\]\([^)]*\)/g, '$1')
+    .replace(/[#>*_~\-|]/g, ' ');
+
+  const cjkChars = (text.match(/[\u4e00-\u9fff\u3400-\u4dbf]/g) ?? []).length;
+  const latinWords = (text.replace(/[\u4e00-\u9fff\u3400-\u4dbf]/g, ' ').match(/[A-Za-z0-9_]+/g) ?? []).length;
+
+  const minutes = cjkChars / 350 + latinWords / 220;
+  return Math.max(1, Math.round(minutes));
+}
+
+export function getCategories(posts: BlogPost[]): string[] {
+  const seen = new Set<string>();
+  const categories: string[] = [];
+  for (const post of posts) {
+    if (!seen.has(post.data.category)) {
+      seen.add(post.data.category);
+      categories.push(post.data.category);
+    }
+  }
+  return categories;
+}
+
+const FALLBACK_THEMES: CoverTheme[] = ['agent', 'context', 'growth', 'system', 'notes'];
+
+export function resolveCoverTheme(post: BlogPost): CoverTheme {
+  if (post.data.coverTheme) return post.data.coverTheme;
+  let hash = 0;
+  for (let i = 0; i < post.id.length; i += 1) {
+    hash = (hash * 31 + post.id.charCodeAt(i)) >>> 0;
+  }
+  return FALLBACK_THEMES[hash % FALLBACK_THEMES.length];
+}

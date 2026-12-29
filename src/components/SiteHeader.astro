@@ -1,0 +1,80 @@
+---
+import BrandMark from './BrandMark.astro';
+import { NAV_LINKS, SITE } from '../config/site';
+
+interface Props {
+  currentPath: string;
+}
+
+const { currentPath } = Astro.props;
+
+function isActive(href: string): boolean {
+  if (href === '/') {
+    return currentPath === '/' || currentPath.startsWith('/posts/');
+  }
+  return currentPath.startsWith(href);
+}
+---
+
+<header class="site-header">
+  <div class="header-inner">
+    <a class="brand-link" href="/" aria-label={`${SITE.title} 首页`}>
+      <BrandMark />
+      <span>{SITE.title}</span>
+    </a>
+
+    <nav class="header-nav" aria-label="主导航">
+      {NAV_LINKS.map((item) => (
+        <a
+          class="nav-item"
+          href={item.href}
+          aria-current={isActive(item.href) ? 'page' : undefined}
+        >
+          {item.label}
+        </a>
+      ))}
+    </nav>
+
+    <div class="header-actions">
+      <a
+        class="pill-btn"
+        href={SITE.githubUrl}
+        target="_blank"
+        rel="noopener noreferrer"
+      >
+        <span>GitHub</span>
+        <span aria-hidden="true">↗</span>
+      </a>
+    </div>
+
+    <button
+      type="button"
+      class="mobile-menu-btn"
+      data-menu-toggle
+      aria-expanded="false"
+      aria-controls="mobile-nav-drawer"
+      aria-label="打开导航菜单"
+    >
+      <svg width="20" height="20" viewBox="0 0 20 20" fill="none" aria-hidden="true">
+        <path d="M3 5.5H17M3 10H17M3 14.5H17" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" />
+      </svg>
+    </button>
+  </div>
+
+  <nav id="mobile-nav-drawer" class="mobile-drawer" data-mobile-drawer aria-label="移动端导航">
+    <div class="mobile-drawer-links">
+      {NAV_LINKS.map((item) => (
+        <a
+          href={item.href}
+          aria-current={isActive(item.href) ? 'page' : undefined}
+        >
+          <span>{item.label}</span>
+        </a>
+      ))}
+      <a href={SITE.githubUrl} target="_blank" rel="noopener noreferrer">
+        <span>GitHub</span>
+        <span aria-hidden="true">↗</span>
+      </a>
+    </div>
+  </nav>
+</header>

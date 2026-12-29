@@ -1,0 +1,27 @@
+---
+interface Props {
+  dark?: boolean;
+  class?: string;
+}
+
+const { dark = false, class: className = 'brand-mark' } = Astro.props;
+const bg = dark ? '#f8f8f7' : '#1a1a19';
+const stroke = dark ? '#1a1a19' : '#f8f8f7';
+---
+
+<svg
+  class={className}
+  viewBox="0 0 32 32"
+  fill="none"
+  aria-hidden="true"
+>
+  <rect width="32" height="32" rx="7" fill={bg} />
+  <path
+    d="M10.5 22V10h6.6a3.6 3.6 0 0 1 0 7.2H10.5M16.6 17.2 21.5 22"
+    stroke={stroke}
+    stroke-width="2.1"
+    stroke-linecap="round"
+    stroke-linejoin="round"
+  />
+  <circle cx="22" cy="10.5" r="2" fill={stroke} fill-opacity="0.55" />
+</svg>

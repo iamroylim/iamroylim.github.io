@@ -1,0 +1,199 @@
+---
+export type CoverTheme = 'agent' | 'context' | 'growth' | 'system' | 'notes';
+
+interface Props {
+  cover?: string;
+  coverAlt?: string;
+  coverTheme?: CoverTheme;
+  category: string;
+  title: string;
+  eager?: boolean;
+}
+
+const {
+  cover,
+  coverAlt,
+  coverTheme = 'agent',
+  category,
+  title,
+  eager = false,
+} = Astro.props;
+
+const alt = coverAlt ?? title;
+---
+
+<div class="cover-media-inner">
+  {cover ? (
+    <img
+      src={cover}
+      alt={alt}
+      class="cover-img"
+      loading={eager ? 'eager' : 'lazy'}
+      decoding={eager ? 'sync' : 'async'}
+    />
+  ) : coverTheme === 'agent' ? (
+    <svg
+      class="cover-svg"
+      viewBox="0 0 800 450"
+      role="img"
+      aria-label={alt}
+      xmlns="http://www.w3.org/2000/svg"
+    >
+      <defs>
+        <linearGradient id="g-agent" x1="0" y1="0" x2="1" y2="1">
+          <stop offset="0%" stop-color="#f2efe9" />
+          <stop offset="100%" stop-color="#e5e2db" />
+        </linearGradient>
+      </defs>
+      <rect width="800" height="450" fill="url(#g-agent)" />
+      <g stroke="#1a1a1a" stroke-opacity="0.08" stroke-width="1">
+        <path d="M0 90H800M0 180H800M0 270H800M0 360H800" />
+        <path d="M160 0V450M320 0V450M480 0V450M640 0V450" />
+      </g>
+      <g fill="none" stroke="#1a1a1a" stroke-width="1.5">
+        <rect x="116" y="156" width="136" height="138" rx="14" fill="#ffffff" fill-opacity="0.72" />
+        <rect x="332" y="132" width="136" height="186" rx="14" fill="#1a1a19" />
+        <rect x="548" y="156" width="136" height="138" rx="14" fill="#ffffff" fill-opacity="0.72" />
+        <path d="M252 225H322M468 225H538" stroke-dasharray="4 5" />
+        <path d="M314 218L323 225L314 232M530 218L539 225L530 232" />
+      </g>
+      <g fill="none" stroke="#ffffff" stroke-opacity="0.82" stroke-width="1.5">
+        <circle cx="400" cy="206" r="24" />
+        <circle cx="400" cy="206" r="6" fill="#ffffff" />
+        <path d="M366 266H434M378 282H422" stroke-opacity="0.45" />
+      </g>
+      <g stroke="#1a1a1a" stroke-opacity="0.35" stroke-width="1.5" stroke-linecap="round">
+        <path d="M144 202H224M144 222H206M144 242H216" />
+        <path d="M576 202H656M576 222H634M576 242H648" />
+      </g>
+      <text x="184" y="326" text-anchor="middle" fill="#595954" font-family="ui-monospace, monospace" font-size="13" letter-spacing="1.2">CONTROL</text>
+      <text x="400" y="346" text-anchor="middle" fill="#1a1a1a" font-family="ui-monospace, monospace" font-size="13" font-weight="600" letter-spacing="1.2">RUNTIME LOOP</text>
+      <text x="616" y="326" text-anchor="middle" fill="#595954" font-family="ui-monospace, monospace" font-size="13" letter-spacing="1.2">SANDBOX</text>
+      <text x="48" y="56" fill="#73736e" font-family="ui-monospace, monospace" font-size="12" letter-spacing="1.6">{category.toUpperCase()}</text>
+    </svg>
+  ) : coverTheme === 'context' ? (
+    <svg
+      class="cover-svg"
+      viewBox="0 0 800 450"
+      role="img"
+      aria-label={alt}
+      xmlns="http://www.w3.org/2000/svg"
+    >
+      <defs>
+        <linearGradient id="g-ctx" x1="0" y1="0" x2="1" y2="1">
+          <stop offset="0%" stop-color="#1f1f1d" />
+          <stop offset="100%" stop-color="#2c2b28" />
+        </linearGradient>
+      </defs>
+      <rect width="800" height="450" fill="url(#g-ctx)" />
+      <g stroke="#ffffff" stroke-opacity="0.07" stroke-width="1">
+        <circle cx="400" cy="225" r="190" fill="none" />
+        <circle cx="400" cy="225" r="132" fill="none" />
+        <circle cx="400" cy="225" r="74" fill="none" />
+      </g>
+      <g fill="none" stroke="#ffffff" stroke-opacity="0.24" stroke-width="1.25">
+        <rect x="210" y="114" width="380" height="44" rx="8" fill="#ffffff" fill-opacity="0.04" />
+        <rect x="210" y="176" width="380" height="44" rx="8" fill="#ffffff" fill-opacity="0.09" stroke-opacity="0.45" />
+        <rect x="210" y="238" width="380" height="44" rx="8" fill="#ffffff" fill-opacity="0.04" />
+        <rect x="210" y="300" width="260" height="44" rx="8" fill="#0081f2" fill-opacity="0.22" stroke="#4ba7ff" stroke-opacity="0.7" />
+      </g>
+      <text x="234" y="141" fill="#ffffff" fill-opacity="0.55" font-family="ui-monospace, monospace" font-size="13">01 · system_prefix (cached)</text>
+      <text x="234" y="203" fill="#ffffff" fill-opacity="0.9" font-family="ui-monospace, monospace" font-size="13">02 · tool_definitions (masked)</text>
+      <text x="234" y="265" fill="#ffffff" fill-opacity="0.55" font-family="ui-monospace, monospace" font-size="13">03 · observation_log (compacted)</text>
+      <text x="234" y="327" fill="#bfe0ff" font-family="ui-monospace, monospace" font-size="13">04 · active_checkpoint</text>
+      <text x="48" y="56" fill="#ffffff" fill-opacity="0.48" font-family="ui-monospace, monospace" font-size="12" letter-spacing="1.6">{category.toUpperCase()}</text>
+    </svg>
+  ) : coverTheme === 'growth' ? (
+    <svg
+      class="cover-svg"
+      viewBox="0 0 800 450"
+      role="img"
+      aria-label={alt}
+      xmlns="http://www.w3.org/2000/svg"
+    >
+      <defs>
+        <linearGradient id="g-growth" x1="0" y1="0" x2="1" y2="1">
+          <stop offset="0%" stop-color="#eef2ee" />
+          <stop offset="100%" stop-color="#e0e7e1" />
+        </linearGradient>
+      </defs>
+      <rect width="800" height="450" fill="url(#g-growth)" />
+      <g stroke="#1f2d24" stroke-opacity="0.1" stroke-width="1">
+        <path d="M120 330H680M120 265H680M120 200H680M120 135H680" />
+      </g>
+      <path
+        d="M140 318 C 230 310, 260 250, 350 242 C 440 234, 480 162, 650 124"
+        fill="none"
+        stroke="#1a1a1a"
+        stroke-width="2.4"
+        stroke-linecap="round"
+      />
+      <path
+        d="M140 318 C 230 310, 260 250, 350 242 C 440 234, 480 162, 650 124 L 650 330 L 140 330 Z"
+        fill="#1a1a1a"
+        fill-opacity="0.05"
+      />
+      <g fill="#ffffff" stroke="#1a1a1a" stroke-width="2">
+        <circle cx="242" cy="279" r="6" />
+        <circle cx="350" cy="242" r="6" />
+        <circle cx="486" cy="184" r="6" />
+        <circle cx="650" cy="124" r="7" fill="#0081f2" stroke="#0081f2" />
+      </g>
+      <text x="140" y="362" fill="#4f5c53" font-family="ui-monospace, monospace" font-size="12">SCHEMA</text>
+      <text x="322" y="362" fill="#4f5c53" font-family="ui-monospace, monospace" font-size="12">ATTRIBUTION</text>
+      <text x="588" y="362" fill="#1a1a1a" font-family="ui-monospace, monospace" font-size="12" font-weight="600">VERIFIED</text>
+      <text x="48" y="56" fill="#5b685f" font-family="ui-monospace, monospace" font-size="12" letter-spacing="1.6">{category.toUpperCase()}</text>
+    </svg>
+  ) : coverTheme === 'system' ? (
+    <svg
+      class="cover-svg"
+      viewBox="0 0 800 450"
+      role="img"
+      aria-label={alt}
+      xmlns="http://www.w3.org/2000/svg"
+    >
+      <defs>
+        <linearGradient id="g-sys" x1="0" y1="0" x2="1" y2="1">
+          <stop offset="0%" stop-color="#f4f3f0" />
+          <stop offset="100%" stop-color="#e9e8e3" />
+        </linearGradient>
+      </defs>
+      <rect width="800" height="450" fill="url(#g-sys)" />
+      <rect x="160" y="96" width="480" height="258" rx="12" fill="#ffffff" stroke="#1a1a1a" stroke-opacity="0.14" stroke-width="1.5" />
+      <line x1="160" y1="134" x2="640" y2="134" stroke="#1a1a1a" stroke-opacity="0.1" />
+      <circle cx="186" cy="115" r="5" fill="#1a1a1a" fill-opacity="0.22" />
+      <circle cx="204" cy="115" r="5" fill="#1a1a1a" fill-opacity="0.14" />
+      <circle cx="222" cy="115" r="5" fill="#1a1a1a" fill-opacity="0.14" />
+      <text x="192" y="182" fill="#737373" font-family="ui-monospace, monospace" font-size="14">$ git push origin main</text>
+      <text x="192" y="216" fill="#1a1a1a" font-family="ui-monospace, monospace" font-size="14">→ astro check &amp;&amp; astro build</text>
+      <text x="192" y="250" fill="#1a1a1a" font-family="ui-monospace, monospace" font-size="14">→ deploy github-pages</text>
+      <text x="192" y="294" fill="#0081f2" font-family="ui-monospace, monospace" font-size="14" font-weight="600">✓ live at iamroylim.github.io</text>
+      <text x="48" y="56" fill="#73736e" font-family="ui-monospace, monospace" font-size="12" letter-spacing="1.6">{category.toUpperCase()}</text>
+    </svg>
+  ) : (
+    <svg
+      class="cover-svg"
+      viewBox="0 0 800 450"
+      role="img"
+      aria-label={alt}
+      xmlns="http://www.w3.org/2000/svg"
+    >
+      <defs>
+        <linearGradient id="g-notes" x1="0" y1="0" x2="1" y2="1">
+          <stop offset="0%" stop-color="#f6f1ea" />
+          <stop offset="100%" stop-color="#ebe3d7" />
+        </linearGradient>
+      </defs>
+      <rect width="800" height="450" fill="url(#g-notes)" />
+      <g stroke="#2c2721" stroke-opacity="0.12" stroke-width="1.2">
+        <line x1="180" y1="140" x2="620" y2="140" />
+        <line x1="180" y1="196" x2="620" y2="196" />
+        <line x1="180" y1="252" x2="620" y2="252" />
+        <line x1="180" y1="308" x2="490" y2="308" />
+      </g>
+      <circle cx="574" cy="302" r="24" fill="#1a1a19" />
+      <path d="M566 302H582M574 294V310" stroke="#f6f1ea" stroke-width="1.8" stroke-linecap="round" />
+      <text x="48" y="56" fill="#7c7368" font-family="ui-monospace, monospace" font-size="12" letter-spacing="1.6">{category.toUpperCase()}</text>
+    </svg>
+  )}
+</div>

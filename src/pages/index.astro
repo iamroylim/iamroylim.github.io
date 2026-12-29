@@ -1,0 +1,132 @@
+---
+import BaseLayout from '../layouts/BaseLayout.astro';
+import CoverArt from '../components/CoverArt.astro';
+import { SITE } from '../config/site';
+import {
+  formatZhDate,
+  getCategories,
+  getPublishedPosts,
+  resolveCoverTheme,
+} from '../lib/posts';
+
+const posts = await getPublishedPosts();
+const featuredPost = posts.find((p) => p.data.featured) ?? posts[0];
+const categories = getCategories(posts);
+
+const jsonLd = {
+  '@context': 'https://schema.org',
+  '@type': 'Blog',
+  name: `${SITE.title} 博客`,
+  description: SITE.description,
+  url: SITE.url,
+  inLanguage: SITE.lang,
+  author: {
+    '@type': 'Person',
+    name: SITE.author,
+    url: SITE.githubUrl,
+  },
+};
+---
+
+<BaseLayout title={SITE.title} description={SITE.description} jsonLd={jsonLd}>
+  <section class="blog-shell">
+    <div class="blog-section">
+      <h1 class="blog-h1">{SITE.blogTitle}</h1>
+
+      {featuredPost && (
+        <a class="featured-card" href={`/posts/${featuredPost.id}/`}>
+          <div class="featured-media">
+            <CoverArt
+              cover={featuredPost.data.cover}
+              coverAlt={featuredPost.data.coverAlt}
+              coverTheme={resolveCoverTheme(featuredPost)}
+              category={featuredPost.data.category}
+              title={featuredPost.data.title}
+              eager={true}
+            />
+          </div>
+
+          <div class="featured-body">
+            <div class="meta-line">
+              <span>{featuredPost.data.category}</span>
+              <span class="meta-dot" aria-hidden="true">·</span>
+              <time datetime={featuredPost.data.pubDate.toISOString().slice(0, 10)}>
+                {formatZhDate(featuredPost.data.pubDate)}
+              </time>
+            </div>
+            <h2 class="featured-title">{featuredPost.data.title}</h2>
+            <p class="featured-excerpt">{featuredPost.data.description}</p>
+          </div>
+        </a>
+      )}
+    </div>
+
+    <div class="blog-section">
+      <div class="section-head">
+        <h2 class="section-title">最新文章</h2>
+        <div class="category-tabs" role="group" aria-label="按分类筛选文章" data-category-tabs>
+          <button
+            type="button"
+            class="category-tab"
+            data-category="全部"
+            aria-pressed="true"
+          >
+            全部
+          </button>
+          {categories.map((category) => (
+            <button
+              type="button"
+              class="category-tab"
+              data-category={category}
+              aria-pressed="false"
+            >
+              {category}
+            </button>
+          ))}
+        </div>
+      </div>
+
+      {posts.length > 0 ? (
+        <>
+          <div class="posts-grid" data-posts-grid>
+            {posts.map((post) => (
+              <a
+                class="post-card"
+                href={`/posts/${post.id}/`}
+                data-post-category={post.data.category}
+              >
+                <div class="post-card-media">
+                  <CoverArt
+                    cover={post.data.cover}
+                    coverAlt={post.data.coverAlt}
+                    coverTheme={resolveCoverTheme(post)}
+                    category={post.data.category}
+                    title={post.data.title}
+                  />
+                </div>
+                <div class="post-card-body">
+                  <h3 class="post-card-title">{post.data.title}</h3>
+                  <div class="meta-line post-card-meta">
+                    <span>{post.data.category}</span>
+                    <span class="meta-dot" aria-hidden="true">·</span>
+                    <time datetime={post.data.pubDate.toISOString().slice(0, 10)}>
+                      {formatZhDate(post.data.pubDate)}
+                    </time>
+                  </div>
+                </div>
+              </a>
+            ))}
+          </div>
+
+          <div class="empty-state" data-empty-state role="status" hidden>
+            该分类下暂时还没有文章。
+          </div>
+        </>
+      ) : (
+        <div class="empty-state" role="status">
+          还没有发布的文章，可以在仓库的 <code>src/content/blog/</code> 目录添加第一篇 Markdown。
+        </div>
+      )}
+    </div>
+  </section>
+</BaseLayout>

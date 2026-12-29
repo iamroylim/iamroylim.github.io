@@ -1,0 +1,170 @@
+---
+import { render } from 'astro:content';
+import BaseLayout from '../../layouts/BaseLayout.astro';
+import CoverArt from '../../components/CoverArt.astro';
+import { SITE } from '../../config/site';
+import {
+  estimateReadingMinutes,
+  formatZhDate,
+  getPublishedPosts,
+  resolveCoverTheme,
+  type BlogPost,
+} from '../../lib/posts';
+
+export async function getStaticPaths() {
+  const posts = await getPublishedPosts();
+  return posts.map((post) => ({
+    params: { slug: post.id },
+    props: {
+      post,
+      related: posts.filter((item) => item.id !== post.id).slice(0, 3),
+    },
+  }));
+}
+
+interface Props {
+  post: BlogPost;
+  related: BlogPost[];
+}
+
+const { post, related } = Astro.props;
+const { Content, headings } = await render(post);
+const tocHeadings = headings.filter((h) => h.depth === 2 || h.depth === 3);
+const readingMinutes = estimateReadingMinutes(post.body);
+const isoDate = post.data.pubDate.toISOString().slice(0, 10);
+
+const jsonLd = {
+  '@context': 'https://schema.org',
+  '@type': 'BlogPosting',
+  headline: post.data.title,
+  description: post.data.description,
+  datePublished: isoDate,
+  dateModified: (post.data.updatedDate ?? post.data.pubDate).toISOString().slice(0, 10),
+  inLanguage: SITE.lang,
+  url: new URL(`/posts/${post.id}/`, SITE.url).toString(),
+  author: {
+    '@type': 'Person',
+    name: SITE.author,
+    url: SITE.githubUrl,
+  },
+};
+---
+
+<BaseLayout
+  title={post.data.title}
+  description={post.data.description}
+  ogType="article"
+  publishedTime={isoDate}
+  showProgress={true}
+  jsonLd={jsonLd}
+>
+  <article class="article-page">
+    <header class="article-header">
+      <div class="article-meta-top">
+        <a class="article-meta-cat" href={`/?category=${encodeURIComponent(post.data.category)}`}>
+          {post.data.category}
+        </a>
+        <span class="meta-dot" aria-hidden="true">·</span>
+        <time datetime={isoDate}>{formatZhDate(post.data.pubDate)}</time>
+        <span class="meta-dot" aria-hidden="true">·</span>
+        <span>约 {readingMinutes} 分钟阅读</span>
+      </div>
+
+      <h1 class="article-title">{post.data.title}</h1>
+      <p class="article-dek">{post.data.description}</p>
+    </header>
+
+    <div class="article-cover">
+      <CoverArt
+        cover={post.data.cover}
+        coverAlt={post.data.coverAlt}
+        coverTheme={resolveCoverTheme(post)}
+        category={post.data.category}
+        title={post.data.title}
+        eager={true}
+      />
+    </div>
+
+    <div class="article-body-wrap">
+      {tocHeadings.length > 0 && (
+        <>
+          <aside class="toc-desktop" aria-label="文章目录">
+            <nav class="toc-sticky" data-toc>
+              <p class="toc-heading">目录</p>
+              <ul class="toc-list">
+                {tocHeadings.map((h) => (
+                  <li class={h.depth === 3 ? 'depth-3' : undefined}>
+                    <a href={`#${h.slug}`}>{h.text}</a>
+                  </li>
+                ))}
+              </ul>
+            </nav>
+          </aside>
+
+          <details class="toc-mobile">
+            <summary>目录</summary>
+            <nav aria-label="文章目录" data-toc>
+              <ul class="toc-list">
+                {tocHeadings.map((h) => (
+                  <li class={h.depth === 3 ? 'depth-3' : undefined}>
+                    <a href={`#${h.slug}`}>{h.text}</a>
+                  </li>
+                ))}
+              </ul>
+            </nav>
+          </details>
+        </>
+      )}
+
+      <div class="prose">
+        <Content />
+      </div>
+    </div>
+
+    <footer class="article-foot">
+      <div class="tag-list">
+        {post.data.tags.map((tag) => (
+          <span class="tag-chip">#{tag}</span>
+        ))}
+      </div>
+
+      <div class="article-actions">
+        <button type="button" class="ghost-btn" data-copy-url>
+          <span data-copy-label>复制链接</span>
+        </button>
+        <a class="ghost-btn" href="/">← 返回博客</a>
+      </div>
+    </footer>
+
+    {related.length > 0 && (
+      <section class="related-section" aria-label="更多文章">
+        <h2 class="section-title">更多文章</h2>
+        <div class="posts-grid">
+          {related.map((item) => (
+            <a class="post-card" href={`/posts/${item.id}/`}>
+              <div class="post-card-media">
+                <CoverArt
+                  cover={item.data.cover}
+                  coverAlt={item.data.coverAlt}
+                  coverTheme={resolveCoverTheme(item)}
+                  category={item.data.category}
+                  title={item.data.title}
+                />
+              </div>
+              <div class="post-card-body">
+                <h3 class="post-card-title">{item.data.title}</h3>
+                <div class="meta-line post-card-meta">
+                  <span>{item.data.category}</span>
+                  <span class="meta-dot" aria-hidden="true">·</span>
+                  <time datetime={item.data.pubDate.toISOString().slice(0, 10)}>
+                    {formatZhDate(item.data.pubDate)}
+                  </time>
+                </div>
+              </div>
+            </a>
+          ))}
+        </div>
+      </section>
+    )}
+  </article>
+</BaseLayout>
