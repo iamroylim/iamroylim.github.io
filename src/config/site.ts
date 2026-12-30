@@ -89,34 +89,34 @@ export interface ProjectItem {
 export const FOCUS_AREAS = [
   {
     index: '01',
-    title: 'AI Agent Runtime',
+    title: '生产级 AI Agent 架构',
     summary:
-      '控制面与执行面解耦、PostgreSQL 租约与 epoch 防脑裂、不可变快照检查点、精确 Token 上下文预算与可审批执行闭环。',
+      '把概率性的模型推理收束到确定的分布式运行时：控制面/执行面解耦、租约与 epoch 防脑裂、KV Cache 友好的上下文预算，以及面向真实副作用的审批与沙箱隔离。',
   },
   {
     index: '02',
-    title: 'Growth Infrastructure',
+    title: '增长基础设施与数据可信度',
     summary:
-      '隐私最小化短链归因、离线埋点 Schema 契约校验、面向 AI 工具与 SaaS 的技术 SEO 工程化及实验分流系统。',
+      '增长的复利来自获客、归因、度量与实验四环咬合。从边缘短链与隐私最小化归因，到 CI 拦截埋点 Schema 漂移与技术 SEO 工程化，让每次业务决策都建立在干净数据之上。',
   },
   {
     index: '03',
-    title: 'Verification & Evals',
+    title: '系统不变式与工程杠杆',
     summary:
-      '用可复现的故障注入实验、自动化 CI 单测门禁与离线评测矩阵验证系统不变式，而不是停留在演示级 Demo。',
+      '好的架构应当让缺陷在上线前暴露。通过可复现的故障注入实验、确定性评测矩阵与可复用工具链，把隐性工程经验沉淀为团队可验证、可继承的系统资产。',
   },
 ] as const;
 
 export const TECH_STACK = [
-  'TypeScript / Node.js',
-  'Python',
+  'TypeScript',
   'Go',
+  'Python',
   'PostgreSQL',
   'Redis',
   'S3 / OSS',
   'Cloudflare Workers',
-  'Astro',
   'Firecracker / Sandbox',
+  'Astro',
 ] as const;
 
 export const PROJECTS: ProjectItem[] = [
@@ -124,7 +124,7 @@ export const PROJECTS: ProjectItem[] = [
     name: 'tiny-agent',
     href: 'https://github.com/iamroylim/tiny-agent',
     summary:
-      '轻量、可持久化且可观测的 TypeScript Agent Runtime：控制面/执行面零直连解耦、PG 租约与 epoch 栅栏、S3/OSS 不可变快照、四级上下文裁剪与分层沙箱。',
+      '以生产不变式为目标打造的 TypeScript Agent Runtime：控制面与执行面零直连解耦、PostgreSQL 租约与 epoch 防脑裂、OSS 不可变快照、四级确定性上下文裁剪及分层沙箱。',
     stack: 'TypeScript · MIT',
     highlight: '163 项测试 · 20 项故障注入实验',
     postHref: '/series/',
@@ -134,7 +134,7 @@ export const PROJECTS: ProjectItem[] = [
   {
     name: 'event-contracts',
     href: 'https://github.com/iamroylim/event-contracts',
-    summary: '离线 Python CLI 与类型化 API，在上线前捕获埋点 Schema 漂移与隐私字段泄漏。',
+    summary: '离线埋点契约校验 CLI 与类型化 API，将 Schema 漂移与隐私字段泄漏拦截在上线前的 CI 阶段。',
     stack: 'Python',
     highlight: 'v0.1.0 · 56 项测试',
     postHref: '/posts/event-contracts-and-privacy-attribution/',
@@ -143,21 +143,21 @@ export const PROJECTS: ProjectItem[] = [
   {
     name: 'growth-skills',
     href: 'https://github.com/iamroylim/growth-skills',
-    summary: '面向增长工程的可安装、可测试 Agent Skills：SEO 审计、趋势发现、度量契约与隐私安全归因链接。',
+    summary: '把增长工程沉淀为可安装、可测试的 Agent Skills：覆盖 SEO 审计、趋势发现、度量契约与隐私安全归因链接。',
     stack: 'Agent Skills',
     highlight: 'v0.2.0 · 47 项测试',
   },
   {
     name: 'auto-redirect',
     href: 'https://github.com/iamroylim/auto-redirect',
-    summary: '运行在 Cloudflare Workers 上的配置驱动短链与最小化隐私点击归因系统，具备确定性参数优先级。',
+    summary: '部署在 Cloudflare Workers 边缘节点的配置驱动短链与隐私最小化点击归因系统，具备确定性参数优先级。',
     stack: 'Cloudflare Workers',
     highlight: 'v0.1.0 · 28 项测试',
   },
   {
     name: 'seo-playbook',
     href: 'https://github.com/iamroylim/seo-playbook',
-    summary: '面向 AI 工具、SaaS 与多产品矩阵站点的实用技术 SEO 手册，覆盖索引架构、语义簇与实验复盘。',
+    summary: '面向 AI 工具、SaaS 与多产品矩阵站点的技术 SEO 工程手册，体系化拆解索引架构、语义簇与实验归因。',
     stack: 'Handbook',
     postHref: '/posts/ai-saas-seo-playbook/',
     postLabel: '实战拆解 →',
@@ -165,15 +165,15 @@ export const PROJECTS: ProjectItem[] = [
   {
     name: 'vercel/ai #17888',
     href: 'https://github.com/vercel/ai/pull/17888',
-    summary: '向 Vercel AI SDK 提交开源 PR，修复 Zod 4 record 到 JSON Schema 转换时丢失值类型定义的问题。',
+    summary: '向 Vercel AI SDK 贡献修复 PR，解决 Zod 4 record 转 JSON Schema 时丢失值类型约束导致的静默拒绝缺陷。',
     stack: 'Open Source PR',
     highlight: 'Vercel AI SDK',
   },
   {
     name: 'sparrow',
     href: 'https://github.com/iamroylim/sparrow',
-    summary: '从最简可运行版本逐步迭代演进的极简 TypeScript Agent Runtime 教学原型。',
+    summary: '渐进式 Agent Runtime 演进原型，记录从最小可执行循环一步步拆出生产状态机与持久化边界的架构路径。',
     stack: 'TypeScript',
-    highlight: '渐进式演进原型',
+    highlight: '架构演进原型',
   },
 ];
