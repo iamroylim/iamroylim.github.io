@@ -136,9 +136,28 @@ if (skillEnabled && guidance) {
 }
 ```
 
-这套设计的两个附带好处和一个明确边界：
+这套设计的两个附带好处与两处明确边界：
 - **权限零提升 + 用完可回收**：加载完 Skill 后，可用工具白名单和人工审批规则**纹丝不动**（Skill 只能指导怎么做，绝无权解锁 `run_shell` 或跳过审批）；而且因为正文是普通只读 `tool` 回执，长对话触发第 05 篇的 Tier 2 微压缩时，用过的旧 Skill 正文还能被自动替换成 `[archived result ...]` 卸载腾出窗口；
-- **当前边界（未做 Level 3 附属脚本）**：目前完整实现了 **Level 1（元数据索引）→ Level 2（单文件 `SKILL.md` 按需加载）**；若 `SKILL.md` 提到同目录的参考文档，由模型按普通只读权限再调 `read_file` 读取，尚未引入独立的 Skill 级可执行 `scripts/` 沙箱。
+- **边界 ① · 未做 Level 3 附属脚本与专用参考加载器**：目前完整实现了 **Level 1（元数据索引）→ Level 2（单文件 `SKILL.md` 按需加载）**；行业完整 3 级规范里的 **Level 3（Skill 目录附带独立 `scripts/` 可执行脚本与嵌套 `references/` 专用加载器）** 尚未单独建设——若 `SKILL.md` 提到同目录文档，模型按普通 `read_file` 权限自行读取；
+- **边界 ② · 子 Agent 编排尚未透传项目 Skill**：`delegate_agents` 里的只读子 Agent 调用 `load_skill` 时目前只加载内置 skills（`src/core/orchestration/index.ts`），尚未透传父任务已冻结的 `guidance.skills` 与 `projectReferences` 元数据。
+
+### 追问：新增一个 Skill，会不会因为 `tools[]` 排在最前面导致整个 KV Cache 失效？
+
+会——**但要分清加的是“内置 Skill”还是“项目 Skill”**。先看发给大模型时完整输入的前缀顺序：
+
+```text
+[tools[] Schema] → [system] → [memory] → [sources] → [projectReferences] → [summary] → [history] → [turns]
+   ▲ 内置 Skill 在这                                    ▲ 项目 Skill 在这
+```
+
+1. **改仓库新增「内置 Skill」并重启发版：会全量击穿一次 KV Cache！**
+   - `tools[]` 在主流推理引擎的 Chat Template 里排在整段输入最前面，一旦 `load_skill.description` 变长，整棵前缀树从头失效，所有活会话的下一跳都会付 1 次冷预填充成本；
+   - 工程上能接受，是因为内置 Skill 属于**随发版才变的极低频静态配置**（且云端 KV Cache 本身有几分钟 TTL），而高频变动的项目 Skill 刻意**不进 `tools[]`**。
+2. **工作区新增「项目 Skill」（`skills/foo/SKILL.md`）：当前 Run 零击穿，下一轮只重算后半段**
+   - **当前 Run 内**：`runner.ts` 只在首步（`!job.snapshot`）扫描并**冻结** `run.projectGuidance`，哪怕本轮中途 Agent 新建了 `SKILL.md`，当前 Run 后续步骤的 `tools[]` 和 `projectReferences[]` 一字节不变，KV Cache 100% 命中；
+   - **下一轮新 Run**：`tools[]` 与 `system` 前缀依然命中缓存，只在 `projectReferences`（按路径字典序稳定排序）变动点之后重算 1 次 `history[]`，随后的多步立刻重新吃满缓存。
+3. **如果要支持“运行时动态热插拔 Skill / MCP 工具”的工业级做法**：
+   - **铁律是 `tools[]` Schema 永远写死不动**：把 `load_skill` 的工具描述改成通用静态句（不再把技能清单塞进 `tools[]`），把动态增删的技能目录放到 `messages[]` 靠后位置，甚至像 Claude Code 的提醒块一样采用**尾部只追加（Append-Only）**，避免改写前面任何已缓存前缀。
 
 ## 四、防提示词注入的硬边界：指令与数据彻底分层
 
