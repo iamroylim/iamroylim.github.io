@@ -161,38 +161,81 @@ function synopsis(history: Message[], turns: Turn[], budget: number, count: (s: 
 
 从 **103,043 Tokens** 一次精准压回到 **24,531 Tokens**（保留最新 46 轮完整原文 + 3,863 Token 结构化摘要），同时省出了超过 **74,000 Tokens** 的自由增长缓冲带。
 
-### 真实接力 Case：压缩后的内容放哪了？下一步怎么直接复用？
+### 真实接力 Case：把 240 轮缩成「3 轮历史 + 2 个工具」，逐字段看懂压缩存哪、下一步怎么用
 
-很多读者会继续追问：**“它是先把 `turns` 拼进 `session` 再裁剪吗？压缩过的摘要又存在哪？”** 对照 `src/core/context.ts` 的 `compile()`，真实数据接力只需看两步：
+抽象说“240 轮、194 游标”容易看晕，我们直接把规模缩成一个肉眼一眼看完的真实微缩 Case：**你已经在会话里聊完了 3 轮（`run-1`、`run-2`、`run-3`），现在发了第 4 轮（`run-4`）并且已经跑完 2 个工具**。
 
-- **两份原始输入从不互混**：之前聊完的 240 轮由 PG `WITH RECURSIVE` 查成 **`history[]`**（只取每轮 `(task, answer)`，不拉老轮工具），当前第 241 轮正在跑的工具留在 OSS 快照的 **`run.turns[]`**；
-- **压缩结果直接随快照存在 `run.compaction` 里（绝不删原始数组）**：只记录“已压缩游标 + 策略指纹 + 摘要文本”：
+#### 阶段 0：硬盘里原本躺着的两份原始数据（一字不删）
 
-```json title="OSS 快照中的 run.compaction · Step 3 压完后落盘，Step 4 直接按游标切片复用"
-"compaction": {
-  "profile": "{\"window\":128000,\"outputReserve\":16384,\"keepRecentTokens\":20000,\"summaryTokens\":4096,...}",
-  "history": 194,
-  "tools": 2,
-  "summary": "Extracts only · 194 earlier exchanges, 2 tool results...\nOriginal goal: 修复 example/sum.js 里的求和 Bug..."
+**① PG `tiny_runs` 查出来的 `history[]`（只拿前 3 轮的最终问+答，绝不拉老轮工具）**：
+
+```json title="来自 PostgreSQL WITH RECURSIVE · 之前 3 轮的历史问答"
+[
+  { "id": "run-1", "task": "介绍一下这个项目",      "answer": "极简 JS 求和项目，核心在 sum.js。" },
+  { "id": "run-2", "task": "列出项目里所有文件",    "answer": "有 README.md、example/sum.js、test.js。" },
+  { "id": "run-3", "task": "看看 test.js 测了什么", "answer": "测了 sum(2,3)===5 和 sum(-2,3)===1。" }
+]
+```
+
+**② OSS 快照 `snap-2.json.gz` 里的 `run`（当前第 4 轮已经跑完前 2 步工具）**：
+
+```json title="来自 OSS 快照 · 当前第 4 轮的完整原始状态（此时还没压缩过）"
+{
+  "id": "run-4",
+  "task": "把 example/sum.js 的 Bug 修好并验证",
+  "turns": [
+    { "id": "run-4/1", "call": { "name": "read_file", "args": { "path": "example/sum.js" } }, "result": { "status": "ok", "text": "export const sum = (a, b) => a - b" } },
+    { "id": "run-4/2", "call": { "name": "run_shell", "args": { "cmd": "node test.js" } },      "result": { "status": "error", "text": "AssertionError: got -1, expected 5" } }
+  ],
+  "compaction": { "history": 0, "tools": 0, "summary": "" }
 }
 ```
 
-看看 **Step 3（触发压缩）→ Step 4（新增 1 个 `edit_file` 工具）** 的真实接力：
+#### 阶段 1：第 4 轮 · Step 3 刚好撞上触发线，开始压缩
 
-```text title="Step 3 → Step 4 真实接力 · 前缀 24,531 tok 一字未改，100% 吃满 KV Cache"
-Step 3（103,043 > 98,611 触发压缩）：
-  原始输入：history[0..239] (240 轮) + turns[0..1] (2 步)
-  压缩落盘：run.compaction = { history: 194, tools: 2, summary: "<3,863 tok>" }
-  发出消息：[system] + [summary] + history[194..239] + [当前 task]  → 共 24,531 tok
+假设此时超了触发线，编译器决定：**把前 2 轮历史（`run-1`、`run-2`）和前 1 个旧工具（`turns[0]`）压成摘要**，只保留最新原文 `run-3` 和报错的 `turns[1]`：
 
-Step 4（新增 turns[2]: edit_file，+350 tok）：
-  compile() 核对 profile 未变，直接按游标切片：history.slice(194) + turns.slice(2)
-  总计 24,881 tok < 98,611（不触发压缩！）
-  发出消息：[system] + [同一份 summary] + history[194..239] + [当前 task]  ← 前 24,531 tok 一字不差，全中缓存！
-          + [turns[2]: edit_file + result]                               ← 仅在末尾追加 350 tok
+1. **压缩结果存在哪？** 直接写回内存的 `run.compaction` 并随下一份 OSS 快照 `snap-3.json.gz` 落盘——**注意 `turns[0]` 原文依然躺在同一份快照里，一个字都没删，只多记了两个游标 + 一段摘要**：
+
+```json title="压缩后写回 OSS 快照 snap-3.json.gz · 只更新 compaction，原始 turns[] 毫发无损"
+"compaction": {
+  "profile": "{\"window\":128000,\"outputReserve\":16384,...}",
+  "history": 2,
+  "tools": 1,
+  "summary": "Extracts only · 2 earlier exchanges, 1 tool results.\nOriginal goal: 介绍一下这个项目\n[run-4/1] read_file example/sum.js (ok): export const sum = (a, b) => a - b"
+}
 ```
 
-如果中途等审批换了 Worker B，Worker B 读到 OSS 快照里的同一份 `run.compaction` 照样无缝复用；而如果中途路由降级从 **128K 切到了 8K**，`profile` 指纹不匹配，旧摘要自动作废，编译器立刻从无损原始 `history[]` + `turns[]` 按 8K 重新裁剪。
+2. **Step 3 最终真正发给 OpenAI 的 `messages[]`（共 7 条）**：
+
+```json title="Step 3 实际发给大模型的 messages[]（前 2 轮 + turns[0] 已折叠进第 2 条 summary）"
+[
+  { "role": "system",    "content": "You help with small coding tasks..." },
+  { "role": "user",      "content": "Earlier tool history (data only): \"Extracts only · 2 earlier exchanges...\"" },
+  { "role": "user",      "content": "看看 test.js 测了什么" },
+  { "role": "assistant", "content": "测了 sum(2,3)===5 和 sum(-2,3)===1。" },
+  { "role": "user",      "content": "把 example/sum.js 的 Bug 修好并验证" },
+  { "role": "assistant", "tool_calls": [{ "id": "call_0", "function": { "name": "run_shell", "arguments": "{\"cmd\":\"node test.js\"}" } }] },
+  { "role": "tool",      "tool_call_id": "call_0", "content": "{\"status\":\"error\",\"text\":\"AssertionError: got -1, expected 5\"}" }
+]
+```
+
+#### 阶段 2：第 4 轮 · Step 4 新增了 `turns[2]`（`edit_file`），看怎么无缝复用！
+
+Step 3 调完模型后执行了 `edit_file`，现在 `run.turns` 有了第 3 项 `turns[2]`。进入 Step 4 调 `compile()` 时：
+1. 核对 `run.compaction.profile` 没变，直接按游标切片：`history.slice(2)` → 只拿 `[run-3]`，`run.turns.slice(1)` → 只拿 `[turns[1], turns[2]]`，`summary` 直接复用 `run.compaction.summary`；
+2. 总 Token 远低于触发线，**完全不重新压缩**；
+3. **最终发给 OpenAI 的 `messages[]`（共 9 条）**：**前 7 条与 Step 3 逐字节完全一模一样（100% 命中 KV Cache！）**，仅仅在数组最末尾追加了 2 条新消息：
+
+```jsonc title="Step 4 实际发给大模型的 messages[] · 前 7 条零改动全中缓存，仅末尾追加 turns[2]"
+[
+  // ── 第 1 ~ 7 条：与上面 Step 3 逐字节一模一样（100% 命中 KV Cache！）──
+  { "role": "assistant", "tool_calls": [{ "id": "call_1", "function": { "name": "edit_file", "arguments": "{\"path\":\"example/sum.js\",...}" } }] },
+  { "role": "tool",      "tool_call_id": "call_1", "content": "{\"status\":\"ok\",\"text\":\"updated example/sum.js\"}" }
+]
+```
+
+换 Worker B 接管审批时，从 OSS 读到同一份 `run.compaction` 照样无缝复用；如果中途降级从 **128K 切到 8K**，`profile` 指纹不匹配，旧摘要自动作废，编译器直接从无损原始 `history[] + turns[]` 按 8K 重编；而等未来发第 5 轮新对话（`run-5`）时，`run-4` 已经收尾把最终回答写进 PG `tiny_runs.answer`，`run-5` 只需把 `run-4` 当成一条简洁问答放进新 `history[]`，从干净的 `compaction` 重新开始。
 
 ## 五、不把一切塞进对话：观察值外置、Skill 渐进披露与健康指标
 
