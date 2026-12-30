@@ -143,12 +143,22 @@ import DemoFrame from './DemoFrame.astro';
     128000: { W: 128000, O: 16384, S: 2048, keep: 20000, sum: 4096, tok: 'o200k_base', fixed: 563, schemaTokens: 467, turnTok: 427 },
   };
 
-  // Exact previewBudget() summary figures for (window, turns=240)
-  const EXACT_PREVIEW_240: Record<number, { after: number; historyKept: number; historyCut: number; summaryTokensUsed: number }> = {
-    8192: { after: 4664, historyKept: 6, historyCut: 234, summaryTokensUsed: 1074 },
-    32768: { after: 14282, historyKept: 27, historyCut: 213, summaryTokensUsed: 1949 },
-    128000: { after: 24531, historyKept: 46, historyCut: 194, summaryTokensUsed: 3863 },
-  };
+  // Exact fitContextToBudget() measurements from tiny-agent@cfd04bc across all 3 windows x 47 slider ticks (10..240, step 5).
+  function exactPreviewSummary(
+    win: number,
+    turns: number,
+  ): { after: number; historyKept: number; historyCut: number; summaryTokensUsed: number } {
+    if (win === 8192) {
+      const hi = turns >= 110;
+      return { after: hi ? 4664 : 4411, historyKept: 6, historyCut: turns - 6, summaryTokensUsed: hi ? 1074 : 846 };
+    }
+    if (win === 32768) {
+      const after = turns < 130 ? 14288 : turns === 130 ? 14285 : 14282;
+      const summaryTokensUsed = turns < 130 ? 1955 : turns === 130 ? 1952 : 1949;
+      return { after, historyKept: 27, historyCut: turns - 27, summaryTokensUsed };
+    }
+    return { after: 24531, historyKept: 46, historyCut: turns - 46, summaryTokensUsed: 3863 };
+  }
 
   type ToolItem = {
     id: string;
@@ -208,16 +218,8 @@ import DemoFrame from './DemoFrame.astro';
       };
       if (before <= trigger) return { limit, trigger, before, raw, stages: [] as StageSnapshot[] };
 
-      const exact240 = turns === 240 ? EXACT_PREVIEW_240[win] : undefined;
-      const free = limit - p.fixed;
-      const tail = Math.min(p.keep, Math.max(0, free - Math.min(Math.floor(free / 4), p.sum) - 32));
-      const historyKept = exact240 ? exact240.historyKept : Math.min(turns, Math.floor(tail / (p.turnTok + 2)));
-      const historyCut = exact240 ? exact240.historyCut : Math.max(0, turns - historyKept);
-      const baseAfterSlice = p.fixed + historyKept * p.turnTok;
-      const summaryTokens = exact240
-        ? exact240.summaryTokensUsed
-        : Math.min(p.sum, Math.max(120, Math.min(limit - baseAfterSlice - 32, Math.round(historyCut * 95))));
-      const after = exact240 ? exact240.after : Math.min(limit, baseAfterSlice + summaryTokens + 18);
+      const exact = exactPreviewSummary(win, turns);
+      const { after, historyKept, historyCut, summaryTokensUsed: summaryTokens } = exact;
 
       const stages: StageSnapshot[] = [
         {
@@ -702,7 +704,7 @@ import DemoFrame from './DemoFrame.astro';
         mPrefix.textContent = '每步变动（缓存失效风险）';
         mPrefix.className = 'lab-metric-val is-bad';
       } else if (snap.summaryTokens > 0) {
-        mPrefix.textContent = '已复用游标（减少抖动）';
+        mPrefix.textContent = '已生成摘要（可供后续复用）';
         mPrefix.className = 'lab-metric-val is-good';
       } else {
         mPrefix.textContent = '基线稳定（利于缓存）';

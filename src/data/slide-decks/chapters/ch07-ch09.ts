@@ -1170,7 +1170,7 @@ export const ch07ToCh09Decks: Record<string, SlideDeck> = {
         explain:
           '当父任务在执行 `delegate_agents` 中途崩溃时，父检查点里的 `loopState.budgetUsage` 还没来得及更新。接管 Worker 创建 `RunBudget` 后，会先检查 `pendingToolCall` 是否为 `delegate_agents`，把 `child_runs` 里已持久化预扣的 `calls` 和 `tokens` 一次性 `reconcile()` 回总预算，确保 `maxTotalCalls`、`maxTotalTokens` 和 `maxWallMs` 跨故障严格生效。',
         ifRemoved:
-          '如果接管时不从 `child_runs` 对账，每次崩溃重试都会重置本轮子任务的调用次数与 Token 账本，反复超时即可把预算上限击穿数倍。',
+          '如果接管时不从 `child_runs` 对账，每次崩溃重试都会重置本轮子任务的调用次数与 Token 计数记录，反复超时即可使预算上限被超出数倍。',
         nextCall: '工具完成后，父 Worker 在提交检查点的同一事务内通过 `recordSpan()` 写入观测 Span',
       },
       {

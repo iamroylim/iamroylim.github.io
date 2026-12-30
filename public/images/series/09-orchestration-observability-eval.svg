@@ -93,8 +93,8 @@
     <rect x="318" y="422" width="130" height="32" rx="6" fill="#fefce8" stroke="#fde047" />
     <text x="383" y="442" text-anchor="middle" fill="#a16207">S3/OSS 快照</text>
   </g>
-  <text x="50" y="482" class="sans muted">inspect/debug 走 sanitizer()；flow 走 preview()；traces 直出</text>
-  <text x="50" y="500" class="sans muted">支持 #flow 实时流视图、#traces 瀑布图与 #debug 单步断点</text>
+  <text x="50" y="482" class="sans muted">inspect 非 redis 分支走 sanitizer()，redis 走 signalKinds；flow 走 preview()</text>
+  <text x="50" y="500" class="sans muted">traces 直出截断 span；支持 #flow、#traces 与 #debug 单步断点</text>
 
   <!-- Fault Experiments & Coding Eval -->
   <rect x="486" y="338" width="442" height="176" rx="10" fill="#1a1a19" />

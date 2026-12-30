@@ -48,7 +48,7 @@ import GitSessionUndoDemo from '../../components/demos/GitSessionUndoDemo.astro'
 
 检查点文件存的**不是**发给某个模型供应商的 `messages[]` 数组。在 `src/infra/checkpoints.ts:12` 中，无论 `'demo'` 模式还是 `'project'` 模式，检查点统一定义为 `export type Checkpoint = { loopState: LoopState, files: ProjectFiles }`（不再拆分单文件字符串与多文件对象）。
 
-注意 **`pendingToolCall` 与 `stopResult` 在真实持久化检查点中严格互斥**：在 `src/core/runtime.ts:196-200` 中，`finishToolCall()` 会先把已执行的工具结果推入 `toolHistory` 并执行 `delete loopState.pendingToolCall`，之后循环才可能进入 `stop()` 写入 `stopResult`；且恢复入口 `runtime.ts:207` 只要看到 `loopState.stopResult` 就会立刻返回终态，不再继续执行任何工具。因此真实落盘时对应两类不同阶段的检查点：
+注意 **`pendingToolCall` 与 `stopResult` 在真实持久化检查点中严格互斥**：在 `src/core/runtime.ts:196-200` 中，`finishToolCall()` 会先把已执行的工具结果推入 `toolHistory` 并执行 `delete loopState.pendingToolCall`，之后循环才可能进入 `stop()` 写入 `stopResult`；且恢复入口 `runtime.ts:208` 只要看到 `loopState.stopResult` 就会立刻返回终态，不再继续执行任何工具。因此真实落盘时对应两类不同阶段的检查点：
 
 ```json title="（a）审批暂停前检查点 · checkpoints/8b3c1f20-.../1/4a1e8c2f.json.gz（有 pendingToolCall，无 stopResult）"
 {
@@ -75,6 +75,7 @@ import GitSessionUndoDemo from '../../components/demos/GitSessionUndoDemo.astro'
   },
   "files": {
     "example/sum.js": "export const sum = (a, b) => a - b\n",
+    "example/sum.test.js": "import test from \"node:test\"\nimport assert from \"node:assert/strict\"\nimport { sum } from \"./sum.js\"\ntest(\"sum\", () => assert.equal(sum(2, 3), 5))\n",
     "README.md": "# Demo project\n"
   }
 }
@@ -107,7 +108,16 @@ import GitSessionUndoDemo from '../../components/demos/GitSessionUndoDemo.astro'
     ],
     "compaction": { "history": 0, "tools": 0, "summary": "", "profile": "{\"window\":128000,...}" },
     "budgetUsage": { "calls": 4, "inputTokens": 4820, "outputTokens": 512, "totalTokens": 5332, "elapsedMs": 6420 },
-    "verification": { "status": "passed", "kind": "project-checks", "summary": "已通过独立验证：test、syntax。", "checks": [{ "name": "test", "passed": true }], "checkedAt": "2026-12-30T01:02:10Z" },
+    "verification": {
+      "status": "passed",
+      "kind": "project-checks",
+      "summary": "已通过独立验证：test、syntax。",
+      "checks": [
+        { "name": "test", "passed": true, "exitCode": 0, "output": "✔ sum ... ℹ tests 1 ℹ pass 1" },
+        { "name": "syntax", "passed": true, "exitCode": 0, "output": "Syntax OK (1 file)" }
+      ],
+      "checkedAt": "2026-12-30T01:02:10Z"
+    },
     "publishable": true,
     "stopResult": {
       "reason": "done",
@@ -117,6 +127,7 @@ import GitSessionUndoDemo from '../../components/demos/GitSessionUndoDemo.astro'
   },
   "files": {
     "example/sum.js": "export const sum = (a, b) => a + b\n",
+    "example/sum.test.js": "import test from \"node:test\"\nimport assert from \"node:assert/strict\"\nimport { sum } from \"./sum.js\"\ntest(\"sum\", () => assert.equal(sum(2, 3), 5))\n",
     "README.md": "# Demo project\n"
   }
 }
@@ -194,7 +205,7 @@ import GitSessionUndoDemo from '../../components/demos/GitSessionUndoDemo.astro'
 | **存储位置与路径** | 100% 存对象存储：`checkpoints/<runId>/<leaseVersion>/<uuid>.json.gz` | 按压缩前原始 JSON 大小分级：`≤ 32 KiB` gzip 后直存 PG `model_calls.model_input_gzip`（`bytea`）；`> 32 KiB` 卸到对象存储 `model-inputs/<runId>/<leaseVersion>/<uuid>.json.gz` 并在 PG 存 `model_input_path` |
 | **写入失败语义** | **强一致阻断**：上传失败抛 `StorageUnavailable`，绝不切 `runs.checkpoint_path` | **弱一致可降级**：大报文上传失败将 `objectPath` 置 `null`，记录 `observation_missing` 事件，保留 `budget_report`，主循环继续 |
 
-`≤ 32 KiB` 内联 PG 之所以安全，是因为 `model_calls` 这一列只写一次、不会在同一步反复 `UPDATE`，既避免了 PG MVCC 整行重写放大，又能为绝大多数短上下文步骤省去一次对象存储写往返；超过 32 KiB 则强制卸载到 `model-inputs/` 防止大报文导致数据库行体积膨胀。
+`≤ 32 KiB` 内联 PG 可为大多数短上下文步骤省去一次对象存储写往返，超过 32 KiB 则强制卸载到 `model-inputs/` 防止大报文导致数据库行体积膨胀。需要注意的是，`saveModelInput()`（`src/infra/checkpoints.ts:174`）在每次实际模型路由尝试装配完输入后都会执行 `UPDATE model_calls SET budget_report=$3,model_input_gzip=$4,model_input_path=$5 WHERE run_id=$1 AND step=$2 AND outcome='pending'`：如果同一步主候选返回 `429/503` 并切到备用候选重新装配上下文，最新一次尝试的 `budget_report` 与模型输入会覆盖该 `pending` 行上的前一次记录（最多 2 次 HTTP 尝试）。
 
 ## 三、版本化多轮会话：父链回溯、乐观锁推进与无损撤销
 
@@ -235,7 +246,7 @@ WITH RECURSIVE chain AS (
 
 ### 3. 按 `done && publishable` 推进 `head_run_id`，撤销只拨回指针不删数据
 
-在 `src/worker/worker.ts:550-551` 中，推进会话版本头的精确条件是 `advanceSessionHead = (status === 'done' && publishable)`。需要把验证结论 `verification.status` 与发布许可 `publishable` 区分开（见 `src/domains/project/verify.ts:201-244`）：
+在 `src/worker/worker.ts:562-564` 中，推进会话版本头的精确条件是 `advanceSessionHead = (status === 'done' && publishable)`。需要把验证结论 `verification.status` 与发布许可 `publishable` 区分开（见 `src/domains/project/verify.ts:201-244`）：
 
 | `verification.status` | `publishable` | 适用场景 | 是否推进 `head_run_id`（前提 `status === 'done'`） |
 | :--- | :---: | :--- | :--- |

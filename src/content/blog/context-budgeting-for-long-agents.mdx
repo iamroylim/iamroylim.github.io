@@ -99,7 +99,7 @@ import ContextBudgetDemo from '../../components/demos/ContextBudgetDemo.astro';
 
 一次多步编码任务通常会调用 5–20 次模型，输入 Token 往往远大于输出 Token。决定延迟和费用的核心机制是服务端 **KV Cache（Prompt Cache）前缀命中**：
 
-1. **稳定前缀优先（区分冻结项与动态项）**：`runtime.systemPrompt`、`enabledTools` Schema、`retrievedDocs` 与初始 `shared_note` 在 `submitRun()` 入队那一刻即写入 `runs.frozen_inputs` 冻结，不在头部插入时间戳或步数等高频抖动字段；需要说明的是，在 `project` 模式下，`src/worker/worker.ts:270-289` 仍会在 `systemPrompt` 末尾注入当前排序后的 `Workspace paths`，并在调用 `update_plan` 后把最新 `plan` 拼进 `sharedNote`。因此工程目标是**尽量维持前缀稳定、减少无谓抖动**：连续只读排查与编辑已有文件时前缀保持不变，而增删改名文件或更新计划后，变更位置之后的后缀需要由服务端重新预填充；实际缓存命中与费用折扣取决于上游模型服务商的 Prompt Caching 策略，并以 `model_calls.cached_tokens` 实测值为准；
+1. **稳定前缀优先（区分冻结项与动态项）**：`runtime.systemPrompt`、`enabledTools` Schema、`retrievedDocs` 在 `submitRun()`（`src/infra/db.ts:149`）入队时写入 `runs.frozen_inputs` 冻结，初始 `shared_note` 同步冻结在独立列 `runs.shared_note` 中，不在头部插入时间戳或步数等高频抖动字段；需要说明的是，在 `project` 模式下，`src/worker/worker.ts:270-289` 仍会在 `systemPrompt` 末尾注入当前排序后的 `Workspace paths`，并在调用 `update_plan` 后把最新 `plan` 拼进 `sharedNote`。因此工程目标是**尽量维持前缀稳定、减少无谓抖动**：连续只读排查与编辑已有文件时前缀保持不变，而增删改名文件或更新计划后，变更位置之后的后缀需要由服务端重新预填充；实际缓存命中与费用折扣取决于上游模型服务商的 Prompt Caching 策略，并以 `model_calls.cached_tokens` 实测值为准；
 2. **工具定义不随步增删**：保持已冻结的工具列表不变，由 Worker 执行层与权限策略拦截非法调用，避免工具定义变动导致后续全量缓存失效；
 3. **滞回压缩（高水位触发，低水位保留）**：输入预算公式定义在 `src/core/context.ts:140-141`：
 

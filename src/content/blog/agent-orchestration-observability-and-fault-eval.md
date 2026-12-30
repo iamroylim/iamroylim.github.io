@@ -79,7 +79,7 @@ seriesStage: 卷三 · 编排与验证
 
 ### 3. `child_runs` 持久化缓存与共享 `RunBudget`：租约切换不重复计费
 
-早期最容易出现的常见错误是：父任务一次派发了 4 个子任务，跑到第 3 个时 Worker 宕机失去租约，接管的新 Worker 重放 `delegate_agents` 时把前 2 个已经跑完的子任务又调一遍模型——既造成双倍计费，又可能击穿运行预算。
+早期最容易出现的问题是：父任务一次派发了 4 个子任务，跑到第 3 个时 Worker 宕机失去租约，接管的新 Worker 重放 `delegate_agents` 时把前 2 个已经跑完的子任务又调一遍模型——既造成双倍计费，又可能超出运行预算。
 
 `tiny-agent@cfd04bc` 用 PostgreSQL 的 `child_runs` 表和 `RunBudget`（[`src/core/budget.ts`](https://github.com/iamroylim/tiny-agent/blob/cfd04bc0cc1f4be0e529c23249027e76d45e0421/src/core/budget.ts)）彻底解决了这个问题：
 1. **按内容哈希复用已完成子任务**：`runChild()` 计算 `taskHash = sha256(task, model, workspaceHash, enabled, skillNames)`。执行前通过 `childStore.load(callId, childId, taskHash)` 查询 `child_runs`；若该子任务之前已结束（`completed`/`failed`/`repeat`/`stalled`/`budget`），直接返回缓存结果（标记 `cached: true`）并调用 `reparentSpans()` 把历史 Span 重挂到当前 `lease-<v>/t<step>` 下，零模型重调。
@@ -102,7 +102,7 @@ API Server 提供三条互补的只读查询接口，但**它们并不共用同�
 
 | 查询接口与实现 | 数据来源 | 脱敏与截断策略 | 排查用途 |
 | :--- | :--- | :--- | :--- |
-| **`GET /runs/:id/inspect?kind=pg\|objects\|sandbox\|redis\|guidance`**<br/>（示例：`GET /runs/:id/inspect?kind=pg&table=model_calls`；缺少 `kind` 直接返回 `404`；[`src/observability/inspection.ts`](https://github.com/iamroylim/tiny-agent/blob/cfd04bc0cc1f4be0e529c23249027e76d45e0421/src/observability/inspection.ts)） | 分页检查 **14 张每任务相关 PG 表**（`runs`、`sessions`、`run_events`、`model_calls`、`run_leases`、`child_runs`、`trace_spans`、`stored_objects`、`trace_scores`、`project_prompts`、`knowledge_docs`、`memory_evidence`、`debug_frames`、`debug_controls`）、已登记对象（`checkpoints/` 与 `model-inputs/`）、沙箱视角（`files`/`leases`/`tools`）、Redis 信号及冻结引导（`inspectGuidance`） | `pg` / `objects` / `sandbox` / `guidance` 走 **`sanitizer()`** 递归脱敏（隐藏私钥、连接串、Bearer/API Token、`idempotency_key` 与 `.env`/密钥路径）；`redis` 经 `eventBus.inspectSignals()` 仅按 `signalKinds` 白名单透出信号类型 | 精准核对任意一步实际发往模型的 `messages[]`、工具回执原文、子任务缓存账本与已冻结配置 |
+| **`GET /runs/:id/inspect?kind=pg\|objects\|sandbox\|redis\|guidance`**<br/>（示例：`GET /runs/:id/inspect?kind=pg&table=model_calls`；缺少 `kind` 直接返回 `404`；[`src/observability/inspection.ts`](https://github.com/iamroylim/tiny-agent/blob/cfd04bc0cc1f4be0e529c23249027e76d45e0421/src/observability/inspection.ts)） | 分页检查 **14 张每任务相关 PG 表**（`runs`、`sessions`、`run_events`、`model_calls`、`run_leases`、`child_runs`、`trace_spans`、`stored_objects`、`trace_scores`、`project_prompts`、`knowledge_docs`、`memory_evidence`、`debug_frames`、`debug_controls`）、已登记对象（`checkpoints/` 与 `model-inputs/`）、沙箱视角（`files`/`leases`/`tools`）、Redis 信号及冻结引导（`inspectGuidance`） | `pg` / `objects` / `sandbox` / `guidance` 走 **`sanitizer()`** 递归脱敏（隐藏私钥、连接串、Bearer/API Token、`idempotency_key` 与 `.env`/密钥路径）；`redis` 经 `eventBus.inspectSignals()` 仅按 `signalKinds` 白名单透出信号类型 | 精准核对任意一步实际发往模型的 `messages[]`、工具回执原文、子任务缓存记录与已冻结配置 |
 | **`GET /runs/:id/flow`**<br/>（[`src/observability/flow.ts`](https://github.com/iamroylim/tiny-agent/blob/cfd04bc0cc1f4be0e529c23249027e76d45e0421/src/observability/flow.ts)） | 一条 SQL 聚合快照联查 `runs`、`sessions`、`run_leases`、`model_calls`、`run_events`、`stored_objects`，并行读取对象存储检查点（12 秒短缓存）与 Redis `tiny:run:<id>:signals` | 不使用 `sanitizer()`，而是由独立的 **`preview()`**（`flow.ts:43`）对字符串字段做私钥、连接地址、URL 凭证与常见 Token 脱敏及定长截断 | 在 `/#flow` 一屏查看消息流、当前租约归属、沙箱绑定/关闭状态、每步 Token 与缓存命中、对象指针与 Redis 实时信号 |
 | **`GET /traces/:id`**<br/>（[`src/observability/trace.ts:52-86`](https://github.com/iamroylim/tiny-agent/blob/cfd04bc0cc1f4be0e529c23249027e76d45e0421/src/observability/trace.ts#L52-L86)） | 联查 `trace_spans`、`trace_scores`、`run_leases` 与 `run_events` 等待段（自动区分审批等待与人工暂停） | 读取时不经过 `sanitizer()` 或 `preview()`，直接返回 `trace_spans` 中已落库的 `input` / `output`（写入时由 `recordSpan()` 将超过 **64 KiB** 的负载截断为 `{ truncated, bytes, preview }`） | 在 `/#traces` 还原跨租约、跨子 Agent 的端到端耗时瀑布图 |
 
@@ -142,7 +142,7 @@ API Server 提供三条互补的只读查询接口，但**它们并不共用同�
 
 除 YAML 提示词矩阵评测（`eval/suite.yaml`、`npm run promptfoo`）外，`cfd04bc` 新增了面向真实代码修改任务的端到端评测引擎 [`src/observability/agent-eval.ts`](https://github.com/iamroylim/tiny-agent/blob/cfd04bc0cc1f4be0e529c23249027e76d45e0421/src/observability/agent-eval.ts)（CLI 入口 [`scripts/agent-eval.ts`](https://github.com/iamroylim/tiny-agent/blob/cfd04bc0cc1f4be0e529c23249027e76d45e0421/scripts/agent-eval.ts)）。
 
-`runAgentEvalSuite()` 启动完整的本地 `API Server + Worker + PGlite + 隔离沙箱`，运行内置的 3 个多文件 TypeScript 任务（跨文件修复 `ts-multiply-fix`、边界解析修复 `ts-parser-edge-case`、修复自身停滞检测逻辑的 `tiny-agent-self-repair`），并设置了两道防绕过真值评分防线：
+`runAgentEvalSuite()` 启动完整的本地 `API Server + Worker + PGlite + 隔离沙箱`，运行内置的 3 个多文件 TypeScript 任务（跨文件修复 `ts-multiply-fix`、边界解析修复 `ts-parser-edge-case`、修复自身停滞检测逻辑的 `tiny-agent-self-repair`），并设置了两项防止绕过真值评分的校验：
 1. **不可变测试夹具覆写**：评分前把评测器持有的不可变 `task.gradeFiles` 覆盖回候选最终文件（`gradedFiles = { ...finalFiles, ...task.gradeFiles }`），确保模型修改或削弱测试文件绝不能得分；
 2. **显式真值测试路径执行**：`eval/coding-tasks.test.ts` 专门构造了包含 51 个通过诱饵测试文件的 `decoy-cap-gate` 用例，验证评分器显式传递 `gradeTestPaths` 给 `runProjectCheck()`，避免被文件数量上限挤出。
 
