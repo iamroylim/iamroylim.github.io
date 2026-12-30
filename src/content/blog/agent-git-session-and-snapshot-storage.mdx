@@ -29,7 +29,7 @@ import GitSessionUndoDemo from '../../components/demos/GitSessionUndoDemo.astro'
 | :--- | :--- | :--- |
 | **`tiny_sessions`** | Git 分支头 | `id='sess-1'`, `head_run_id='run-2'`, `revision=2`, `project_files={"example/sum.js":"...v0基线"}` |
 | **`tiny_runs`** | 单个 Commit（订单主表） | `id='run-2'`, `parent_run_id='run-1'`, `task='修复 sum.js Bug'`, `answer='已将 a - b 改为 a + b 并验证通过'`, `status='done'`, `epoch=1`, `steps=3`, `snapshot='state/run-2/1/7c3d.json.gz'` |
-| **`tiny_dispatches`** | 每步调用模型的账单与调试录像 | `run_id='run-2'`, `step=2`, `outcome='call'`, `input_tokens=1420`, `output_tokens=186`, `routes=[...]`, `context_payload` 或 `context_key` |
+| **`tiny_dispatches`** | 每步调用模型的账单与调试录像 | `run_id='run-2'`, `step=2`, `outcome='call'`, `input_tokens=1420`, `output_tokens=186`, `cached_tokens=960`, `reasoning_tokens=128`, `routes=[...]`, `context_payload` 或 `context_key` |
 | **`tiny_objects`** | OSS 对象登记簿 | `key='state/run-2/1/7c3d.json.gz'`, `run_id='run-2'`, `epoch=1`, `created_at='2026-12-30T01:02:11Z'` |
 
 此外还有审计与控制辅助表：`tiny_events`（递增 `seq` 持久事件流，支撑 SSE 断点续传）与 `tiny_attempts`（记录每次认领 `epoch` 的 Worker 与绑定沙箱）。
@@ -49,7 +49,8 @@ import GitSessionUndoDemo from '../../components/demos/GitSessionUndoDemo.astro'
       {
         "id": "8b3c1f20-.../1",
         "call": { "name": "read_file", "args": { "path": "example/sum.js" } },
-        "result": { "status": "ok", "text": "export const sum = (a, b) => a - b\n" }
+        "result": { "status": "ok", "text": "export const sum = (a, b) => a - b\n" },
+        "reasoning": { "text": "先读 sum.js 确认运算符写反的位置", "provider": "openai", "model": "gpt-primary" }
       }
     ],
     "pending": {
@@ -57,7 +58,7 @@ import GitSessionUndoDemo from '../../components/demos/GitSessionUndoDemo.astro'
       "call": { "name": "edit_file", "args": { "path": "example/sum.js", "before": "a - b", "after": "a + b" } }
     },
     "compaction": { "history": 0, "tools": 0, "summary": "", "profile": "{\"window\":128000,...}" },
-    "end": { "reason": "done", "answer": "（跑完后的终态快照才会写入这里，同时同步落进 PG tiny_runs.answer）" }
+    "end": { "reason": "done", "answer": "（跑完后的终态快照才会写入这里，同时同步落进 PG tiny_runs.answer）", "reasoning": { "text": "最终思考摘要（可选）", "provider": "openai", "model": "gpt-primary" } }
   },
   "files": {
     "example/sum.js": "export const sum = (a, b) => a - b\n",
@@ -71,8 +72,8 @@ import GitSessionUndoDemo from '../../components/demos/GitSessionUndoDemo.astro'
 顺手答掉一个读到这里最容易产生的疑问——大模型给用户回复的文字，按时间阶段落在三个位置：
 
 1. **最终回复定稿（双存两处）**：任务收尾时先写入最后一份 OSS 终态快照的 **`run.end.answer`**（防写库前崩溃丢答案），随后同步写进 PG 订单主表的 **`tiny_runs.answer`**。正因 `tiny_runs` 里天然成对存着 **`task`（用户提问）+ `answer`（模型最终回答）**，后面多轮拼历史聊天记录只需查 PG，完全不用去解压前几轮的 OSS 快照。
-2. **正在逐字吐出的半成品（不落盘）**：吐字期间碎片只走 Redis `tiny:delta` 与 Control 内存半句暂存区推给浏览器做打字机效果，绝不因为多吐一个字就反复 `UPDATE` 数据库或传 OSS。
-3. **中间调工具步骤**：`tiny-agent` 每一步决策严格二选一（`Call` 工具调用 或 `{ answer }` 最终回答），所以 `run.turns[]` 里只存 `{ call, result }`；如果商用场景需要保留模型调工具前的过渡文案或思考链，只需作为字段顺手挂进每个 `Turn` 随快照落 OSS 即可。
+2. **正在逐字吐出的半成品（不落盘）**：吐字期间正文走 Redis `tiny:delta`、思考草稿走独立频道 `tiny:thinking`，仅在 Control 内存暂存推给浏览器做打字机效果，绝不因为多吐一个字就反复 `UPDATE` 数据库或传 OSS。
+3. **推理思考块（仅落 OSS 快照，绝不混入正文与事件表）**：推理模型生成的思考过程会以结构化 `ReasoningBlock`（`{ text, provider, model, signature?, redacted? }`）挂在 OSS 快照的 `Turn.reasoning`、`Pending.reasoning` 与 `Run.end.reasoning` 上，`GET /runs/:id` 单独暴露顶层 `reasoning` 供前端折叠复盘——**绝不写进 `tiny_runs.answer`、`tiny_events` 或死循环检测证据**，防止跨轮污染 `history[]` 与撑爆数据库行。
 
 为什么要刻意存成协议无关的 `turns[]` + `files`，而不是直接存 `messages[]`？
 

@@ -53,13 +53,15 @@ import RedisBellringerDemo from '../../components/demos/RedisBellringerDemo.astr
 
 ## 二、真实数据解剖：Redis 里到底有哪些 Key 和 Value？
 
-为了不留任何黑盒，我们直接把 `tiny-agent` 在整个运行周期里用到的**全部 4 类 Redis Key / Channel 和真实 Value**摊在桌面上：
+为了不留任何黑盒，我们直接把 `tiny-agent` 在整个运行周期里用到的**全部 6 类 Redis Key / Channel 和真实 Value**摊在桌面上：
 
 | Redis 通道 / Key | 类型 | 真实 Value 示例 | 用途与生命周期 |
 | :--- | :--- | :--- | :--- |
 | **`tiny:wake`** | Pub/Sub | `"8b3c1f20-4d1e-4a7b-9c2a-91f0a6d4c3e2"` | **唤醒门铃**：仅 36 字节裸 UUID，不含任务数据，发完即逝 |
 | **`tiny:cancel`** | Pub/Sub | `"8b3c1f20-4d1e-4a7b-9c2a-91f0a6d4c3e2"` | **取消/暂停急电**：先改 PG 清租约，再通知持锁 Worker 掐断下游流 |
-| **`tiny:delta`** | Pub/Sub | `{"sender":"f19a...","id":"8b3c...","epoch":1,"step":4,"attempt":1,"offset":4,"chunk":"修一下"}` | **跨进程打字机分片**：亚毫秒级透传给 Control，不落盘 |
+| **`tiny:stop`** | Pub/Sub | `{"sender":"f19a...","id":"8b3c...","epoch":1}` | **跨进程预览失效与停租拒帧**：`pause`/`cancel` 广播停机 `epoch`，让各 Control 清空旧预览并拒收该旧租约的迟到字块（显式 `epoch === 0` 不误清有效 `epoch >= 1`） |
+| **`tiny:delta`** | Pub/Sub | `{"sender":"f19a...","id":"8b3c...","epoch":1,"step":4,"attempt":1,"offset":4,"chunk":"修一下"}` | **跨进程正文打字机分片**：亚毫秒级透传给 Control，不落盘 |
+| **`tiny:thinking`** | Pub/Sub | `{"sender":"f19a...","id":"8b3c...","epoch":1,"step":4,"attempt":1,"offset":0,"chunk":"先检查边界用例..."}` | **独立思考流预览分片**：与 `tiny:delta` 彻底隔离，绝不污染正文预览 |
 | **`tiny:live:<runId>`** | Stream | `1735521004210-0  kind="tool"` | **短期活跃监控流**：只存事件类型标签，`MAXLEN ~ 64`，`TTL 300s` 自动过期 |
 
 对照 `src/infra/bus.ts` 里的真实 `emit()` 代码，你会发现一次事件广播只有短短十几行，且用单次 `pipeline` 把短期监控流、过期时间和唤醒门铃原子打包发给 Redis：
@@ -195,50 +197,56 @@ Redis 挂了靠 PG 轮询兜底，那如果**干活的 Worker 进程自己直接
 - **全集群所有 Worker 全挂了**：状态稳稳躺在 PG 和 OSS 里，Control 照常活着（能查历史、能取消）；等哪怕 10 分钟后任意一台新 Worker 启动，扫到过期租约立刻接着跑完。
 - **唯一需要正视的工程代价**：如果 A 死在“已经调了大模型但还没收到完整回复落盘”的窗口里，B 接管重问时，前一次未落盘的推理 Token 费用无法退还；但因为存档点 ① **先扣步数预算再调模型**，即使反复崩溃也绝不会无限重试打爆账单。
 
-### 4. Control 如何防打字机串台与残缺拼接？
+### 4. Control 如何防双通道串台、残缺拼接与背压饿死？
 
-因为 Redis Pub/Sub 在网络闪断时可能丢帧或收到僵尸 Worker 的迟到字块，Control 在 `src/infra/bus.ts` 的 `receive()` 里设了三道防线：
+因为 Redis Pub/Sub 在网络闪断时可能丢帧或收到僵尸 Worker 的迟到字块，且推理模型同时存在 `tiny:thinking` 与 `tiny:delta` 两条实时流，Control 在 `src/infra/bus.ts` 与 `src/control/server.ts` 里设了四道防线：
 
-```ts title="src/infra/bus.ts · receive() 防串台、防乱序与防残缺拼接"
-function receive(id: string, epoch: number, chunk: string, step: number, attempt: number, offset?: number) {
-  const previous = previews.get(id)
-  // 1. 按 (epoch, step, attempt) 三元组比对新旧：僵尸 Worker 的旧字块直接丢弃
-  const order = previous ? epoch - previous.epoch || step - previous.step || attempt - previous.attempt : 1
-  if (order < 0) return
+1. **停机租约拒帧（`stopped` + `tiny:stop`）**：暂停/取消广播停机 `epoch` 后，凡 `epoch <= stoppedEpoch` 的迟到预览帧一律丢弃；
+2. **跨通道单调水位线（`latest`）**：按 `(epoch, step, attempt)` 维护跨 `thinking` / `delta` 共享的最高水位线，一旦新尝试到来立刻清掉另一通道的旧预览，防止旧尝试回魂；
+3. **字节偏移核验与 UTF-8 限流**：`offset !== prefix.length` 时绝不拼出残缺错句，改发 `gap` 信号；正文与思考各自按 UTF-8 字节（`utf8Delta()` 兼容跨帧 UTF-16 代理对）独立限流 **256 KiB**；
+4. **背压公平追赶（`behindThinking` / `behindDelta`）**：SSE `follow()` 对两条通道分别记账；当弱网触发 `res.write() === false` 背压后，**在 `drain` 恢复时交替两条通道的优先权**，防止大段思考预览反复重发饿死正文！
 
-  const prefix = order === 0 ? previous!.chunk : ''
-  // 2. 严格核对字节偏移：若中间 Redis 丢了一段，绝不拼出残缺错句，改发 gap 信号
-  if (offset !== undefined && offset !== prefix.length) {
-    if (offset > prefix.length) events.emit('delta:' + id, epoch, chunk, step, attempt, true)
-    return
-  }
-  // 3. 更新 Control 内存前缀缓存（供断线重连瞬时 catchUp）并推给浏览器 SSE
-  previews.set(id, { epoch, step, attempt, chunk: prefix + chunk, updated: Date.now() })
-  events.emit('delta:' + id, epoch, chunk, step, attempt)
+```ts title="src/infra/bus.ts · receive() 双通道跨水位线、停租拒帧与偏移校验"
+function receive(channel: 'text' | 'thinking', id: string, epoch: number, chunk: string, step: number, attempt: number, offset?: number) {
+  if (epoch <= (stopped.get(id)?.epoch ?? 0)) return            // 1. 拒收已停机旧租约的迟到帧
+  const incoming = { epoch, step, attempt }
+  if (latest.get(id) && compareOrder(incoming, latest.get(id)!) < 0) return // 2. 跨通道单调水位线防旧尝试回魂
+
+  const store = channel === 'thinking' ? thinkingPreviews : previews
+  const other = channel === 'thinking' ? previews : thinkingPreviews
+  if (other.get(id) && compareOrder(incoming, other.get(id)!) > 0) other.delete(id)
+  latest.set(id, { ...incoming, updated: Date.now() })
+
+  const prefix = store.get(id) && compareOrder(incoming, store.get(id)!) === 0 ? store.get(id)!.chunk : ''
+  if (offset !== undefined && offset !== prefix.length) return  // 3. 核对偏移防残缺拼接
+  if (Buffer.byteLength(prefix, 'utf8') + utf8Delta(prefix, chunk) > limit) return
+  store.set(id, { ...incoming, chunk: prefix + chunk, updated: Date.now() })
+  events.emit((channel === 'thinking' ? 'thinking:' : 'delta:') + id, epoch, chunk, step, attempt)
 }
 ```
 
-### 5. 一条 SSE 混推两类帧与 `Last-Event-ID` 断网续传
+### 5. 一条 SSE 混推三类帧与 `Last-Event-ID` 断网续传
 
-浏览器打开 `GET /runs/{runId}/events` 后，Control 在同一条长连接里交错下发两类数据帧：
+浏览器打开 `GET /runs/{runId}/events` 后，Control 在同一条长连接里交错下发**持久事件帧（带 `id`）**与**双通道易失预览帧（不带 `id`）**：
 
-```text title="SSE 真实报文帧 · 持久里程碑（带 id）与易失打字机（不带 id）"
+```text title="SSE 真实报文帧 · 持久里程碑（带 id）与 thinking / delta 双通道实时预览（不带 id）"
 # 1. PG 持久里程碑事件：严格递增 id（对应 tiny_events.seq），支持断点补发
 id: 4
 data: {"seq":4,"kind":"tool","detail":"read_file · ok · 12 ms"}
 
-# 2. Redis 易失打字机分片：故意不带 id，仅做实时预览，绝不污染游标
-event: delta
-data: {"epoch":1,"step":4,"attempt":1,"chunk":"我来帮你","replace":false}
+# 2. Redis 独立思考预览帧：前端在回答上方独立折叠展示，不污染正文与游标
+event: thinking
+data: {"epoch":1,"step":4,"attempt":1,"chunk":"先检查边界用例...","replace":false}
 
+# 3. Redis 正文打字机分片：同样不带 id，仅做实时预览
 event: delta
-data: {"epoch":1,"step":4,"attempt":1,"chunk":"修一下","replace":false}
+data: {"epoch":1,"step":4,"attempt":1,"chunk":"我来帮你修一下","replace":false}
 ```
 
 当用户手机切网断线 5 秒再连回时，浏览器原生 `EventSource` 会自动带上 HTTP 请求头 **`Last-Event-ID: 4`**。Control 拿到 `cursor = 4` 只做两件事：
 
 1. **查 PG 补齐全部持久事件**：执行 `SELECT * FROM tiny_events WHERE run_id = $1 AND seq > 4 ORDER BY seq`，把断网期间漏掉的 `5、6、7` 号事件一条不漏、一条不重地补推下来；
-2. **查内存补齐正在吐的半截话**：从 `previews.get(runId)` 取出当前已经暂存的前半段 `"我来帮你修一下"`，下发一帧 **`replace: true`** 的 `delta` 帮前端把临时气泡对齐，随后恢复 `replace: false` 逐字追加。
+2. **查内存双通道补齐正在吐的半截话**：分别从 `thinkingPreviews` 和 `previews` 取出已暂存的前半段，下发 **`replace: true`** 帧帮前端把思考折叠区与正文气泡对齐，随后恢复 `replace: false` 逐字追加。
 
 ---
 

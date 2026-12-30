@@ -81,12 +81,19 @@ SELECT $1, $2, $3, $4,
 
 答案是：**真的做了两级渐进式披露，只是它拆成了“工具描述 + `projectReferences` 用户消息”两条通道注入，启动时只给轻量目录，正文一个字不发。**
 
-### 第一级披露（启动时）：只塞 `name + description` 目录，绝不塞正文
+### 第一级披露（启动时）：内置 Skill vs 项目 Skill 有什么本质差异？
 
-| Skill 来源 | 扫描与冻结时机 | 实际塞进模型请求的哪里？ | 体积与安全护栏 |
-| :--- | :--- | :--- | :--- |
-| **内置 Skill**（如仓库 `skills/fix-js/SKILL.md`） | 进程启动读入 `builtInSkills` | **`tools[]` 里 `load_skill` 工具的 `description`**（`src/core/tools.ts`） | 只拼 `name — description`，不含 `body` |
-| **项目级 Skill**（工作区 `skills/<name>/SKILL.md`） | Run 首次启动由 `projectGuidance()` 解析并冻结进 `run.projectGuidance` | **`messages[]` 里的 `projectReferences`（`role: 'user'` 不可信元数据）**（`src/worker/runner.ts`） | 最多 12 个、单文件 ≤ 8 KiB、描述 ≤ 320B、**禁与内置重名防劫持**；超预算时 Tier 1 限流到 `limit / 5` |
+这两类 Skill 不是“换个地方放文件”的区别，而是**信任边界、生命周期、KV Cache 影响面完全不同的两套机制**，所以刻意走了两条注入通道（启动时都只给目录元数据，绝不发正文）：
+
+| 对比维度 | 内置 Skill（Built-in） | 项目 Skill（Project） |
+| :--- | :--- | :--- |
+| **谁维护 / 放在哪？** | Runtime 平台方维护，打包在 `tiny-agent` 自身仓库 `skills/<name>/SKILL.md`（如 `fix-js`），面向所有任务通用 | 具体业务/用户仓库维护，放在用户提交的工作区 `skills/<name>/SKILL.md` 里，随不同项目和会话变化 |
+| **信任等级** | **可信平台规则**：`loadSkill()` 原样返回正文，名称锁进 `reservedSkills` 保留表，**禁止项目 Skill 重名覆盖防劫持** | **不可信外部数据**：目录标注 `untrusted metadata`，正文强制加上 `untrusted project data` 警示头，防间接提示词注入 |
+| **加载与冻结时机** | Node 进程启动时一次性同步扫盘入内存（`builtInSkills`），只有重启发版才变 | Run 首次启动时由 `projectGuidance(state.files)` 解析并**冻结进 `run.projectGuidance` 快照**，本轮中途改文件不生效 |
+| **校验与体量护栏** | 属于平台代码，启动解析失败直接 `throw` 阻断上线 | 最多 12 个、单文件 ≤ 8 KiB、描述 ≤ 320B；违规只记 `diagnostics` 跳过，绝不拖崩主任务 |
+| **塞进模型请求的哪里？** | **`tools[]` 里 `load_skill` 工具的 `description`**（位于最前，属固定区不被预算裁掉） | **`messages[]` 里的 `projectReferences`（`role: 'user'`）**（超 90% 预算时先被 Tier 1 限流到 `limit / 5`） |
+| **新增时对 KV Cache 影响** | 发版重启后会全量击穿 1 次前缀 | 当前 Run 零击穿；下一轮只从 `projectReferences` 处往后重算 1 次 |
+| **适用模式与子 Agent** | 单文件模式、工作区模式、`delegate_agents` 只读子 Agent 全可用 | 仅工作区（`project`）模式可用，且 `delegate_agents` 目前尚未透传 |
 
 关键代码就这两小段：
 

@@ -98,7 +98,10 @@ function pair({ call, result }: Turn, index: number, protocol: 'openai' | 'ollam
   - 拿一笔真实账算一下就彻底懂了（假设每步新工具输出 `+3K`，KV Cache 命中价为原价 1/10）：
     - **反面做法（涨到 98.6K 时只压到 95K）**：第 1 步压到 95K（改写了前面消息 → **KV Cache 击穿，按原价算 95K**）→ 第 2 步涨到 98K → 第 3 步涨到 101K **又触发压缩回 95K，缓存又击穿，又按原价算 95K！** 连续跑 20 步要击穿 **10 次缓存**，账单和延迟直接爆炸。
     - **滞回做法（涨到 98.6K，一口气压到 24K）**：第 1 步压到 24K（仅击穿 1 次，按原价算 24K）→ 第 2 步 `27K`、第 3 步 `30K`……一直涨到第 **26 步**才再次碰 98.6K！中间整整 **25 步（74K 缓冲空间）只往末尾追加、零压缩、前面一字不动，KV Cache 全程吃满**，总输入成本不到前者的 1/5。这就是控制工程里的**滞回（Hysteresis）**。
-- **推理模型的“思考草稿”必须一并算进输出预留 `O`（字母 Output，对应 API 的 `max_tokens`）**：像 DeepSeek-R1、Claude Extended Thinking 这类模型，**内部思考过程（Thinking Token）+ 最终回答/工具 JSON 是共用同一个 `max_tokens` 配额的**。举个具体例子：如果你按普通模型习惯只预留 `4,096`，结果模型遇到难 Bug 先写了 `3,900` 字思考草稿，轮到真正输出代码或工具 JSON 时只剩 `196` 个 Token，写到一半就会撞上 `finish_reason: "length"` 被强行截断作废；所以必须把思考预算也加进 `outputReserve`（例如 `12K 思考 + 4K 正文 = 16K`），并提前从总窗口 `W` 里扣出来。
+- **推理模型的“思考草稿”必须算进输出预留 `O`，且编排时遵循严格交错思考纪律**：像 DeepSeek-R1、Qwen3、OpenAI o 系列 / GPT-5 这类模型，**内部思考过程（Thinking Token）+ 最终回答/工具 JSON 共用同一个输出配额**（`tiny-agent` 会对设了 `reasoningEffort` 或 o 系列 / GPT-5 的候选自动切发 `max_completion_tokens`），必须提前在 `outputReserve` 里留足思考空间。同时在回灌输入时遵守三条纪律（`src/core/context.ts`）：
+  - **跨用户轮次（`history[]`）永久剥离思考块**：保住前缀稳定、不浪费缓存；
+  - **同轮工具链默认不回传（`interleavedThinking: false`）**：仅当路由候选显式开启 `interleavedThinking: true` **且 `(provider, model)` 与当前目标完全一致**时才回传 `reasoning_content` / `thinking`，一旦跨模型降级自动剥离异构思考；
+  - **送模型摘要前必剥离思考块**：绝不把冗长草稿灌进 `summarizer: 'model'`。
 
 <ContextBudgetDemo />
 
@@ -106,7 +109,7 @@ function pair({ call, result }: Turn, index: number, protocol: 'openai' | 'ollam
 
 当 `prepareContext()` 发现当前组装结果越过 90% 触发点时，绝不会粗暴 `slice(-N)`，而是按**四级确定性降载**逐步瘦身：
 
-1. **Tier 1 · 收窄可选参考与检索资料**：先给 `projectReferences` 和 RAG `sources` 设定上限，绝不让外围参考资料挤掉用户的当前指令；
+1. **Tier 1 · 收窄可选参考、优先剥离旧步思考，再收窄检索资料**：先给 `projectReferences` 设上限；若仍超线且开启了同轮交错思考，**优先删掉较早工具步的回传思考（记录进 `report.reasoningPruned`）**，先于裁剪 RAG `sources` 与工具回执——绝不让思考草稿挤掉真实工具证据和当前指令；
 2. **Tier 2 · 倒推近期原文 + 微压缩旧工具输出**：从最新记录倒推保留近期原文区；把较早且过大的**成功只读工具输出**替换成带原 `callId` 的紧凑占位符（完整原文仍躺在 OSS 快照里），而**错误报错、文件编辑与计划更新**优先保留原文；
 3. **Tier 3 · 成对裁剪早期前缀并生成摘要**：若仍超限，把早期历史压入摘要——**问答严格按 `user + assistant` 成对切，工具严格按 `call + result` 成对切**，绝不截断参数 JSON，也绝不制造孤立 `tool` 消息；
 4. **Tier 4 · 摘要锚定与不可逆保底**：

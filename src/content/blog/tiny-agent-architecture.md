@@ -20,7 +20,7 @@ seriesStage: 卷一 · 宏观全景
 3. **僵尸进程与脑裂覆盖**：Worker A 调模型时网络抖动或卡死，超时后 Worker B 接管并推进了状态；如果 A 突然恢复并把旧结果写回存储，怎么防止覆盖新进度？
 4. **大体积状态与多轮演化**：多轮对话、几十个项目文件、每次完整的上下文报文动辄几 MB，绝不能全塞进数据库单行里反复覆写。
 
-为了把这套生产范式亲手跑通、看透，我基于 Node.js 24 与 TypeScript 写了一个“麻雀虽小、五脏俱全”的开源运行时——[iamroylim/tiny-agent](https://github.com/iamroylim/tiny-agent)（MIT 协议，172 项自动化测试 [168 pass / 4 环境跳过] + 3 项 eval、20 项故障注入实验）。
+为了把这套生产范式亲手跑通、看透，我基于 Node.js 24 与 TypeScript 写了一个“麻雀虽小、五脏俱全”的开源运行时——[iamroylim/tiny-agent](https://github.com/iamroylim/tiny-agent)（MIT 协议，177 项自动化测试 [173 pass / 4 环境跳过] + 3 项 eval、20 项故障注入实验）。
 
 这套 **《从零搭建工业级 Agent Runtime》** 专栏一共 **9 篇**，严格遵循 **卷一：核心哲学与跨模块连接 → 卷二：五大核心模块微观拆解 → 卷三：生产演进与工程验证** 的路线展开。这篇是第 01 篇，我们先像 React 官方文档开篇讲 *Thinking in React* 一样，把整套系统最底层的核心哲学立住——**只要吃透下面这 4 条心法，后面 8 篇的所有工程设计全都是自然推论，不需要死记硬背。**
 
@@ -71,8 +71,8 @@ React 用一句 `UI = f(state)` 统领了整个前端生态：只要你接受“
 | 高频协同场景 | Control 做什么 | 状态枢纽怎么传递 | Worker 如何响应 |
 | :--- | :--- | :--- | :--- |
 | **提交 / 批准任务** | 写 PG（`status='queued'`）+ 发 Redis `tiny:wake` | PG 存强一致任务，Redis 吹哨提速 | 听到哨声（或最多 1s 兜底轮询 PG）用 `SKIP LOCKED` 认领 |
-| **取消 / 暂停任务** | 改 PG 状态并清空租约 + 广播 Redis `tiny:cancel` | PG 剥夺执行权，Redis 发急电 | 持有任务的 Worker 核验失租后立刻 `AbortController` 掐断下游 |
-| **前端实时打字机** | 订阅 Redis `tiny:delta` + 合并 PG `tiny_events` | Redis 传易失字块，PG 存持久里程碑 | Worker 边收流边甩 `delta`，每步结束写 PG 事件 |
+| **取消 / 暂停任务** | 改 PG 状态并清空租约 + 广播 Redis `tiny:cancel` / `tiny:stop` | PG 剥夺执行权，Redis 发急电并跨进程清旧预览 | 持有任务的 Worker 核验失租后立刻 `AbortController` 掐断下游 |
+| **前端实时打字机** | 订阅 Redis `tiny:delta` / `tiny:thinking` + 合并 PG `tiny_events` | Redis 传双通道易失字块，PG 存持久里程碑 | Worker 边收流边分通道甩 `thinking` / `delta`，每步结束写 PG 事件 |
 
 刻意采用 **Pull（拉取）+ 共享状态协调**，换来了四个决定运维下限的收益：
 
