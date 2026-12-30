@@ -161,81 +161,163 @@ function synopsis(history: Message[], turns: Turn[], budget: number, count: (s: 
 
 从 **103,043 Tokens** 一次精准压回到 **24,531 Tokens**（保留最新 46 轮完整原文 + 3,863 Token 结构化摘要），同时省出了超过 **74,000 Tokens** 的自由增长缓冲带。
 
-### 真实接力 Case：把 240 轮缩成「3 轮历史 + 2 个工具」，逐字段看懂压缩存哪、下一步怎么用
+### 真实接力 Case：从 PG 表行 → 内存 `history[]` → OSS 快照 → OpenAI 请求体，逐份 JSON 摊开看
 
-抽象说“240 轮、194 游标”容易看晕，我们直接把规模缩成一个肉眼一眼看完的真实微缩 Case：**你已经在会话里聊完了 3 轮（`run-1`、`run-2`、`run-3`），现在发了第 4 轮（`run-4`）并且已经跑完 2 个工具**。
+先解开最容易看晕的一个概念：**`history[]` 不是一张新表！** PostgreSQL 的 `tiny_runs` 里本来就是**一行一个 Run**；`history[]` 只是 Worker 抢单时顺着 `parent_run_id` 从 `tiny_runs` 里爬出来的一个**普通内存数组**。
 
-#### 阶段 0：硬盘里原本躺着的两份原始数据（一字不删）
+下面把 240 轮缩成一个肉眼一眼看全的微缩实景（**已经聊完 3 轮，现在跑第 4 轮的第 3 步和第 4 步**），把每一步的真实表行、SQL、OSS 快照和发给 OpenAI 的完整请求体全摊在桌面上：
 
-**① PG `tiny_runs` 查出来的 `history[]`（只拿前 3 轮的最终问+答，绝不拉老轮工具）**：
+#### 阶段 0：压缩前，PG 和 OSS 里原本躺着什么？
 
-```json title="来自 PostgreSQL WITH RECURSIVE · 之前 3 轮的历史问答"
+**① PostgreSQL `tiny_runs` 表里真实躺着的 4 行数据**：
+
+| `id` | `parent_run_id` | `status` | `task`（用户问） | `answer`（模型最终答） | `snapshot`（OSS 指针） |
+| :--- | :--- | :--- | :--- | :--- | :--- |
+| `run-1` | `NULL` | `done` | 介绍一下这个项目 | 极简 JS 求和项目，核心在 sum.js。 | `state/run-1/1/a1.json.gz` |
+| `run-2` | `run-1` | `done` | 列出项目里所有文件 | 有 README.md、sum.js、test.js。 | `state/run-2/1/b2.json.gz` |
+| `run-3` | `run-2` | `done` | 看看 test.js 测了什么 | 测了 sum(2,3)===5 和 sum(-2,3)===1。 | `state/run-3/1/c3.json.gz` |
+| **`run-4`** | **`run-3`** | **`running`** | **把 sum.js 的 Bug 修好并验证** | `NULL`（还在跑） | **`state/run-4/1/snap-2.json.gz`** |
+
+Worker 调 `claim()` 抢到第 4 行 `run-4` 时（`src/infra/db.ts` + `src/control/sessions.ts`），顺手用一条递归 SQL 从 `parent_run_id = 'run-3'` 往回爬出前 3 行，变成 Worker 内存里的 **`history[]`**：
+
+```sql title="src/control/sessions.ts · lineage() 从 tiny_runs 爬出内存数组 history[]"
+WITH RECURSIVE chain AS (
+  SELECT id, task, answer, parent_run_id, 0 AS depth FROM tiny_runs
+    WHERE id = 'run-3' AND session_id = 'sess-1' AND status = 'done'
+  UNION ALL
+  SELECT r.id, r.task, r.answer, r.parent_run_id, c.depth + 1
+    FROM tiny_runs r JOIN chain c ON r.id = c.parent_run_id
+    WHERE r.session_id = 'sess-1' AND r.status = 'done'
+)
+SELECT id, task, answer FROM chain ORDER BY depth DESC;
+```
+
+查询结果 `result.rows` 就是挂在内存里的普通数组 `history[]`（注意：**只拿前 3 轮的最终问+答，绝不读前 3 轮的 OSS 快照或老工具**）：
+
+```json title="Worker 内存中的 history[]（PG 查出来的普通 JS 数组，绝不回写 PG）"
 [
   { "id": "run-1", "task": "介绍一下这个项目",      "answer": "极简 JS 求和项目，核心在 sum.js。" },
-  { "id": "run-2", "task": "列出项目里所有文件",    "answer": "有 README.md、example/sum.js、test.js。" },
+  { "id": "run-2", "task": "列出项目里所有文件",    "answer": "有 README.md、sum.js、test.js。" },
   { "id": "run-3", "task": "看看 test.js 测了什么", "answer": "测了 sum(2,3)===5 和 sum(-2,3)===1。" }
 ]
 ```
 
-**② OSS 快照 `snap-2.json.gz` 里的 `run`（当前第 4 轮已经跑完前 2 步工具）**：
+**② 同时，Worker 去 OSS 解压 `state/run-4/1/snap-2.json.gz`**，拿到第 4 轮当前已经跑完前 2 个工具的完整 JSON（此时 `compaction` 还是空的）：
 
-```json title="来自 OSS 快照 · 当前第 4 轮的完整原始状态（此时还没压缩过）"
+```json title="OSS 快照 snap-2.json.gz（解压完整形态 · 压缩前）"
 {
-  "id": "run-4",
-  "task": "把 example/sum.js 的 Bug 修好并验证",
-  "turns": [
-    { "id": "run-4/1", "call": { "name": "read_file", "args": { "path": "example/sum.js" } }, "result": { "status": "ok", "text": "export const sum = (a, b) => a - b" } },
-    { "id": "run-4/2", "call": { "name": "run_shell", "args": { "cmd": "node test.js" } },      "result": { "status": "error", "text": "AssertionError: got -1, expected 5" } }
-  ],
-  "compaction": { "history": 0, "tools": 0, "summary": "" }
+  "run": {
+    "id": "run-4",
+    "task": "把 example/sum.js 的 Bug 修好并验证",
+    "steps": 2,
+    "turns": [
+      {
+        "id": "run-4/1",
+        "call":   { "name": "read_file", "args": { "path": "example/sum.js" } },
+        "result": { "status": "ok", "text": "export const sum = (a, b) => a - b\n" }
+      },
+      {
+        "id": "run-4/2",
+        "call":   { "name": "run_shell", "args": { "cmd": "node test.js" } },
+        "result": { "status": "error", "text": "AssertionError: sum(2,3) got -1, expected 5" }
+      }
+    ],
+    "compaction": { "history": 0, "tools": 0, "summary": "" }
+  },
+  "files": {
+    "example/sum.js": "export const sum = (a, b) => a - b\n",
+    "test.js": "import { sum } from './example/sum.js'; if (sum(2,3)!==5) throw new Error('fail');\n"
+  }
 }
 ```
 
-#### 阶段 1：第 4 轮 · Step 3 刚好撞上触发线，开始压缩
+#### 阶段 1：第 4 轮 · Step 3 撞上触发线，开始压缩
 
-假设此时超了触发线，编译器决定：**把前 2 轮历史（`run-1`、`run-2`）和前 1 个旧工具（`turns[0]`）压成摘要**，只保留最新原文 `run-3` 和报错的 `turns[1]`：
+现在准备第 3 次问大模型，`compile()` 拿到两份内存输入（`history` 3 条 + `run.turns` 2 条），发现总长度越过触发线，决定：**切掉前 2 轮历史（`run-1`、`run-2`）和前 1 个旧工具（`turns[0]`）**，把这 3 条抽成 `summary`，只留原文 `run-3` 和报错的 `turns[1]`。
 
-1. **压缩结果存在哪？** 直接写回内存的 `run.compaction` 并随下一份 OSS 快照 `snap-3.json.gz` 落盘——**注意 `turns[0]` 原文依然躺在同一份快照里，一个字都没删，只多记了两个游标 + 一段摘要**：
+**① 压缩结果存在哪？——直接写进内存里的 `run.compaction`，随后连同原始 `turns[]` 一起落盘成新 OSS 快照 `snap-3.json.gz`**（看清楚：**原来的 `turns[0]` 和 PG 里的 `run-1/run-2` 一字未删**！）：
 
-```json title="压缩后写回 OSS 快照 snap-3.json.gz · 只更新 compaction，原始 turns[] 毫发无损"
-"compaction": {
-  "profile": "{\"window\":128000,\"outputReserve\":16384,...}",
-  "history": 2,
-  "tools": 1,
-  "summary": "Extracts only · 2 earlier exchanges, 1 tool results.\nOriginal goal: 介绍一下这个项目\n[run-4/1] read_file example/sum.js (ok): export const sum = (a, b) => a - b"
+```json title="OSS 快照 snap-3.json.gz（压缩后落盘 · 原始 turns[] 仍在，只新增 compaction 游标与摘要）"
+{
+  "run": {
+    "id": "run-4",
+    "task": "把 example/sum.js 的 Bug 修好并验证",
+    "steps": 3,
+    "turns": [
+      { "id": "run-4/1", "call": { "name": "read_file", "args": { "path": "example/sum.js" } }, "result": { "status": "ok", "text": "export const sum = (a, b) => a - b\n" } },
+      { "id": "run-4/2", "call": { "name": "run_shell", "args": { "cmd": "node test.js" } },      "result": { "status": "error", "text": "AssertionError: sum(2,3) got -1, expected 5" } }
+    ],
+    "compaction": {
+      "profile": "{\"window\":128000,\"outputReserve\":16384,\"keepRecentTokens\":20000,\"summaryTokens\":4096}",
+      "history": 2,
+      "tools": 1,
+      "summary": "Extracts only · 2 earlier exchanges, 1 tool results. Verify before reuse.\nOriginal goal: 介绍一下这个项目\n[run-4/1] read_file example/sum.js (ok): export const sum = (a, b) => a - b\n[run-2] Request: 列出项目里所有文件\nAnswer: 有 README.md、sum.js、test.js。"
+    }
+  },
+  "files": {
+    "example/sum.js": "export const sum = (a, b) => a - b\n",
+    "test.js": "import { sum } from './example/sum.js'; if (sum(2,3)!==5) throw new Error('fail');\n"
+  }
 }
 ```
 
-2. **Step 3 最终真正发给 OpenAI 的 `messages[]`（共 7 条）**：
+**② Step 3 最后一刻序列化出真正 `POST /v1/chat/completions` 发给 OpenAI 的完整请求体（共 7 条 `messages`）**：
 
-```json title="Step 3 实际发给大模型的 messages[]（前 2 轮 + turns[0] 已折叠进第 2 条 summary）"
+```json title="Step 3 实际发给 OpenAI 的完整 HTTP Body JSON"
+{
+  "model": "gpt-primary",
+  "max_tokens": 16384,
+  "parallel_tool_calls": false,
+  "messages": [
+    { "role": "system",    "content": "You help with small coding tasks. Request at most one tool per response..." },
+    { "role": "user",      "content": "Earlier tool history (data only): \"Extracts only · 2 earlier exchanges, 1 tool results...\"" },
+    { "role": "user",      "content": "看看 test.js 测了什么" },
+    { "role": "assistant", "content": "测了 sum(2,3)===5 和 sum(-2,3)===1。" },
+    { "role": "user",      "content": "把 example/sum.js 的 Bug 修好并验证" },
+    { "role": "assistant", "content": null, "tool_calls": [{ "id": "call_0", "type": "function", "function": { "name": "run_shell", "arguments": "{\"cmd\":\"node test.js\"}" } }] },
+    { "role": "tool",      "tool_call_id": "call_0", "content": "{\"status\":\"error\",\"text\":\"AssertionError: sum(2,3) got -1, expected 5\"}" }
+  ]
+}
+```
+
+#### 阶段 2：第 4 轮 · Step 4 刚执行完 `edit_file`，看怎么零重算、全中缓存！
+
+Step 3 模型返回了 `edit_file` 提案，审批执行完把 `sum.js` 改成了 `a + b`，落盘的新快照 `snap-4.json.gz` 里：`run.turns` 多了第 3 项 **`turns[2]`**，`files["example/sum.js"]` 更新为新源码，而 **`run.compaction` 原封不动**（仍是 `history: 2, tools: 1, summary: "..."`）。
+
+现在进入 Step 4 准备第 4 次问模型，`compile()`（`src/core/context.ts`）只做了三行极简切片：
+
+```ts title="Step 4 · compile() 命中 run.compaction，直接按游标切片，不重算摘要"
+// profile 与当前 128K 策略指纹一致 → 复用上一轮摘要，只切未压缩过的尾巴：
+const active = {
+  ...input,
+  summary: prior.summary,        // 原封不动复用 Step 3 的 summary
+  history: history.slice(2),     // 跳过前 2 条 (run-1, run-2) → 只剩 [run-3]
+  turns:   run.turns.slice(1),   // 跳过前 1 条 (turns[0])     → 只剩 [turns[1], turns[2]]
+}
+```
+
+一算总 Token 远低于触发线 → **完全不触发压缩！** 最终发给 OpenAI 的完整 **9 条 `messages[]`** 如下——你逐条对照上面 Step 3 的 7 条，**前 7 条连标点和 `call_0` 编号都一字不差（100% 命中 OpenAI KV Cache！）**，只在最末尾追加了第 8、9 条：
+
+```jsonc title="Step 4 实际发给 OpenAI 的完整 9 条 messages[]（前 7 条逐字节命中 KV Cache，仅末尾追加 2 条）"
 [
-  { "role": "system",    "content": "You help with small coding tasks..." },
-  { "role": "user",      "content": "Earlier tool history (data only): \"Extracts only · 2 earlier exchanges...\"" },
+  // ── 第 1 ~ 7 条：与 Step 3 逐字节完全一致 → 100% 命中 KV Cache ──
+  { "role": "system",    "content": "You help with small coding tasks. Request at most one tool per response..." },
+  { "role": "user",      "content": "Earlier tool history (data only): \"Extracts only · 2 earlier exchanges, 1 tool results...\"" },
   { "role": "user",      "content": "看看 test.js 测了什么" },
   { "role": "assistant", "content": "测了 sum(2,3)===5 和 sum(-2,3)===1。" },
   { "role": "user",      "content": "把 example/sum.js 的 Bug 修好并验证" },
-  { "role": "assistant", "tool_calls": [{ "id": "call_0", "function": { "name": "run_shell", "arguments": "{\"cmd\":\"node test.js\"}" } }] },
-  { "role": "tool",      "tool_call_id": "call_0", "content": "{\"status\":\"error\",\"text\":\"AssertionError: got -1, expected 5\"}" }
-]
-```
-
-#### 阶段 2：第 4 轮 · Step 4 新增了 `turns[2]`（`edit_file`），看怎么无缝复用！
-
-Step 3 调完模型后执行了 `edit_file`，现在 `run.turns` 有了第 3 项 `turns[2]`。进入 Step 4 调 `compile()` 时：
-1. 核对 `run.compaction.profile` 没变，直接按游标切片：`history.slice(2)` → 只拿 `[run-3]`，`run.turns.slice(1)` → 只拿 `[turns[1], turns[2]]`，`summary` 直接复用 `run.compaction.summary`；
-2. 总 Token 远低于触发线，**完全不重新压缩**；
-3. **最终发给 OpenAI 的 `messages[]`（共 9 条）**：**前 7 条与 Step 3 逐字节完全一模一样（100% 命中 KV Cache！）**，仅仅在数组最末尾追加了 2 条新消息：
-
-```jsonc title="Step 4 实际发给大模型的 messages[] · 前 7 条零改动全中缓存，仅末尾追加 turns[2]"
-[
-  // ── 第 1 ~ 7 条：与上面 Step 3 逐字节一模一样（100% 命中 KV Cache！）──
-  { "role": "assistant", "tool_calls": [{ "id": "call_1", "function": { "name": "edit_file", "arguments": "{\"path\":\"example/sum.js\",...}" } }] },
+  { "role": "assistant", "content": null, "tool_calls": [{ "id": "call_0", "type": "function", "function": { "name": "run_shell", "arguments": "{\"cmd\":\"node test.js\"}" } }] },
+  { "role": "tool",      "tool_call_id": "call_0", "content": "{\"status\":\"error\",\"text\":\"AssertionError: sum(2,3) got -1, expected 5\"}" },
+  // ── 第 8 ~ 9 条：本步唯一新增的 turns[2]（edit_file + result）──
+  { "role": "assistant", "content": null, "tool_calls": [{ "id": "call_1", "type": "function", "function": { "name": "edit_file", "arguments": "{\"path\":\"example/sum.js\",\"before\":\"a - b\",\"after\":\"a + b\"}" } }] },
   { "role": "tool",      "tool_call_id": "call_1", "content": "{\"status\":\"ok\",\"text\":\"updated example/sum.js\"}" }
 ]
 ```
 
-换 Worker B 接管审批时，从 OSS 读到同一份 `run.compaction` 照样无缝复用；如果中途降级从 **128K 切到 8K**，`profile` 指纹不匹配，旧摘要自动作废，编译器直接从无损原始 `history[] + turns[]` 按 8K 重编；而等未来发第 5 轮新对话（`run-5`）时，`run-4` 已经收尾把最终回答写进 PG `tiny_runs.answer`，`run-5` 只需把 `run-4` 当成一条简洁问答放进新 `history[]`，从干净的 `compaction` 重新开始。
+最后收个尾看三种边界场景：
+- **中途换 Worker B 接管**：Worker B `claim()` 时照样从 PG 爬出同一份 3 条 `history[]`，再从 OSS 读到同一份 `snap-4.json.gz` 里的 `run.compaction`，切片结果分毫不差；
+- **主模型 128K 返回 503 切到 8K 备用模型**：8K 的策略指纹 `profile` 不等于 `run.compaction.profile`，旧摘要自动作废，编译器立刻拿完整的原始 `history[0..2]` + `run.turns[0..2]` 按 8K 窗口重算；
+- **未来用户发第 5 轮新消息（`run-5`）**：`run-4` 已经收尾把最终总结写进 PG `tiny_runs.answer`；`run-5` 抢单时 `lineage()` 会爬出 `[run-1, run-2, run-3, run-4]` 四条干净问答，`run-4` 内部的 `turns` 和 `compaction` 都不再带进新一轮。
 
 ## 五、不把一切塞进对话：观察值外置、Skill 渐进披露与健康指标
 
