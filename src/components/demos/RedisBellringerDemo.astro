@@ -413,8 +413,8 @@ import DemoFrame from './DemoFrame.astro';
         setWire('pg-ctrl', 'is-ok');
         setWire('ctrl-browser', 'is-ok');
         caption.innerHTML = redisDown
-          ? '<strong>⑥ 慢通道：整段定稿 + 里程碑落 PG！</strong>Worker 写 <code>tiny_events (seq=4)</code> 与完整 <code>runs.answer</code>；Control 1.5s 轮询查到后推<strong>带 id: 4</strong> 的持久帧，前端立刻显示完整结果！'
-          : '<strong>⑥ 慢通道：里程碑 + 完整回答落 PG！</strong>Worker 插 <code>tiny_events (seq=4: tool ok)</code>（前3条是 queued/claim/dispatch）并敲门铃 → Control 查 PG 下发<strong>带 id: 4</strong> 的持久帧！';
+          ? '<strong>⑥ 慢通道：整段定稿 + 里程碑落 PG！</strong>Worker 写 <code>tiny_runs.answer</code> 与 <code>tiny_events (seq=4)</code>；Control 1.5s 轮询推轻量 <strong>id: 4</strong> 通知 → 浏览器收到后立刻 <code>GET /runs/:id</code> 拉回完整定稿渲染！'
+          : '<strong>⑥ 慢通道：里程碑 + 完整回答落 PG！</strong>Worker 写 <code>tiny_runs.answer</code> 与 <code>tiny_events (seq=4)</code> → Control 下发轻量 <strong>id: 4</strong> 通知 → 浏览器顺手 <code>GET /runs/:id</code> 拉回完整定稿！';
         await animatePacket(464, 66, 382, 66, 'INSERT seq=4 + answer', '#059669', token, 480);
         if (token !== runToken) return;
         setNodeState('pg', 'is-ok');
@@ -425,13 +425,13 @@ import DemoFrame from './DemoFrame.astro';
         if (token !== runToken) return;
         setNodeState('control', 'is-ok');
         setNodeSub('control', '查 PG 推 id: 4');
-        await animatePacket(80, 156, 80, 196, 'id: 4 (持久事件)', '#059669', token, 400);
+        await animatePacket(80, 156, 80, 196, 'id: 4 (触发拉主表)', '#059669', token, 400);
         if (token !== runToken) return;
         setNodeState('browser', 'is-ok');
-        setNodeSub('browser', 'cursor=4 · 完整定稿 ✓');
+        setNodeSub('browser', 'GET /runs → 定稿 ✓');
         sseBadge.textContent = 'cursor: 4';
-        addLog('0.480s', 'Worker→PG: 落盘 seq=4 (tool ok) + 完整 runs.answer', 'log-ok');
-        addLog('0.490s', 'Control 查 PG 下发带 id:4 持久帧 → 浏览器游标更新为 4', 'log-ok');
+        addLog('0.480s', 'Worker→PG: 落盘 seq=4 + 完整 tiny_runs.answer', 'log-ok');
+        addLog('0.490s', 'Control 推 id:4 通知 → 浏览器 GET /runs/:id 拉回完整正文渲染', 'log-ok');
       } else if (stepIndex === 7) {
         pill.textContent = 'STEP 7 / 7 · 可测断网续传';
         pill.className = 'lab-step-pill is-ok';

@@ -151,29 +151,51 @@ Worker 每推进一个步骤，只开一条约 **2 毫秒** 的短事务 `owned(
 | **Control 如何接收** | 听到 `tiny:wake`（或每 1.5s 兜底轮询），主动执行 `SELECT ... FROM tiny_events WHERE seq > cursor` | 已订阅 `tiny:delta`，直接从内存收到字块，校验 `offset` 后拼进内存 `previews` Map |
 | **推给浏览器的 SSE 帧** | **带标准 `id: <seq>`**（更新浏览器断网游标） | `event: delta` 且**故意不带 `id:`**（仅作实时预览，绝不污染游标） |
 
-### 1. `tiny_events` 里的 `id: 4` 是什么意思？逐字吐字怎么进 PG？
+### 1. 先分清两张表：`tiny_runs` 和 `tiny_events` 分别管什么？
 
-`tiny_events` 就是这张任务的进度时间线表，主键 `seq` 是 PG 的自增流水号（`serial PRIMARY KEY`）：
+看到这里经常有读者把两张 PG 表看混，用**快递系统**一秒记住它们的分工：
+
+| 表名 | 快递类比 | 写法与行数 | 存什么 & 干什么用 |
+| :--- | :--- | :--- | :--- |
+| **`tiny_runs`** | **订单主表**（此刻最新状态） | 1 个任务永远 **1 行**，状态变了就原地 `UPDATE` | 存 `status`（进行中/等审批/已完成）、房卡 `epoch`、租约 `lease_until`、最新 OSS 快照指针 `snapshot`，以及用户问的 `task` 和**模型最终回答 `answer`**。查“现在啥状态 / 最终答了啥”只查这张表。 |
+| **`tiny_events`** | **物流轨迹表**（一路发生了什么） | 1 个任务 **N 行**，每步大事只追加 `INSERT`，带自增主键 `seq` | 存一条条几十字节的轻量事件：比如 `seq=1 queued` → `seq=2 claim` → `seq=3 dispatch` → `seq=4 tool` → `seq=5 done`。用来驱动前端进度条，以及支撑 **SSE `Last-Event-ID` 断网补齐**。 |
+
+Control 推送轨迹表里的某一行时，会直接把数据库主键 `seq` 填进 SSE 协议的标准 `id:` 字段（也就是截图里看到的 `id: 4`）：
 
 - **`seq = 1`**：`kind = 'queued'`，`detail = '已接收任务'`（Control 入队时写入）
 - **`seq = 2`**：`kind = 'claim'`，`detail = 'worker-a · epoch 1'`（Worker A 抢单时写入）
-- **`seq = 3`**：`kind = 'dispatch'`，`detail = '第 1 次模型决策已计入预算'`（提交点 ① 扣步时写入）
+- **`seq = 3`**：`kind = 'dispatch'`，`detail = '第 1 次模型决策已计入预算'`（存档点 ① 扣步时写入）
 - **`seq = 4`**：`kind = 'tool'`，`detail = 'read_file · ok · 12 ms'`（本步工具跑完时写入）
 
-Control 推这行事件时，直接把数据库主键 `seq` 填进 SSE 协议的标准 `id:` 字段（也就是 `id: 4`）。
+至于**“模型一个字一个字吐出来的文字怎么存 PG”**——答案是：**吐字期间一次 PG 都不写！** 逐字碎片只走 Redis 内存预览；等模型把整段回答吐完（收到 `[DONE]`）之后，Worker 才一次性把**完整的最终回答正文**写入订单主表 `tiny_runs.answer`（并同步归档到 OSS 终态快照 `run.end.answer`），同时往轨迹表 `tiny_events` 插一行轻量的 `kind = 'done'`。哪怕三天后再打开历史对话，前端读的也是 PG 里那段完整定稿，完全不需要重放打字机碎片。
 
-至于**“模型一个字一个字吐出来的文字怎么存 PG”**——答案是：**吐字期间一次 PG 都不写！** 逐字碎片只走 Redis 内存预览；等模型把整段回答吐完（收到 `[DONE]`）之后，Worker 才一次性把**完整的最终回答正文**写入 PG `tiny_runs.answer`（并归档到 OSS 终态快照 `run.end.answer`），同时往 `tiny_events` 插一行 `kind = 'done'`。哪怕三天后再打开历史对话，前端读的也是 PG 里那段完整定稿，完全不需要重放打字机碎片。
+### 2. 如果 Redis 挂了，前端具体是怎么拿到模型吐出的文字的？
 
-### 2. 如果 Redis 挂了，怎么拿到模型吐出的文字？
+这是这套架构特意做出的**优雅降级取舍**：吐字那几秒内前端暂时看不到“逐字蹦出来”的打字机动画，**但一个字都不会丢**。背后并不是把几万字正文塞进 `tiny_events` 推送，而是**“SSE 轻量通知 + 前端顺手拉一次订单主表”**的四步接力（见 `src/control/server.ts` 与 `web/scripts/runs.js`）：
 
-这是这套架构特意做出的**优雅降级取舍**：
+1. **Worker 收尾原子写 PG 两张表**：在一个短事务里同时执行 `UPDATE tiny_runs SET status='done', answer='已修复 sum.js...'`（正文落订单主表）与 `INSERT INTO tiny_events (kind, detail) VALUES ('done', '本轮已结束')`（几十字节事件落轨迹表，假设拿到 `seq=5`）；
+2. **Control 的 1.5 秒兜底定时器扫轨迹表**：哪怕 Redis 挂了没人敲门铃，Control 对着这条 SSE 连接也有一个 `setInterval(flush, 1500)`，定时执行 `SELECT ... FROM tiny_events WHERE run_id=$1 AND seq > cursor`，扫到 `seq=5 (done)` 后立刻通过 SSE 推给浏览器一条轻量帧：
+   ```text
+   id: 5
+   data: {"seq":5,"kind":"done","detail":"本轮已结束"}
+   ```
+3. **浏览器收到通知，80ms 防抖拉一次订单主表**：浏览器 `EventSource.onmessage` 收到任意带 `id:` 的事件后，自动发一次 **`GET /runs/:id`**；Control 从 PG 查出 `tiny_runs` 整行（里面就有完整的 `status: 'done'` 和 `answer` 正文）返回 JSON；
+4. **前端渲染定稿并关闭 SSE**：前端把 `run.answer` 完整渲染到对话区，看到终态 `done` 后主动关闭 `EventSource`。
 
-- **吐字那几秒内**：由于没有 Redis 转发 `tiny:delta`，浏览器会暂时看不到“逐字蹦出来”的打字机预览动画；
-- **但一个字都不会丢**：Worker 照常连着大模型把整段回答收齐，收尾时一次性把完整正文写进 PG `tiny_runs.answer` 并插入 `tiny_events (kind='done')`；Control 即使听不到 Redis 门铃，也有一条每 **1.5 秒** 兜底轮询 PG 的 `setInterval(flush, 1500)`，查到 `done` 后立刻把整段完整回复推给前端。
+这样做有两个极大好处：`tiny_events` 永远只有几十字节轻消息、不重复存大段正文；且无论前面 Redis 断没断、页面刷新没刷新，前端最终显示的正文 **100% 收敛到同一个 `GET /runs/:id` 真相源**，绝不会出现“预览半句和最终定稿对不上”的脏界面。
 
-换句话说：**Redis 宕机只退化“逐字预览体验”，不丢任务、不丢审批、不丢任何一个最终字符。**
+### 3. 进一步追问：那要是 Worker 也挂了咋办？
 
-### 3. Control 如何防打字机串台与残缺拼接？
+Redis 挂了靠 PG 轮询兜底，那如果**干活的 Worker 进程自己直接 `kill -9` / OOM 崩了**呢？答案靠下一篇要详拆的三件套：**租约超时 + 递增房卡 `epoch` + OSS 存档点**。
+
+- **单台 Worker A 崩在半路**：
+  1. **最多 15 秒租约过期**：Worker A 活着时每 5 秒给 `tiny_runs.lease_until` 续期；它一挂心跳停了，最多 15 秒后 `now() > lease_until`。
+  2. **Worker B（或 K8s 拉起的新进程）自动接管**：`claim()` 的抢单条件本来就包含 `status='running' AND lease_until <= clock_timestamp()`，Worker B 抢单后拿到**新房卡 `epoch=2`** 和新租约。
+  3. **从 OSS 最后一个存档点无缝续跑**：如果 A 死在“正在问模型、还没吐完”，Worker B 从存档点 ① 重问一次模型（新字块带上 `epoch=2 > 1`，前端自动清空 A 之前吐的半截残字，绝不串台）；如果 A 已经把工具提案落成存档点 ② 才死，Worker B 连模型都不重问，直接接手执行工具；如果 A 只是假死后来又活过来，它手里旧房卡 `epoch=1` 会被 PG 栅栏一脚拦下，绝不覆盖 B 的新进度。
+- **全集群所有 Worker 全挂了**：状态稳稳躺在 PG 和 OSS 里，Control 照常活着（能查历史、能取消）；等哪怕 10 分钟后任意一台新 Worker 启动，扫到过期租约立刻接着跑完。
+- **唯一需要正视的工程代价**：如果 A 死在“已经调了大模型但还没收到完整回复落盘”的窗口里，B 接管重问时，前一次未落盘的推理 Token 费用无法退还；但因为存档点 ① **先扣步数预算再调模型**，即使反复崩溃也绝不会无限重试打爆账单。
+
+### 4. Control 如何防打字机串台与残缺拼接？
 
 因为 Redis Pub/Sub 在网络闪断时可能丢帧或收到僵尸 Worker 的迟到字块，Control 在 `src/infra/bus.ts` 的 `receive()` 里设了三道防线：
 
@@ -196,7 +218,7 @@ function receive(id: string, epoch: number, chunk: string, step: number, attempt
 }
 ```
 
-### 4. 一条 SSE 混推两类帧与 `Last-Event-ID` 断网续传
+### 5. 一条 SSE 混推两类帧与 `Last-Event-ID` 断网续传
 
 浏览器打开 `GET /runs/{runId}/events` 后，Control 在同一条长连接里交错下发两类数据帧：
 
