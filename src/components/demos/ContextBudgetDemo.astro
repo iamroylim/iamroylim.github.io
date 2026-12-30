@@ -14,7 +14,8 @@ import DemoFrame from './DemoFrame.astro';
       <button type="button" class="lab-btn" data-win="8192">8K 窗口</button>
       <button type="button" class="lab-btn" data-win="32768">32K 窗口</button>
       <button type="button" class="lab-btn is-active" data-win="128000">128K 窗口</button>
-      <button type="button" class="lab-btn is-primary" data-act="compact">⚡ 执行四级降载</button>
+      <button type="button" class="lab-btn is-primary" data-act="step-compact">单步降载 →</button>
+      <button type="button" class="lab-btn" data-act="compact">▶ 自动四级降载</button>
       <label class="lab-toggle">
         <input type="checkbox" data-opt="break-kv" />
         <span>冷前缀塞动态时间戳</span>
@@ -97,6 +98,7 @@ import DemoFrame from './DemoFrame.astro';
 
   document.querySelectorAll<HTMLElement>('[data-lab-root="context-budget"]').forEach((root) => {
     const winBtns = root.querySelectorAll<HTMLButtonElement>('[data-win]');
+    const btnStepCompact = root.querySelector<HTMLButtonElement>('[data-act="step-compact"]')!;
     const btnCompact = root.querySelector<HTMLButtonElement>('[data-act="compact"]')!;
     const btnReset = root.querySelector<HTMLButtonElement>('[data-act="reset"]')!;
     const chkBreakKv = root.querySelector<HTMLInputElement>('[data-opt="break-kv"]')!;
@@ -123,6 +125,7 @@ import DemoFrame from './DemoFrame.astro';
 
     let win = 128000;
     let compacted = false;
+    let tierIdx = 0;
     let runToken = 0;
 
     const addLog = (tag: string, msg: string, cls = '') => {
@@ -275,32 +278,59 @@ import DemoFrame from './DemoFrame.astro';
       render();
     });
 
-    btnCompact.addEventListener('click', async () => {
-      const t = ++runToken;
+    const getStages = () => {
       const p = PRESETS[win];
       const B = p.W - p.O - p.S;
       const trigger = Math.floor(B * 0.9);
       const turns = Number(slider.value);
       const cold = Math.min(1800, Math.floor(B * 0.16));
-      const before = cold + Math.round(turns * 421.845);
-      if (before <= trigger) {
-        slider.value = '240';
-      }
+      if (cold + Math.round(turns * 421.845) <= trigger) slider.value = '240';
       const turnsNow = Number(slider.value);
       const totalBefore = cold + Math.round(turnsNow * 421.845);
-      compacted = false;
-      btnCompact.disabled = true;
-      logList.innerHTML = '';
-
       const targetFinal = win === 128000 && turnsNow === 240 ? 24531 : Math.min(B - 200, cold + Math.min(p.sum, 3863) + p.keep);
       const targetSum = win === 128000 && turnsNow === 240 ? 3863 : Math.min(p.sum, Math.round(totalBefore * 0.08 + 320));
-
-      const stages = [
+      return [
         { tag: 'TIER 1', tok: Math.round(totalBefore * 0.88), sum: 0, msg: '收窄非必选项目参考与 RAG 片段，系统约束与审批状态不动', cls: 'log-blue' },
         { tag: 'TIER 2', tok: Math.round(totalBefore * 0.68), sum: 0, msg: '微压缩早期大体积只读工具输出 → 含 callId 占位符（错误与 edit 保留原文）', cls: 'log-blue' },
         { tag: 'TIER 3', tok: Math.round(targetFinal * 1.18), sum: Math.round(targetSum * 0.5), msg: '按 user+assistant 与 call+result 严格成对裁剪前缀，绝不制造孤立 tool 400', cls: 'log-warn' },
-        { tag: 'TIER 4', tok: targetFinal, sum: targetSum, msg: `synopsis() 锚定第一轮 Original goal 生成 ${targetSum.toLocaleString()} tok 摘要并写入检查点复用！`, cls: 'log-ok' },
+        { tag: 'TIER 4', tok: targetFinal, sum: targetSum, msg: `确定性摘要器锚定首轮任务目标，生成 ${targetSum.toLocaleString()} tok 摘要并写入检查点复用！`, cls: 'log-ok' },
       ];
+    };
+
+    btnStepCompact.addEventListener('click', () => {
+      runToken++;
+      const stages = getStages();
+      if (tierIdx === 0) logList.innerHTML = '';
+      if (tierIdx >= stages.length) {
+        tierIdx = 0;
+        compacted = false;
+        btnStepCompact.textContent = '单步降载 →';
+        logList.innerHTML = '<li><span class="log-t">RESET</span>已重置到压缩前状态。</li>';
+        render();
+        return;
+      }
+      const st = stages[tierIdx++];
+      pill.textContent = `${st.tag} (${tierIdx}/4)`;
+      pill.className = st.tag === 'TIER 4' ? 'lab-step-pill is-ok' : 'lab-step-pill';
+      caption.innerHTML = `<strong>${st.tag}</strong>：${st.msg}`;
+      addLog(st.tag, st.msg, st.cls);
+      if (tierIdx === stages.length) {
+        compacted = true;
+        btnStepCompact.textContent = '重置再试 ↺';
+        render();
+      } else {
+        render(st.tok, st.sum, st.tag === 'TIER 1' ? 'retrieval' : 'prune');
+      }
+    });
+
+    btnCompact.addEventListener('click', async () => {
+      const t = ++runToken;
+      tierIdx = 0;
+      compacted = false;
+      btnCompact.disabled = true;
+      btnStepCompact.disabled = true;
+      logList.innerHTML = '';
+      const stages = getStages();
 
       for (const st of stages) {
         if (t !== runToken) return;
@@ -313,7 +343,10 @@ import DemoFrame from './DemoFrame.astro';
       }
       if (t !== runToken) return;
       compacted = true;
+      tierIdx = stages.length;
+      btnStepCompact.textContent = '重置再试 ↺';
       btnCompact.disabled = false;
+      btnStepCompact.disabled = false;
       render();
     });
 
@@ -321,10 +354,14 @@ import DemoFrame from './DemoFrame.astro';
       runToken++;
       win = 128000;
       compacted = false;
+      tierIdx = 0;
+      btnStepCompact.textContent = '单步降载 →';
+      btnStepCompact.disabled = false;
+      btnCompact.disabled = false;
       chkBreakKv.checked = false;
       slider.value = '240';
       winBtns.forEach((x) => x.classList.toggle('is-active', Number(x.dataset.win) === 128000));
-      logList.innerHTML = '<li><span class="log-t">READY</span>调整窗口大小、轮数滑块或点击“执行四级降载”观察变化。</li>';
+      logList.innerHTML = '<li><span class="log-t">READY</span>调整窗口大小、轮数滑块或点击“单步降载 →”逐级观察变化。</li>';
       render();
     });
 

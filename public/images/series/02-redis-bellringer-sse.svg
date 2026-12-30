@@ -77,9 +77,9 @@
   <rect x="768" y="114" width="144" height="122" rx="8" fill="#1a1a19" />
   <text x="840" y="138" text-anchor="middle" class="sans tag" fill="#ffffff">Worker</text>
   <text x="840" y="160" text-anchor="middle" class="sans muted" fill="#93c5fd">听到门铃 / 1s 闹钟</text>
-  <text x="840" y="178" text-anchor="middle" class="sans muted" fill="#d4d4d4">都调同一函数 wake()</text>
+  <text x="840" y="178" text-anchor="middle" class="sans muted" fill="#d4d4d4">都触发同一“查账”动作</text>
   <line x1="784" y1="192" x2="896" y2="192" stroke="#ffffff" stroke-opacity="0.16" />
-  <text x="840" y="211" text-anchor="middle" class="mono muted" fill="#6ee7b7">→ 去 PG claim()</text>
+  <text x="840" y="211" text-anchor="middle" class="sans muted" fill="#6ee7b7">→ 去 PG 原子抢单</text>
   <text x="840" y="227" text-anchor="middle" class="sans muted" fill="#a3a3a3">已被领走则空跑退出</text>
 
   <!-- Arrows top panel -->
@@ -87,7 +87,7 @@
   <path d="M490 156C514 156 516 218 540 218" fill="none" stroke="#0081f2" stroke-width="1.6" stroke-dasharray="4 3" marker-end="url(#arr-blue)" />
   <path d="M712 218H762" stroke="#0081f2" stroke-width="1.6" stroke-dasharray="4 3" marker-end="url(#arr-blue)" />
   <path d="M768 138H718" stroke="#047857" stroke-width="1.8" marker-end="url(#arr-green)" />
-  <text x="740" y="130" text-anchor="middle" class="mono muted" fill="#065f46">claim</text>
+  <text x="740" y="130" text-anchor="middle" class="sans muted" fill="#065f46">抢单</text>
 
   <!-- Divider -->
   <line x1="32" y1="292" x2="928" y2="292" stroke="#eceae4" />
@@ -125,7 +125,7 @@
   <text x="598" y="372" text-anchor="middle" class="sans h2">Control SSE 合并层</text>
   <text x="598" y="391" text-anchor="middle" class="mono muted">GET /runs/:id/events</text>
   <rect x="506" y="406" width="184" height="58" rx="7" fill="#ffffff" stroke="#d4d4d0" />
-  <text x="518" y="426" class="sans tag" fill="#1a1a1a">内存 previews Map</text>
+  <text x="518" y="426" class="sans tag" fill="#1a1a1a">内存半句暂存表</text>
   <text x="518" y="443" class="mono muted" style="font-size:10.2px">校验 offset === prefix.len</text>
   <text x="518" y="457" class="sans muted">暂存“说到一半的前缀”</text>
   <rect x="506" y="476" width="184" height="60" rx="7" fill="#eef6ff" stroke="#bfdbfe" />

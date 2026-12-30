@@ -134,11 +134,48 @@ PG 表里有一条数据库级硬约束 `CHECK ((status = 'running') = (lease_un
 
 Worker 每推进一个步骤，只开一条约 **2 毫秒** 的短事务 `owned()` 原子完成「核对 `epoch` 未失租 + 切快照指针 + 记预算」，**立刻 `COMMIT` 释放行锁和连接**，之后才去 `await` 大模型推理、沙箱命令或 OSS 上传。如果把 10 秒的 LLM 等待放进事务里，行锁会被死卡 10 秒，连用户点“取消”都会被堵死。
 
-## 五、跨进程打字机 `delta` 与 SSE `Last-Event-ID` 断点续传
+## 五、跨进程打字机 `delta`、PG 持久事件与 SSE 断点续传
 
-浏览器只和 Control 维持 SSE 长连接，而真正连大模型收字的是远端 Worker。大模型每秒吐几十个字块，绝不能每蹦一个字就写一次 PG，于是 Worker 通过 Redis `tiny:delta` 实时推给 Control。
+浏览器只和 Control 维持一条 SSE 长连接，而真正连大模型收字的是远端 Worker。看到这里，几乎所有读者都会自然冒出三个最关键的追问：
 
-但 Pub/Sub 天然可能丢包、乱序，或者同时收到旧僵尸 Worker 的迟到字块。Control 在 `src/infra/bus.ts` 的 `receive()` 里设了三道校验防线：
+1. **Worker 干活时，到底往 PG 写了什么、往 Redis 发了什么？**
+2. **模型一个字一个字吐出来的文字，是怎么用 PG 表示的？**
+3. **万一 Redis 挂掉了，前端要怎么拿到模型吐出的文字？**
+
+把真实源码（`src/infra/schema.sql` 与 `src/control/server.ts`）里的**一慢一快双通道**拆开看，这三个问题瞬间全通：
+
+| 对比维度 | 慢通道 · PostgreSQL（持久里程碑） | 快通道 · Redis Pub/Sub（实时打字机） |
+| :--- | :--- | :--- |
+| **触发频率** | 每完成一个阶段（几秒 1 次） | 大模型每吐几个字（每秒几十次） |
+| **Worker 写入什么** | `INSERT INTO tiny_events(run_id, kind, detail)` 生成自增 `seq`；顺手敲一声 `tiny:wake` 叫 Control 来查 | `PUBLISH tiny:delta '{"id":"8b3c...","epoch":1,"step":4,"attempt":1,"offset":4,"chunk":"修一下"}'`（**绝不落 PG**） |
+| **Control 如何接收** | 听到 `tiny:wake`（或每 1.5s 兜底轮询），主动执行 `SELECT ... FROM tiny_events WHERE seq > cursor` | 已订阅 `tiny:delta`，直接从内存收到字块，校验 `offset` 后拼进内存 `previews` Map |
+| **推给浏览器的 SSE 帧** | **带标准 `id: <seq>`**（更新浏览器断网游标） | `event: delta` 且**故意不带 `id:`**（仅作实时预览，绝不污染游标） |
+
+### 1. `tiny_events` 里的 `id: 4` 是什么意思？逐字吐字怎么进 PG？
+
+`tiny_events` 就是这张任务的进度时间线表，主键 `seq` 是 PG 的自增流水号（`serial PRIMARY KEY`）：
+
+- **`seq = 1`**：`kind = 'queued'`，`detail = '已接收任务'`（Control 入队时写入）
+- **`seq = 2`**：`kind = 'claim'`，`detail = 'worker-a · epoch 1'`（Worker A 抢单时写入）
+- **`seq = 3`**：`kind = 'dispatch'`，`detail = '第 1 次模型决策已计入预算'`（提交点 ① 扣步时写入）
+- **`seq = 4`**：`kind = 'tool'`，`detail = 'read_file · ok · 12 ms'`（本步工具跑完时写入）
+
+Control 推这行事件时，直接把数据库主键 `seq` 填进 SSE 协议的标准 `id:` 字段（也就是 `id: 4`）。
+
+至于**“模型一个字一个字吐出来的文字怎么存 PG”**——答案是：**吐字期间一次 PG 都不写！** 逐字碎片只走 Redis 内存预览；等模型把整段回答吐完（收到 `[DONE]`）之后，Worker 才一次性把**完整的最终回答正文**写入 PG `tiny_runs.answer`（并归档到 OSS 终态快照 `run.end.answer`），同时往 `tiny_events` 插一行 `kind = 'done'`。哪怕三天后再打开历史对话，前端读的也是 PG 里那段完整定稿，完全不需要重放打字机碎片。
+
+### 2. 如果 Redis 挂了，怎么拿到模型吐出的文字？
+
+这是这套架构特意做出的**优雅降级取舍**：
+
+- **吐字那几秒内**：由于没有 Redis 转发 `tiny:delta`，浏览器会暂时看不到“逐字蹦出来”的打字机预览动画；
+- **但一个字都不会丢**：Worker 照常连着大模型把整段回答收齐，收尾时一次性把完整正文写进 PG `tiny_runs.answer` 并插入 `tiny_events (kind='done')`；Control 即使听不到 Redis 门铃，也有一条每 **1.5 秒** 兜底轮询 PG 的 `setInterval(flush, 1500)`，查到 `done` 后立刻把整段完整回复推给前端。
+
+换句话说：**Redis 宕机只退化“逐字预览体验”，不丢任务、不丢审批、不丢任何一个最终字符。**
+
+### 3. Control 如何防打字机串台与残缺拼接？
+
+因为 Redis Pub/Sub 在网络闪断时可能丢帧或收到僵尸 Worker 的迟到字块，Control 在 `src/infra/bus.ts` 的 `receive()` 里设了三道防线：
 
 ```ts title="src/infra/bus.ts · receive() 防串台、防乱序与防残缺拼接"
 function receive(id: string, epoch: number, chunk: string, step: number, attempt: number, offset?: number) {
@@ -159,10 +196,12 @@ function receive(id: string, epoch: number, chunk: string, step: number, attempt
 }
 ```
 
-而在浏览器这条 `GET /runs/{runId}/events` SSE 连接上，Control 刻意把两类不同语义的数据帧混推在同一条长连接里：
+### 4. 一条 SSE 混推两类帧与 `Last-Event-ID` 断网续传
+
+浏览器打开 `GET /runs/{runId}/events` 后，Control 在同一条长连接里交错下发两类数据帧：
 
 ```text title="SSE 真实报文帧 · 持久里程碑（带 id）与易失打字机（不带 id）"
-# 1. PG 持久里程碑事件：严格递增 id，支持浏览器原生断点补发
+# 1. PG 持久里程碑事件：严格递增 id（对应 tiny_events.seq），支持断点补发
 id: 4
 data: {"seq":4,"kind":"tool","detail":"read_file · ok · 12 ms"}
 

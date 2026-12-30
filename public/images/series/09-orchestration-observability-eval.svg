@@ -39,13 +39,13 @@
 
   <!-- Subagents -->
   <rect x="324" y="60" width="278" height="90" rx="10" fill="#faf9f6" stroke="#d4d4d0" />
-  <text x="342" y="84" class="mono h2">Subagent #1 · 独立 runLoop</text>
+  <text x="342" y="84" class="sans h2">子 Agent #1 · 独立状态机</text>
   <text x="342" y="104" class="sans sub">只读交集：list / read / load_skill / check_js</text>
   <text x="342" y="124" class="sans muted">独立临时目录 · 默认 4 步 · 超时 20s · 不继承审批</text>
   <text x="342" y="140" class="sans muted">看不到父对话与兄弟结果（防注意力污染）</text>
 
   <rect x="324" y="166" width="278" height="90" rx="10" fill="#faf9f6" stroke="#d4d4d0" />
-  <text x="342" y="190" class="mono h2">Subagent #2 · 独立 runLoop</text>
+  <text x="342" y="190" class="sans h2">子 Agent #2 · 独立状态机</text>
   <text x="342" y="210" class="sans sub">同一冻结路由 · 独立 agent Span 树</text>
   <text x="342" y="230" class="sans muted">答案截断 ≤1500 字符按序返回父 Agent</text>
   <text x="342" y="246" class="sans muted">父取消立即中断全部子任务并返回 interrupted</text>
@@ -58,7 +58,7 @@
   <text x="684" y="156" class="mono muted">└─ agent: sub-2 (check_js)</text>
   <line x1="670" y1="174" x2="910" y2="174" stroke="#bbf7d0" />
   <text x="670" y="198" class="sans muted">• 子任务不直接写 PG，返回 teamSpans</text>
-  <text x="670" y="216" class="sans muted">• 父 Worker 在 owned() 事务内统一落库</text>
+  <text x="670" y="216" class="sans muted">• 父 Worker 核验房卡后统一落库</text>
   <text x="670" y="234" class="sans muted">• 观测异常走 SAVEPOINT 回滚，不毁业务</text>
 
   <!-- Top arrows -->
@@ -98,7 +98,7 @@
   <!-- 20 Fault Experiments -->
   <rect x="486" y="338" width="442" height="176" rx="10" fill="#1a1a19" />
   <text x="504" y="364" class="sans h2" fill="#ffffff">20 项自动化故障注入实验（npm run experiment）</text>
-  <text x="504" y="392" class="mono sub" fill="#6ee7b7">✓ zombie-worker   · 过期 epoch 写入被 owned() 拦截</text>
+  <text x="504" y="392" class="mono sub" fill="#6ee7b7">✓ zombie-worker   · 过期房卡写入被数据库栅栏拦截</text>
   <text x="504" y="414" class="mono sub" fill="#6ee7b7">✓ handoff         · 跨 Worker 审批与断点零重调续跑</text>
   <text x="504" y="436" class="mono sub" fill="#6ee7b7">✓ object-failure  · OSS 上传失败时 PG 指针原子安全</text>
   <text x="504" y="458" class="mono sub" fill="#93c5fd">✓ routing / loop  · 503 降级重算 &amp; SHA-256 停滞护栏</text>

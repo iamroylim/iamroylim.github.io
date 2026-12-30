@@ -18,6 +18,15 @@ import RuntimeApprovalDemo from '../../components/demos/RuntimeApprovalDemo.astr
 
 第一站就是 Worker 真正驱动 Agent 思考和干活的心脏：**`runLoop` 状态机**（`src/core/runtime.ts`）。
 
+先用 4 行胶水代码回顾前两篇的接缝——Worker 听到 Redis 门铃、从 PG 抢到单后，正是通过这几步接入 `runLoop` 的：
+
+```ts title="前情回顾 · src/worker/runner.ts 如何从 PG / OSS 接入 runLoop()"
+const job = await claim(db, workerId, 15_000)                  // ① 听 Redis 门铃或 1s 闹钟 → PG SKIP LOCKED 抢单 (epoch+1)
+const state = job.snapshot ? await readSnapshot(objects, job.snapshot) : initState(job) // ② 从 OSS 恢复最新快照
+const end = await runLoop(state.run, decide, execute, journal) // ③ 进入本文主角：三提交点 + 审批 + 死循环护栏
+await release(db, job, 'done', end.answer, undefined, true)    // ④ 落盘终态 answer、清 lease_until、推 Session HEAD
+```
+
 自己写 Agent 循环时，很快会撞上一个最考验内功的问题：**如果任务跑到第 4 步需要人工审批，Worker A 退出下班了，3 小时后用户点“批准”，全新启动的 Worker B 接棒时，为什么它仍然是第 4 步、不需要重新花钱调大模型、也不会把旧 Worker A 迟到的写入放进来？**
 
 答案全藏在四个身份标识、三个 WAL 提交点和一套严丝合缝的循环护栏里。
@@ -89,7 +98,7 @@ export async function runLoop(run: Run, decide: Decide, execute: Execute, journa
 
 ![Worker 调度、审批断点交接与僵尸 Worker 栅栏拦截](/images/tiny-agent-worker-lifecycle.svg)
 
-当第 4 步模型提出把 `example/sum.js` 从 `return a - b` 改成 `return a + b` 时，Worker A 完成提交点 ② 写完 OSS 快照 `#2`，接着把 `tiny_runs` 更新为下面这行真实状态后，**直接清空租约退出去服务别的任务（内存零挂起 Promise）**：
+当第 4 步模型提出把 `example/sum.js` 从 `return a - b` 改成 `return a + b` 时，Worker A 完成提交点 ② 写完 OSS 快照 `#2`，接着把 `tiny_runs` 更新为下面这行真实状态后，**直接清空租约退出去服务别的任务（内存零挂起 Promise）**。这里的 **`lease_until`** 记录的是**当前 Worker 持有这条任务执行权的到期时间戳**（类似酒店房卡有效期：认领时签发 `+15s`，Worker 存活期间每 5 秒续期一次，暂停等审批或完成时必须主动置 `NULL` 退房）：
 
 ```json title="真实数据 Case · 第 4 步暂停等人工审批时 PG tiny_runs 的真实行数据"
 {
@@ -112,7 +121,7 @@ export async function runLoop(run: Run, decide: Decide, execute: Execute, journa
 
 3 小时后用户在网页点下“批准”时，全链路会发生三件严谨的事：
 
-1. **Control 原子验快照再入队**：先读取 OSS 快照 `#2` 核对 `pending` 一致，再用带 `WHERE status='waiting' AND approval->>'id'=$2 AND snapshot=$4` 的 SQL 把 `decision` 设为 `true`、`status` 改回 `queued`，敲响 `tiny:wake`；
+1. **Control 原子验快照再入队，同样经 Redis 门铃唤醒**：先读取 OSS 快照 `#2` 核对 `pending` 一致，再用带 `WHERE status='waiting' AND approval->>'id'=$2 AND snapshot=$4` 的 SQL 把 `decision` 设为 `true`、`status` 改回 `queued`，随后立刻调用 `bus.emit(id, 'approve')` 往 Redis 敲响 `tiny:wake` 门铃叫醒空闲 Worker；
 2. **Worker B 跨机无缝接力**：全新 Worker B 认领任务拿到 `epoch = 2`，解压快照 `#2` 看到 `run.pending`，**跳过模型推理**，核对 `decision === true` 且提案内容分毫不差后，拉起沙箱直接改代码并完成提交点 ③；
 3. **防脑裂拦截僵尸 Worker**：如果 Worker A 不是正常退场，而是卡死 20 秒超过 15 秒租约 TTL，Worker B 早已用 `epoch = 2` 接管。等 A 醒来把旧快照传上 OSS（随机键 + `IfNoneMatch: '*'`，只是无害孤儿文件），准备切 PG 指针时会被短事务 `owned()` 强校验 `(id, epoch, status='running', lease_until > clock_timestamp())` 立刻甩出 `LostLease` 拦截。
 
