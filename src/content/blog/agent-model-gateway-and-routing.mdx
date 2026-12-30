@@ -46,10 +46,12 @@ import ModelGatewayDemo from '../../components/demos/ModelGatewayDemo.astro';
   "code": [
     { "model": "text-only-fast", "tools": false, "contextWindow": 32768 },
     { "model": "openai:gpt-primary", "tools": true, "contextWindow": 128000, "maxOutputTokens": 16384, "tokenizer": "o200k_base" },
-    { "model": "ollama:qwen-backup", "tools": true, "contextWindow": 8192, "maxOutputTokens": 1024, "tokenizer": "cl100k_base" }
+    { "model": "qwen-backup", "tools": true, "contextWindow": 8192, "maxOutputTokens": 1024, "tokenizer": "cl100k_base" }
   ]
 }
 ```
+
+*(命名注意：`src/llm/gateway.ts` 只识别 `openai:` 前缀；凡不带 `openai:` 的模型名一律原样透传给 Ollama，千万不要画蛇添足写成 `ollama:qwen-backup`，否则 Ollama 会直接报 404。)*
 
 这里有两个极关键的分布式细节：
 
@@ -110,38 +112,39 @@ export function routed(hooks: Routing, request: typeof fetch, adapter: Adapter):
 - 第 04 篇坚持：**OSS 快照必须存协议无关的原始 `turns[]`，绝不存绑定单一供应商的 `messages[]`**；
 - 第 05 篇坚持：**上下文编译器必须在每一步按目标模型真实窗口即时编译**。
 
-当上面的 `route:code` 运行到第 4 步、`openai:gpt-primary`（`128K` / `o200k_base` / OpenAI 协议）返回 `HTTP 503` 时，路由层切到 `ollama:qwen-backup`（`8K` / `cl100k_base` / Ollama 协议），触发的并不是“拿原 JSON 重发一遍”，而是一次完整的**按候选参数重新编译**：
+当上面的 `route:code` 运行到第 4 步、`openai:gpt-primary`（`128K` / `o200k_base` / OpenAI 协议）返回 `HTTP 503` 时，路由层切到 `qwen-backup`（`8K` / `cl100k_base` / Ollama 协议），触发的并不是“拿原 JSON 重发一遍”，而是一次完整的**按候选参数重新编译**：
 
-1. **窗口与预留重算**：`B` 从 `109,568` 立即收敛为 `8,192 - 1,024 - 512 = 6,656` Tokens；
+1. **窗口与预留重算**：`targetPolicy()` 按小窗口自动收窄 `safetyMargin = Math.min(2048, Math.floor(8192 / 12)) = 682`，因此 `B` 从 `109,568` 立即收敛为 `8,192 - 1,024 - 682 = 6,486` Tokens；
 2. **分词器切换**：从 `o200k_base` 切为 `cl100k_base` 重新计费；
 3. **协议重排 + 四级降载**：重新调用 `prepareContext()` 将原始 `turns[]` 编成 Ollama 工具格式，按 8K 触发点执行四级确定性降载生成摘要；
 4. **账本独立落盘**：把最终真正发给 `attempt = 2` 的输入报文与新 `context_report` 记入 `tiny_dispatches`。
 
 ## 五、真实数据 Case：一次路由降级在 PG `tiny_dispatches` 里长什么样？
 
-故障发生后，运维或开发者打开排障视图，能在 PostgreSQL 的 `tiny_dispatches` 表里看到完整、可对账的一行路由轨迹：
+故障发生后，运维或开发者打开排障视图，能在 PostgreSQL 的 `tiny_dispatches` 表里看到完整、可对账的一行路由轨迹（注意：顶层 `outcome` 记录的是模型决策类别 `'call' | 'answer' | 'repeat' | 'error' | 'pending'`，而每一跳物理请求的 `'busy' | 'ok' | 'error'` 记录在 `routes[]` 数组里）：
 
 ```json title="真实数据 Case · PG tiny_dispatches 某一步发生 503 降级后的完整审计行"
 {
   "run_id": "8b3c1f20-4d1e-4a7b-9c2a-91f0a6d4c3e2",
   "step": 4,
-  "outcome": "ok",
+  "outcome": "call",
   "input_tokens": 4120,
   "output_tokens": 164,
   "routes": [
     { "model": "openai:gpt-primary", "provider": "openai", "attempt": 1, "outcome": "busy", "http": 503, "ms": 342 },
-    { "model": "ollama:qwen-backup", "provider": "ollama", "attempt": 2, "outcome": "ok", "http": 200, "ms": 1890 }
+    { "model": "qwen-backup", "provider": "ollama", "attempt": 2, "outcome": "ok", "http": 200, "ms": 1890 }
   ],
   "context_report": {
     "tokenizer": "cl100k_base",
     "window": 8192,
-    "estimatedAfter": 3988,
-    "strategy": "compact"
+    "limit": 6486,
+    "after": 3988,
+    "strategy": "summary"
   }
 }
 ```
 
-一眼就能看穿：第 4 步总计只消耗了 **1 个逻辑步数**，先请求 `openai:gpt-primary` 342ms 后收到 `503`，随后按 `8192` 窗口重算上下文切到 `ollama:qwen-backup`，1890ms 返回 `200` 成功收敛——既没有多扣任务预算，也没有丢失任何观测证据。
+一眼就能看穿：第 4 步总计只消耗了 **1 个逻辑步数**，先请求 `openai:gpt-primary` 342ms 后收到 `503`，随后按 `8192` 窗口重算上下文切到 `qwen-backup`（Ollama），1890ms 返回 `200` 并产出合法工具提案（`outcome: "call"`）——既没有多扣任务预算，也没有丢失任何观测证据。
 
 ---
 

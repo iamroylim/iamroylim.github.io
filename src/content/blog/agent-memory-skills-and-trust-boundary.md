@@ -29,8 +29,8 @@ seriesStage: 卷二 · 记忆与安全
 | 数据分层 | 落库位置 | 谁有权修改 | 生效与冻结边界 |
 | :--- | :--- | :--- | :--- |
 | **1. 系统指令（Prompt）** | `tiny_project_prompts` | 仅人工管理员发布新版本 | 任务入队 `submit()` 时冻结版本号与正文 |
-| **2. 项目便签（Memory）** | `tiny_memory`（上限 1000 字符） | 人工编辑或**人类批准**后的记忆提案 | 入队冻结进 `tiny_runs.memory`，带乐观锁 `revision` |
-| **3. 知识库文档（Knowledge）** | `tiny_knowledge_docs` | 仅 `approved = true AND revoked_at IS NULL` 进入检索 | 入队检索出 Top-K 文档后冻结进 `tiny_runs.context.docs` |
+| **2. 项目便签（Project Note）** | `tiny_memory`（单条 `scope='project'`，上限 1000 字符） | 仅人工编辑（全局固定提示便签） | 入队冻结进 `tiny_runs.memory` |
+| **3. 知识库与长期记忆** | `tiny_knowledge_docs` + `tiny_memory_evidence` | 人工文档 + 经人类批准的记忆提案（含 `revision`、`revoked_at`、`supersedes_id`、`embedding`） | 仅 `approved = true AND revoked_at IS NULL` 参与 RRF 检索，入队冻结进 `tiny_runs.context.docs` |
 | **4. 技能手册（Skills）** | 工作区 `SKILL.md`（渐进加载） | 仅暴露轻量目录，模型按需 `load_skill` | 视作**不可信项目数据**，绝不能提升工具权限 |
 | **5. 运行态步骤（Turns）** | OSS 检查点 `.json.gz` | 仅 Runtime 经 `owned()` 追加 | 属于当前 Run，跨轮仅靠 PG 父链传递 `(task, answer)` |
 
@@ -38,7 +38,7 @@ seriesStage: 卷二 · 记忆与安全
 
 ## 二、可撤回、带证据、防复活的长期记忆流
 
-为了根治“幻觉固化”，`tiny-agent` 明确禁止模型**无监督直写长期记忆**，所有候选记忆都必须走 **草稿 → 证据溯源 → 人工审批 → 可撤销不复活** 四步闭环：
+为了根治“幻觉固化”，`tiny-agent` 明确禁止模型**无监督直写长期记忆**。在实现上，所有自动捕获的长期记忆提案全部复用 `tiny_knowledge_docs`（通过 `memory_key`、`revision`、`revoked_at`、`supersedes_id`、`embedding` 扩展列管理），且 `captureMemory()` 目前**只从已通过验证的 `check_js` / `review` 跨度提取确定性断言**（而非开放式大模型聊天总结），严格走 **草稿 → 证据溯源 → 人工审批 → 可撤销不复活** 四步闭环：
 
 1. **证据链绑定（`tiny_memory_evidence`）**：每条待审记忆提案都必须绑定它出自哪一个 `run_id` 与 `span_id`，审批者点开就能看到原始上下文，不再盲信模型总结；
 2. **乐观锁防并发错审**：调用 `POST /library/memory/approve`、`/revoke`、`/correct` 全部强校验 `(id, revision)`，防止两个人同时改同一条记忆互相覆盖；

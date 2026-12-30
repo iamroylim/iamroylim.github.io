@@ -50,9 +50,9 @@
   <text x="562" y="124" class="sans h2" fill="#78350f">JSON 序列化包装进 user 消息，仅作参考</text>
 
   <rect x="562" y="142" width="348" height="36" rx="7" fill="#ffffff" stroke="#fde68a" />
-  <text x="576" y="165" class="mono sub">• 项目便签 tiny_memory（≤1000 字符 · 乐观锁）</text>
+  <text x="576" y="165" class="mono sub">• 项目便签 tiny_memory（scope=project · ≤1000 字符）</text>
   <rect x="562" y="186" width="348" height="36" rx="7" fill="#ffffff" stroke="#fde68a" />
-  <text x="576" y="209" class="mono sub">• 审核知识库 tiny_knowledge_docs（关键词+RRF）</text>
+  <text x="576" y="209" class="mono sub">• 知识与长期记忆 tiny_knowledge_docs（乐观锁+RRF）</text>
   <rect x="562" y="230" width="348" height="36" rx="7" fill="#ffffff" stroke="#fde68a" />
   <text x="576" y="253" class="mono sub">• 项目规范 AGENTS.md / MEMORY.md / 源码文件</text>
   <rect x="562" y="274" width="348" height="36" rx="7" fill="#ffffff" stroke="#fde68a" />

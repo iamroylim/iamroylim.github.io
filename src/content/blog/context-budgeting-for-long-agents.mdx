@@ -96,9 +96,9 @@ function pair({ call, result }: Turn, index: number, protocol: 'openai' | 'ollam
 2. **Tier 2 · 倒推近期原文 + 微压缩旧工具输出**：从最新记录倒推保留近期原文区；把较早且过大的**成功只读工具输出**替换成带原 `callId` 的紧凑占位符（完整原文仍躺在 OSS 快照里），而**错误报错、文件编辑与计划更新**优先保留原文；
 3. **Tier 3 · 成对裁剪早期前缀并生成摘要**：若仍超限，把早期历史压入摘要——**问答严格按 `user + assistant` 成对切，工具严格按 `call + result` 成对切**，绝不截断参数 JSON，也绝不制造孤立 `tool` 消息；
 4. **Tier 4 · 摘要锚定与不可逆保底**：
-   - 本地确定性摘录 `synopsis()` 零外部依赖，且**永远从原始不可变历史重算，绝不对“摘要的摘要”做二次压缩**，防止目标漂移；
-   - 开启模型摘要时发起一次**无工具、限时 30 秒**的结构化总结请求，超时或异常自动无缝回退到 `synopsis()`；
-   - 摘要与覆盖游标存入 `run.compaction` 随快照持久化，换 Worker 接管也能直接复用；若连固定前缀 + 当前任务都超过 `B`，明确抛 `ContextOverflow` 停发。
+   - 默认 `extract` 模式的本地确定性摘录 `synopsis()` 零外部依赖，且**始终从不可变原文抽取，绝不对“摘要的摘要”做二次压缩**，防止目标漂移；
+   - 切到 `summarizer: 'model'` 时，`compile()` 会把上一版 `previous: prior?.summary` 与本轮新裁剪记录打包，发起一次**无工具、限时 30 秒**的增量滚动摘要请求，一旦超时或超限立即回退到本地 `synopsis()`；
+   - 摘要连同历史对话游标、工具游标及策略指纹（`{ history, tools, summary, profile }`）存入 `run.compaction` 随快照持久化，换 Worker 接管也能直接复用；若连固定前缀 + 当前任务都超过 `B`，明确抛 `ContextOverflow` 停发。
 
 看看 `src/core/context.ts` 里 `synopsis()` 是如何优先保住“原始目标”和“高价值错误/修改证据”的：
 
@@ -129,17 +129,21 @@ function synopsis(history: Message[], turns: Turn[], budget: number, count: (s: 
 {
   "tokenizer": "o200k_base",
   "window": 128000,
-  "inputLimit": 109568,
+  "limit": 109568,
   "trigger": 98611,
-  "estimatedBefore": 103043,
-  "estimatedAfter": 24531,
-  "strategy": "compact",
-  "keptHistory": 46,
-  "droppedHistory": 194,
-  "summaryTokens": 3863,
-  "prunedToolOutputs": 12
+  "before": 103043,
+  "after": 24531,
+  "strategy": "summary",
+  "historyKept": 46,
+  "historyCut": 194,
+  "toolsKept": 0,
+  "toolCut": 0,
+  "summaryTokensUsed": 3863,
+  "pruned": 0
 }
 ```
+
+*(注：`strategy` 枚举在源码中只有 `'full' | 'retrieval' | 'prune' | 'summary'` 四档；当 240 轮历史触发早期前缀裁剪与摘要生成时，落盘值为 `"summary"`。)*
 
 从 **103,043 Tokens** 一次精准压回到 **24,531 Tokens**（保留最新 46 轮完整原文 + 3,863 Token 结构化摘要），同时省出了超过 **74,000 Tokens** 的自由增长缓冲带。
 

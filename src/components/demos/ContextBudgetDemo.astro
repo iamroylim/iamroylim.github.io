@@ -146,7 +146,7 @@ import DemoFrame from './DemoFrame.astro';
       let summaryTokens = overrideSummary ?? 0;
       let usedTokens = overrideTokens ?? estimatedBefore;
       let keptTurns = turns;
-      let strategy = strategyOverride ?? (estimatedBefore > trigger ? 'needs-compact' : 'full');
+      let strategy = strategyOverride ?? (estimatedBefore > trigger ? 'pending' : 'full');
 
       if (compacted && overrideTokens === undefined) {
         if (win === 128000 && turns === 240) {
@@ -158,7 +158,7 @@ import DemoFrame from './DemoFrame.astro';
           usedTokens = Math.min(B - 200, coldTokens + summaryTokens + Math.min(rawHistory, p.keep));
           keptTurns = Math.max(4, Math.round((p.keep / Math.max(1, rawHistory)) * turns));
         }
-        strategy = 'compact';
+        strategy = 'summary';
       }
 
       turnsLabel.textContent = `${turns} 轮`;
@@ -215,14 +215,17 @@ import DemoFrame from './DemoFrame.astro';
         {
           tokenizer: p.tok,
           window: p.W,
-          inputLimit: B,
+          limit: B,
           trigger,
-          estimatedBefore,
-          estimatedAfter: usedTokens,
+          before: estimatedBefore,
+          after: usedTokens,
           strategy,
-          keptHistory: keptTurns,
-          droppedHistory: Math.max(0, turns - keptTurns),
-          summaryTokens,
+          historyKept: keptTurns,
+          historyCut: Math.max(0, turns - keptTurns),
+          toolsKept: 0,
+          toolCut: 0,
+          summaryTokensUsed: summaryTokens,
+          pruned: 0,
         },
         null,
         2
@@ -305,7 +308,7 @@ import DemoFrame from './DemoFrame.astro';
         pill.className = st.tag === 'TIER 4' ? 'lab-step-pill is-ok' : 'lab-step-pill';
         caption.innerHTML = `<strong>${st.tag}</strong>：${st.msg}`;
         addLog(st.tag, st.msg, st.cls);
-        render(st.tok, st.sum, st.tag === 'TIER 4' ? 'compact' : 'compacting');
+        render(st.tok, st.sum, st.tag === 'TIER 4' ? 'summary' : st.tag === 'TIER 1' ? 'retrieval' : 'prune');
         await new Promise((r) => setTimeout(r, 560));
       }
       if (t !== runToken) return;

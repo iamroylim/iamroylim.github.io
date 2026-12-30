@@ -57,26 +57,28 @@ seriesStage: 卷三 · 编排与验证
 
 为了防止多 Agent 变成失控黑洞，`delegate_agents` 在引擎层焊死了 **5 条安全与成本护栏**：
 
-1. **硬并发与超时天花板**：每批最多 `4` 个子任务，默认并发 `2`；每个子 Agent 独立跑 `1~6` 步（默认 `4` 步）、单任务限时 `20s`、整批共享 `60s` 截止时间，父取消立即级联掐断全部子请求；
+1. **硬并发与超时天花板**：每批最多 `4` 个子任务，默认并发 `2`；每个子 Agent 独立跑 `1–6` 步（默认 `4` 步）、单任务限时 `20s`、整批共享 `60s` 截止时间，父取消立即级联掐断全部子请求；
 2. **上下文严格隔离**：子 Agent 只收到自己的系统提示、显式任务说明与自己的工具历史，绝不默认继承父会话长对话与兄弟任务结果，省 Token 且防交叉污染；
 3. **只读权限交集（绝不继承写权与审批权）**：子 Agent 可用工具严格取 `父任务启用清单 ∩ 子任务请求清单 ∩ {list_files, read_file, load_skill, check_js}` 的交集——**子 Agent 永远无权调用 `edit_file`、`run_shell` 或再递归调用 `delegate_agents`**，彻底杜绝套娃和绕过人工审批；
 4. **独立临时工作副本**：文件读取局限在子任务专有临时快照目录内，与父工作区物理隔离；
-5. **原子提交与 `SAVEPOINT` 观测隔离**：子编排执行器 `runTeamTool` 绝不自己偷偷写数据库，而是把结果和树状子跨度 `teamSpans` 一并交回父 Worker，在父任务提交点 ③ 的 `owned()` 事务里与检查点指针原子落盘：
+5. **原子提交与统一 `SAVEPOINT` 观测隔离**：子编排执行器 `runTeamTool` 绝不自己偷偷写数据库，而是把结果和树状子跨度 `teamSpans` 交回父 Worker，在父任务提交点 ③ 的 `owned()` 事务里统一调用 `span()` 落库——而 `SAVEPOINT` 隔离并不是在某处临时手写，而是统一封装在 `src/observability/trace.ts` 的 `span()` 底层，让模型、工具、审查、检索与子团队**全部观测跨度自动享受故障隔离**：
 
-```ts title="src/core/orchestration · runTeamTool 返回 teamSpans 并由父事务 SAVEPOINT 隔离落盘"
-const { teamSpans, ...result } = await runTeamTool({ call, callId, turns, source, model, route, enabledTools, signal })
-
-await publish(db, objects, job, snapshot, async tx => {
-  // 核心检查点与父状态推进在主事务内原子提交
-  await tx.query('SAVEPOINT team_obs')
+```ts title="src/observability/trace.ts · span() 内置 SAVEPOINT 统一隔离全部观测写入"
+export async function span(tx: PoolClient, trace: string, s: Observation) {
+  // 任何一条畸形的可选观测绝不能回滚权威业务状态切换
+  await tx.query('SAVEPOINT tiny_observation')
   try {
-    for (const obs of teamSpans ?? []) await span(tx, job.id, obs) // 父跨度 a{epoch}/t{step} → 子 agent → 模型/工具跨度
+    await tx.query(
+      'INSERT INTO tiny_spans(trace_id,id,parent,kind,name,status,started_at,ms,input,output,tokens) VALUES ($1,...,$11)',
+      [trace, s.id, s.parent, s.kind, s.name, s.status, new Date(s.start), Math.round(s.ms), json(s.input), json(s.output), s.tokens]
+    )
   } catch {
-    // 观测数据异常只回滚到保存点并打标，绝不拖垮已成功的工具结果提交
-    await tx.query('ROLLBACK TO SAVEPOINT team_obs')
-    await event(tx, job.id, 'observation_missing', '子 Agent 观测跨度写入失败，主结果已保留')
+    await tx.query('ROLLBACK TO SAVEPOINT tiny_observation')
+    await tx.query("INSERT INTO tiny_events(run_id,kind,detail) SELECT id,'observation_missing','可选观测写入失败' FROM tiny_runs WHERE id=$1", [trace])
+  } finally {
+    await tx.query('RELEASE SAVEPOINT tiny_observation')
   }
-})
+}
 ```
 
 这种“主状态强一致 + 观测用 `SAVEPOINT` 降级隔离”的设计，保证了可观测系统本身永远不会反过来变成主链路的单点故障。
@@ -125,7 +127,7 @@ npm run experiment -- loop            # 验证同参重复、SHA-256 停滞防�
 
 # 集群级故障转移与 Redis 彻底断连无损降级验收
 npm run cloud -- redis-off            # 关闭 Redis 后提交/审批/取消全流程仍靠 PG 兜底收敛
-npm run cloud:check                   # 完整多进程集群自检（Control + 多 Worker + PG + Redis + MinIO）
+npm run cloud:check                   # 完整多进程集群自检（Control + 多 Worker + PG + Redis + SeaweedFS）
 ```
 
 ---

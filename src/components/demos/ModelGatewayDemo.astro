@@ -205,7 +205,7 @@ import DemoFrame from './DemoFrame.astro';
 
       setNode('c1', allowFallback ? 'is-warn' : 'is-error');
       setSub('c1', fault === 'midstream' ? 'HTTP 200 吐半句断流!' : fault === 'lostlease' ? 'AbortSignal 掐断' : `返回 HTTP ${fault}`);
-      routesEl.textContent = JSON.stringify([firstAttempt], null, 2);
+      routesEl.textContent = JSON.stringify({ step: 4, outcome: allowFallback ? 'pending' : 'error', routes: [firstAttempt] }, null, 2);
       setWire('c1-gate', 'is-error');
       await fly(388, 98, 444, 98, fault === 'midstream' ? '200 + EOF' : fault === 'lostlease' ? 'LostLease' : `HTTP ${fault}`, '#dc2626', t, 480);
       if (t !== token) return;
@@ -221,8 +221,8 @@ import DemoFrame from './DemoFrame.astro';
         await fly(530, 150, 388, 192, '重编 8K → attempt=2', '#059669', t, 560);
         if (t !== token) return;
 
-        const secondAttempt = { model: 'ollama:qwen-backup', attempt: 2, outcome: 'ok', http: 200, ms: 1890, window: 8192 };
-        routesEl.textContent = JSON.stringify([firstAttempt, secondAttempt], null, 2);
+        const secondAttempt = { model: 'qwen-backup', provider: 'ollama', attempt: 2, outcome: 'ok', http: 200, ms: 1890, limit: 6486 };
+        routesEl.textContent = JSON.stringify({ step: 4, outcome: 'call', routes: [firstAttempt, secondAttempt] }, null, 2);
         setNode('c2', 'is-ok');
         setSub('c2', '✓ HTTP 200 成功收敛');
         setNode('rt', 'is-ok');
