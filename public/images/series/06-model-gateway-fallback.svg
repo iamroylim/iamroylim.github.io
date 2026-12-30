@@ -35,7 +35,7 @@
   <text x="48" y="122" class="sans sub" fill="#ffffff">先落盘扣 1 步预算</text>
   <text x="48" y="144" class="sans muted" fill="#d4d4d4">读取入队时冻结的</text>
   <text x="48" y="162" class="mono muted" fill="#fde68a">context.route</text>
-  <text x="48" y="188" class="sans muted" fill="#9ca3af">整步共享 120s 超时</text>
+  <text x="48" y="188" class="sans muted" fill="#9ca3af">整步共享 300s 总截止</text>
   <text x="48" y="204" class="sans muted" fill="#9ca3af">最多发 2 次物理尝试</text>
 
   <!-- Filter & Attempts -->
