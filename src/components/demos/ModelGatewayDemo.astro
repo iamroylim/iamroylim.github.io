@@ -5,14 +5,15 @@ import DemoFrame from './DemoFrame.astro';
 <DemoFrame
   id="model-gateway"
   kicker="INTERACTIVE LAB · CH 06"
-  title="可运行演示：模型网关故障注入——何时能切备用，何时必须立刻停？"
-  subtitle="先选一种线上故障，再点“下一步 →”逐拍观察请求如何过门禁、何时触发 128K→8K 重编以及 tiny_dispatches 账本变化。"
+  title="可运行演示：模型网关故障注入——切换门禁、冷却熔断与跨窗口重编"
+  subtitle="先选一种线上故障（含 RouteBreaker 冷却熔断），再点“下一步 →”逐拍观察门禁裁决、128K→8K 重编及 tiny_dispatches 账本（含 cached_tokens 与 retryAfterMs）。"
   badge="ADR 0005 · router.ts"
 >
   <div data-lab-root="model-gateway">
     <div class="lab-controls">
       <button type="button" class="lab-btn is-active" data-fault="503">HTTP 503</button>
       <button type="button" class="lab-btn" data-fault="429">HTTP 429</button>
+      <button type="button" class="lab-btn" data-fault="cooling">冷却熔断</button>
       <button type="button" class="lab-btn" data-fault="401">HTTP 401</button>
       <button type="button" class="lab-btn" data-fault="midstream">200 断流</button>
       <button type="button" class="lab-btn" data-fault="lostlease">LostLease</button>
@@ -153,7 +154,8 @@ import DemoFrame from './DemoFrame.astro';
 
     const faultNames: Record<string, string> = {
       '503': 'HTTP 503 过载',
-      '429': 'HTTP 429 限流',
+      '429': 'HTTP 429 限流 (Retry-After: 15s)',
+      cooling: 'RouteBreaker 冷却中 (零请求跳过主模型)',
       '401': 'HTTP 401 鉴权失效',
       midstream: 'HTTP 200 吐半句断流',
       lostlease: '租约丢失 LostLease',
@@ -181,11 +183,12 @@ import DemoFrame from './DemoFrame.astro';
       });
 
     const isFallback = () => fault === '503' || fault === '429';
+    const isCooling = () => fault === 'cooling';
     const firstAttemptObj = () =>
       fault === '503'
         ? { model: 'openai:gpt-primary', provider: 'openai', attempt: 1, outcome: 'busy', http: 503, ms: 342 }
         : fault === '429'
-          ? { model: 'openai:gpt-primary', provider: 'openai', attempt: 1, outcome: 'busy', http: 429, ms: 215 }
+          ? { model: 'openai:gpt-primary', provider: 'openai', attempt: 1, outcome: 'busy', http: 429, ms: 215, retryAfterMs: 15000 }
           : fault === '401'
             ? { model: 'openai:gpt-primary', provider: 'openai', attempt: 1, outcome: 'error', http: 401, ms: 180 }
             : fault === 'midstream'
@@ -208,7 +211,7 @@ import DemoFrame from './DemoFrame.astro';
       pill.textContent = `STEP 0 / ${total}`;
       pill.className = 'lab-step-pill';
       caption.innerHTML = `当前选中故障：<strong>${faultNames[fault]}</strong>。点击 <strong>下一步 →</strong> 逐拍观察门禁裁决与账本变化。`;
-      routesEl.textContent = '// 点击「下一步 →」发起 attempt=1 ...';
+      routesEl.textContent = '// 点击「下一步 →」发起请求...';
       logList.innerHTML = '<li><span class="log-t">RULE</span>候选 0 (text-fast) 因 tools=false 在发请求前已被直接跳过。</li>';
     };
 
@@ -221,6 +224,53 @@ import DemoFrame from './DemoFrame.astro';
       const t = ++token;
       step++;
       clearAll();
+
+      if (isCooling()) {
+        if (step === 1) {
+          logList.innerHTML = '';
+          pill.textContent = 'STEP 1 / 2 · RouteBreaker 跳过主模型';
+          pill.className = 'lab-step-pill is-warn';
+          setNode('rt', 'is-active');
+          setNode('c1', 'is-offline');
+          setSub('c1', '冷却中 (剩 12s) → 0 请求');
+          setNode('gate', 'is-ok');
+          setSub('gate', '跳过主模型 · 直奔备用');
+          verdictTag.textContent = '熔断跳过 ✓';
+          routesEl.textContent = JSON.stringify({
+            step: 4,
+            outcome: 'pending',
+            routes: [{ model: 'qwen-backup', provider: 'ollama', attempt: 1, outcome: 'started', skipped: ['openai:gpt-primary'] }],
+          }, null, 2);
+          caption.innerHTML = '<strong>① 进程级冷却生效（零请求跳过！）</strong>：上一步 <code>429 Retry-After</code> 让 <code>openai:gpt-primary</code> 进入冷却，<code>RouteBreaker.select()</code> 直接跳过它、不轰炸上游，并记录 <code>skipped</code>！';
+          log('BREAKER', 'openai:gpt-primary 尚在冷却期（剩余 12s）→ 零请求跳过', 'log-warn');
+          log('RECOMPILE', '直接按备用模型 8K / B=6,486 编译上下文', 'log-blue');
+        } else {
+          setNode('c1', 'is-offline');
+          setSub('c1', '冷却中 (零请求)');
+          setNode('gate', 'is-ok');
+          setWire('gate-recomp', 'is-ok');
+          await fly(530, 150, 388, 192, '跳过主模型 → attempt=1', '#059669', t, 500);
+          if (t !== token) return;
+          setNode('c2', 'is-ok');
+          setSub('c2', '✓ HTTP 200 · outcome=call');
+          setNode('rt', 'is-ok');
+          routesEl.textContent = JSON.stringify({
+            step: 4,
+            outcome: 'call',
+            input_tokens: 4120,
+            output_tokens: 164,
+            cached_tokens: 2860,
+            routes: [{ model: 'qwen-backup', provider: 'ollama', attempt: 1, outcome: 'ok', http: 200, ms: 1840, skipped: ['openai:gpt-primary'] }],
+          }, null, 2);
+          pill.textContent = 'STEP 2 / 2 · 直通备选收敛 ✓';
+          pill.className = 'lab-step-pill is-ok';
+          btnStep.textContent = '重新开始 ↺';
+          caption.innerHTML = '<strong>② 一次 HTTP 即收敛！</strong>主模型未受二次轰炸，备用模型直接返回合法提案并记入 <code>cached_tokens: 2860</code>（若全员冷却则会零请求直接抛 <code>RouteCoolingError</code>）。';
+          log('DONE ✓', 'RouteBreaker 零请求跳过繁忙主模型，全程仅发 1 次 HTTP！', 'log-ok');
+        }
+        if (t === token) { busy = false; btnStep.disabled = false; }
+        return;
+      }
 
       if (step === 1) {
         logList.innerHTML = '';
@@ -274,7 +324,7 @@ import DemoFrame from './DemoFrame.astro';
         }
       } else if (step === 3) {
         const a1 = firstAttemptObj();
-        const a2 = { model: 'qwen-backup', provider: 'ollama', attempt: 2, outcome: 'ok', http: 200, ms: 1890, limit: 6486 };
+        const a2 = { model: 'qwen-backup', provider: 'ollama', attempt: 2, outcome: 'ok', http: 200, ms: 1890 };
         setNode('gate', 'is-ok');
         setWire('gate-recomp', 'is-ok');
         await fly(530, 150, 388, 192, '重编 8K → attempt=2', '#059669', t, 520);
@@ -282,11 +332,18 @@ import DemoFrame from './DemoFrame.astro';
         setNode('c2', 'is-ok');
         setSub('c2', '✓ HTTP 200 · outcome=call');
         setNode('rt', 'is-ok');
-        routesEl.textContent = JSON.stringify({ step: 4, outcome: 'call', routes: [a1, a2] }, null, 2);
+        routesEl.textContent = JSON.stringify({
+          step: 4,
+          outcome: 'call',
+          input_tokens: 4120,
+          output_tokens: 164,
+          cached_tokens: 2860,
+          routes: [a1, a2],
+        }, null, 2);
         pill.textContent = 'STEP 3 / 3 · 安全降级成功 ✓';
         pill.className = 'lab-step-pill is-ok';
         btnStep.textContent = '重新开始 ↺';
-        caption.innerHTML = '<strong>③ 备选收敛！</strong><code>qwen-backup</code>（无 <code>ollama:</code> 前缀）按 <code>8K / B=6,486</code> 返回合法决策（顶层 <code>outcome: "call"</code>），总逻辑步数仍只记 <strong>1 步（step=4）</strong>！';
+        caption.innerHTML = '<strong>③ 备选收敛！</strong><code>qwen-backup</code>（无 <code>ollama:</code> 前缀）按 <code>8K / B=6,486</code> 返回合法决策并记入 <code>cached_tokens: 2860</code>，总逻辑步数仍只记 <strong>1 步（step=4）</strong>！';
         log('DONE ✓', 'attempt=2 成功返回，不续租、不放宽审批、不重置 Doom Loop', 'log-ok');
       }
 

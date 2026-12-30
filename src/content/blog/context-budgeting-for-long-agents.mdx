@@ -154,7 +154,7 @@ function synopsis(history: Message[], turns: Turn[], budget: number, count: (s: 
 1. **大观察值外置与指针引用（Observation Externalization）**：对于超长日志或构建输出，先截断首尾摘要返回给模型，完整原文留存在沙箱临时文件或 OSS `context-<uuid>.json.gz`（第 04 篇的 `> 32 KiB` Claim Check），模型需要细查某几行时再按行号精准 `read_file`。
 2. **Skill 渐进式披露（Progressive Disclosure）**：绝不在启动时把几十份几万字的领域手册全部塞进 System Prompt。只把轻量索引（技能名 + 一句话触发说明）放进系统说明，让模型真遇到对应场景时主动调用 `load_skill(name)` 按需拉取正文（第 07 篇会详解其信任边界）。
 3. **盯紧 6 个线上上下文健康指标**：
-   - `cache_hit_ratio`（Prefix Cache 命中率）
+   - `cache_hit_ratio`（Prefix Cache 命中率——在下一篇的模型网关里，已落地从上游 `usage` 提取 `cached_tokens` 写进 PG `tiny_dispatches.cached_tokens`，并贯穿 `/runs/:id`、`/runs/:id/context/:step` 与 `/runs/:id/flow` 实时呈现命中率闭环）
    - `context_utilization`（单步输入占硬上限 `B` 的比例）
    - `compaction_frequency`（每 10 步触发压缩的次数，过高说明触发点与目标间距过窄）
    - `tool_schema_tokens`（工具定义固定税，警惕工具膨胀）
