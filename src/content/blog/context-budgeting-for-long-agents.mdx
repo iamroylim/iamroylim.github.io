@@ -23,14 +23,24 @@ import ContextBudgetDemo from '../../components/demos/ContextBudgetDemo.astro';
 
 ![上下文编译器：KV Cache 稳定前缀、精确 Token 预算与四级确定性降载管道](/images/series/05-context-budget-compaction.svg)
 
-## 一、第一铁律：执行记录 ≠ 模型输入
+## 一、第一铁律：执行记录 ≠ 模型输入（裁剪是对原始对象做的，不是对 `messages[]` 做的）
 
 长程 Agent 的第一条工程底线，就是把**持久化执行记录**和**单步模型输入**彻底拆开：
 
-- **执行记录（权威真相）**：完整保存在 OSS 不可变快照的 `turns[]` 与 PG `parent_run_id` 父链中；循环保护、崩溃接管、审批校验与事后审计**永远只读完整权威记录**。
-- **模型输入（有损编译视图）**：每步推理前，由上下文编译器按**当前目标模型的真实窗口、分词器与协议格式**即时编译出一份临时的 `messages + tools` 视图。
+- **执行记录（权威真相 `State`）**：分成两份永远不可变的结构化原始账本——PG 递归父链查出的**跨轮历史问答对象 `history[]`**（`{ id, task, answer }`），以及 OSS 不可变快照里的**本轮工具步对象 `turns[]`**（`{ id, call, result }`）。循环保护、崩溃接管、审批校验与事后审计**永远只读完整权威记录**。
+- **模型输入（一次性编译结果）**：上下文裁剪、微压缩和摘要**全都是直接拿着原始 `{ history[], turns[] }` 对象做的，绝不是对着已经拼好的 `messages[]` 数组乱切**！只有在全部裁剪和摘要完成后的**最后一刻**，才调用 `messages(ctx, 'openai' | 'ollama')` 按本次目标供应商的协议序列化成发给大模型的 `messages[]`。
 
-看看 `src/core/context.ts` 里的 `pair()` 是如何把一份协议无关的 `Turn` 严格编译成成对消息的：
+```text title="数据流向 · 先在结构化对象上裁剪，最后一刻才编译成协议 messages[]"
+原始不可变状态（PG history[] + OSS turns[]）
+  ↓  按对象精确裁剪、微压缩旧只读工具、从无损原文生成摘要
+裁剪后的干净 ctx 对象
+  ↓  最后一刻按目标协议（openai / ollama）序列化
+一次性发给本次大模型的 messages[] + tools
+```
+
+这样做直接换来三个降维打击级的好处：**① 绝不会切出孤立 `tool` 消息**（因为每个 `Turn` 对象天然捆死 `call + result`）；**② 微压缩与优先级判断只需看对象字段**（如 `t.call.name === 'edit_file'` 或 `t.result.status !== 'ok'`），不用拿正则去消息字符串里盲猜；**③ 128K 主模型 503 切 8K 备用模型时**，把同一份原始 `{ history[], turns[] }` 换套窗口与协议参数重跑一遍编译就行。
+
+看看 `src/core/context.ts` 里的 `pair()` 是如何在最后一刻把协议无关的 `Turn` 严格编译成成对消息的：
 
 ```ts title="src/core/context.ts · pair() 协议无关 Turn 到模型消息的成对编译"
 function pair({ call, result }: Turn, index: number, protocol: 'openai' | 'ollama') {
