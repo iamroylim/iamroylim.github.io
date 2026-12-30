@@ -1201,21 +1201,24 @@ svg {
   color: var(--text-primary);
 }
 
+.about-lines {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
 .about-lead {
   margin: 0;
   font-size: 17px;
-  line-height: 1.8;
-  color: var(--text-secondary);
-}
-
-.about-axiom {
-  margin: 6px 0 0;
-  padding: 2px 0 2px 16px;
-  border-left: 2px solid var(--border-strong);
-  font-family: var(--font-article-title);
-  font-size: 16px;
   line-height: 1.65;
   color: var(--text-primary);
+}
+
+.about-sub {
+  margin: 0;
+  font-size: 15.5px;
+  line-height: 1.65;
+  color: var(--text-tertiary);
 }
 
 .about-links {
