@@ -94,9 +94,10 @@ function pair({ call, result }: Turn, index: number, protocol: 'openai' | 'ollam
 几个实战里最容易漏掉的细节：
 - **工具 Schema 必须参与计费**：`cost()` 计算的是整包序列化 `{ messages, tools }` 的真实 Token 数（支持 `o200k_base`、`cl100k_base` 以及保守的 `utf8` 字节计数），绝不能只算消息正文；
 - **为什么压缩目标（约 24K）要远低于触发点（98.6K）？这两个数是什么关系？**
-  - 先看数字来源（以 128K 档为例）：**98.6K 是“高水位触发线”**（`B × 90%`，涨到这里才动手清理），**24K 是“低水位保留线”**（表里的 `近期原文 20K + 摘要上限 4K ≈ 24K`，一旦动手清理就一口气压回这里）。
-  - 两者刻意拉开 **74K 的巨大落差**，道理就像**空调温控器或倒垃圾**：如果水箱涨到 98.6K 时你只倒掉一点点压回 95K，下一轮读个代码文件又立刻涨回 99K；而**每次压缩都会改写前面消息、直接击穿大模型 KV Cache 缓存**（当步要花原价重算全量输入）——结果就是步步都在压缩、步步都在击穿缓存。
-  - 反过来，**高水位触发（98.6K）+ 一口气倒回低水位（24K）**，虽然触发那一刻会击穿 1 次缓存，但换来了后面整整 **74K 的自由增长空间**：接下来连续几十步只往末尾追加、绝不触发压缩，**KV Cache 命中率稳稳吃满**。这就是工程里经典的**滞回（Hysteresis）设计**。
+  - 先别和上表 32K 列的 `24,883` 搞混——以 **128K 这一列**为例：**`98.6K` 是高水位触发线**（`B × 90%`，涨到这里才触发压缩），**`24K` 是低水位保留线**（同列底部的 `近期原文 20,000 + 摘要上限 4,096 ≈ 24K`，一旦压缩就一口气压回这里）。
+  - 拿一笔真实账算一下就彻底懂了（假设每步新工具输出 `+3K`，KV Cache 命中价为原价 1/10）：
+    - **反面做法（涨到 98.6K 时只压到 95K）**：第 1 步压到 95K（改写了前面消息 → **KV Cache 击穿，按原价算 95K**）→ 第 2 步涨到 98K → 第 3 步涨到 101K **又触发压缩回 95K，缓存又击穿，又按原价算 95K！** 连续跑 20 步要击穿 **10 次缓存**，账单和延迟直接爆炸。
+    - **滞回做法（涨到 98.6K，一口气压到 24K）**：第 1 步压到 24K（仅击穿 1 次，按原价算 24K）→ 第 2 步 `27K`、第 3 步 `30K`……一直涨到第 **26 步**才再次碰 98.6K！中间整整 **25 步（74K 缓冲空间）只往末尾追加、零压缩、前面一字不动，KV Cache 全程吃满**，总输入成本不到前者的 1/5。这就是控制工程里的**滞回（Hysteresis）**。
 - **推理模型的“思考草稿”必须一并算进输出预留 `O`（字母 Output，对应 API 的 `max_tokens`）**：像 DeepSeek-R1、Claude Extended Thinking 这类模型，**内部思考过程（Thinking Token）+ 最终回答/工具 JSON 是共用同一个 `max_tokens` 配额的**。举个具体例子：如果你按普通模型习惯只预留 `4,096`，结果模型遇到难 Bug 先写了 `3,900` 字思考草稿，轮到真正输出代码或工具 JSON 时只剩 `196` 个 Token，写到一半就会撞上 `finish_reason: "length"` 被强行截断作废；所以必须把思考预算也加进 `outputReserve`（例如 `12K 思考 + 4K 正文 = 16K`），并提前从总窗口 `W` 里扣出来。
 
 <ContextBudgetDemo />
@@ -159,6 +160,39 @@ function synopsis(history: Message[], turns: Turn[], budget: number, count: (s: 
 *(注：`strategy` 枚举在源码中只有 `'full' | 'retrieval' | 'prune' | 'summary'` 四档；当 240 轮历史触发早期前缀裁剪与摘要生成时，落盘值为 `"summary"`。)*
 
 从 **103,043 Tokens** 一次精准压回到 **24,531 Tokens**（保留最新 46 轮完整原文 + 3,863 Token 结构化摘要），同时省出了超过 **74,000 Tokens** 的自由增长缓冲带。
+
+### 真实接力 Case：压缩后的内容放哪了？下一步怎么直接复用？
+
+很多读者会继续追问：**“它是先把 `turns` 拼进 `session` 再裁剪吗？压缩过的摘要又存在哪？”** 对照 `src/core/context.ts` 的 `compile()`，真实数据接力只需看两步：
+
+- **两份原始输入从不互混**：之前聊完的 240 轮由 PG `WITH RECURSIVE` 查成 **`history[]`**（只取每轮 `(task, answer)`，不拉老轮工具），当前第 241 轮正在跑的工具留在 OSS 快照的 **`run.turns[]`**；
+- **压缩结果直接随快照存在 `run.compaction` 里（绝不删原始数组）**：只记录“已压缩游标 + 策略指纹 + 摘要文本”：
+
+```json title="OSS 快照中的 run.compaction · Step 3 压完后落盘，Step 4 直接按游标切片复用"
+"compaction": {
+  "profile": "{\"window\":128000,\"outputReserve\":16384,\"keepRecentTokens\":20000,\"summaryTokens\":4096,...}",
+  "history": 194,
+  "tools": 2,
+  "summary": "Extracts only · 194 earlier exchanges, 2 tool results...\nOriginal goal: 修复 example/sum.js 里的求和 Bug..."
+}
+```
+
+看看 **Step 3（触发压缩）→ Step 4（新增 1 个 `edit_file` 工具）** 的真实接力：
+
+```text title="Step 3 → Step 4 真实接力 · 前缀 24,531 tok 一字未改，100% 吃满 KV Cache"
+Step 3（103,043 > 98,611 触发压缩）：
+  原始输入：history[0..239] (240 轮) + turns[0..1] (2 步)
+  压缩落盘：run.compaction = { history: 194, tools: 2, summary: "<3,863 tok>" }
+  发出消息：[system] + [summary] + history[194..239] + [当前 task]  → 共 24,531 tok
+
+Step 4（新增 turns[2]: edit_file，+350 tok）：
+  compile() 核对 profile 未变，直接按游标切片：history.slice(194) + turns.slice(2)
+  总计 24,881 tok < 98,611（不触发压缩！）
+  发出消息：[system] + [同一份 summary] + history[194..239] + [当前 task]  ← 前 24,531 tok 一字不差，全中缓存！
+          + [turns[2]: edit_file + result]                               ← 仅在末尾追加 350 tok
+```
+
+如果中途等审批换了 Worker B，Worker B 读到 OSS 快照里的同一份 `run.compaction` 照样无缝复用；而如果中途路由降级从 **128K 切到了 8K**，`profile` 指纹不匹配，旧摘要自动作废，编译器立刻从无损原始 `history[]` + `turns[]` 按 8K 重新裁剪。
 
 ## 五、不把一切塞进对话：观察值外置、Skill 渐进披露与健康指标
 
