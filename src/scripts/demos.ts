@@ -13,7 +13,7 @@ import {
   mountPtyProcessDemo,
   mountWebhookAckDemo,
 } from './demos/vol4';
-import { TimerBag, el, escapeHtml } from './demos/shared';
+import { StepPlayer, TimerBag, el, escapeHtml } from './demos/shared';
 
 /* ============================================================================
  * Demo 1: SSE vs WebSocket / Polling + Production Traps (Nginx, UTF-8, Abort)
@@ -21,11 +21,9 @@ import { TimerBag, el, escapeHtml } from './demos/shared';
 type TransportMode = 'sse' | 'ws' | 'polling';
 
 function mountSsePipelineDemo(root: HTMLElement): void {
-  const timers = new TimerBag();
   let mode: TransportMode = 'sse';
   let nginxBuffering = false;
   let brokenUtf8 = false;
-  let running = false;
   let aborted = false;
 
   const tokens = [
@@ -53,10 +51,12 @@ function mountSsePipelineDemo(root: HTMLElement): void {
 
       <div class="demo-controls">
         <div class="demo-btn-group">
-          <button type="button" class="demo-btn is-primary" data-run>▶ 运行一次请求</button>
+          <button type="button" class="demo-btn is-primary" data-step>下一步 →</button>
+          <button type="button" class="demo-btn" data-run>▶ 自动播完</button>
           <button type="button" class="demo-btn is-danger" data-stop disabled>⏹ 点停止 (测 AbortSignal)</button>
           <button type="button" class="demo-btn" data-reset>↺ 重置</button>
         </div>
+        <div class="demo-stat-chip"><span data-step-pill>STEP 0 / 8</span></div>
         <div class="demo-toggles" data-sse-toggles>
           <label class="demo-toggle">
             <input type="checkbox" data-toggle-nginx />
@@ -87,14 +87,14 @@ function mountSsePipelineDemo(root: HTMLElement): void {
         </div>
         <div class="demo-node" data-node="browser">
           <div class="demo-node-kicker">D · 浏览器气泡</div>
-          <div class="demo-chat-bubble" data-browser-text><span class="demo-placeholder">点击「运行一次请求」观察数据流转…</span></div>
+          <div class="demo-chat-bubble" data-browser-text><span class="demo-placeholder">点「下一步 →」逐跳推进，或点「自动播完」…</span></div>
         </div>
       </div>
 
       <div class="demo-log-wrap">
         <div class="demo-log-head">
           <span>实时链路事件流</span>
-          <span class="demo-log-tip" data-summary>提示：先直接点运行，再勾选「开启 Nginx 缓冲」对比体感差异</span>
+          <span class="demo-log-tip" data-summary>提示：推荐点「下一步 →」逐帧观察 A → B → C → D 流转</span>
         </div>
         <ol class="demo-log" data-log aria-live="polite"></ol>
       </div>
@@ -102,9 +102,11 @@ function mountSsePipelineDemo(root: HTMLElement): void {
   `;
 
   const modeBtns = Array.from(root.querySelectorAll<HTMLButtonElement>('[data-mode]'));
+  const stepBtn = root.querySelector<HTMLButtonElement>('[data-step]')!;
   const runBtn = root.querySelector<HTMLButtonElement>('[data-run]')!;
   const stopBtn = root.querySelector<HTMLButtonElement>('[data-stop]')!;
   const resetBtn = root.querySelector<HTMLButtonElement>('[data-reset]')!;
+  const stepPill = root.querySelector<HTMLElement>('[data-step-pill]')!;
   const sseToggles = root.querySelector<HTMLElement>('[data-sse-toggles]')!;
   const nginxCheck = root.querySelector<HTMLInputElement>('[data-toggle-nginx]')!;
   const utf8Check = root.querySelector<HTMLInputElement>('[data-toggle-utf8]')!;
@@ -143,14 +145,8 @@ function mountSsePipelineDemo(root: HTMLElement): void {
     logEl.scrollTop = logEl.scrollHeight;
   };
 
-  const resetUI = () => {
-    timers.clear();
-    running = false;
+  const resetVisuals = () => {
     aborted = false;
-    runBtn.disabled = false;
-    stopBtn.disabled = true;
-    nginxCheck.disabled = false;
-    utf8Check.disabled = false;
     clearNodeStates();
     llmState.textContent = '待命';
     llmMeta.textContent = `已生成 0 / ${tokens.length} 块`;
@@ -168,131 +164,95 @@ function mountSsePipelineDemo(root: HTMLElement): void {
       proxyState.textContent = '普通 HTTP 短连接';
       proxyMeta.textContent = '无流式，每次重新建连';
     }
-    browserText.innerHTML = '<span class="demo-placeholder">点击「运行一次请求」观察数据流转…</span>';
+    browserText.innerHTML = '<span class="demo-placeholder">点「下一步 →」逐跳推进，或点「自动播完」…</span>';
     logEl.innerHTML = '';
   };
 
-  const startRun = () => {
-    resetUI();
-    running = true;
-    runBtn.disabled = true;
-    stopBtn.disabled = false;
-    nginxCheck.disabled = true;
-    utf8Check.disabled = true;
-    browserText.textContent = '';
-
-    // Snapshot toggle states so changing controls mid-run can never drop buffered chunks
+  const buildSteps = (): Array<() => void> => {
     const useNginxBuffering = nginxBuffering;
     const useBrokenUtf8 = brokenUtf8;
+    const steps: Array<() => void> = [];
 
     if (mode === 'sse') {
-      summaryEl.textContent = useNginxBuffering
-        ? '观察 C 节点：Nginx 正在默默攒包，浏览器半天收不到一个字！'
-        : '观察 A → B → C → D：每吐一块立刻透传到浏览器';
-      appendLog(0, 'Browser', 'POST /api/chat (Accept: text/event-stream) 发起请求');
-      pulse(nodeBff);
-      bffState.textContent = '返回 200 流头';
-      bffFrame.textContent = 'Content-Type: text/event-stream';
-
       let bufferedText = '';
       let renderedText = '';
-
+      steps.push(() => {
+        browserText.textContent = '';
+        summaryEl.textContent = useNginxBuffering
+          ? '观察 C 节点：Nginx 正在默默攒包，浏览器半天收不到一个字！'
+          : '观察 A → B → C → D：每吐一块立刻透传到浏览器';
+        appendLog(0, 'Browser', 'POST /api/chat (Accept: text/event-stream) 发起请求');
+        pulse(nodeBff);
+        bffState.textContent = '返回 200 流头';
+        bffFrame.textContent = 'Content-Type: text/event-stream';
+      });
       tokens.forEach((chunk, idx) => {
         const t = 320 + idx * 440;
-        timers.after(t, () => {
-          if (aborted) return;
+        steps.push(() => {
           pulse(nodeLlm);
           llmState.textContent = '推理吐字中';
           llmMeta.textContent = `已生成 ${idx + 1} / ${tokens.length} 块 (持续计费)`;
-
           pulse(nodeBff);
           bffState.textContent = `写出第 ${idx + 1} 帧`;
           bffFrame.textContent = `data: {"delta":"${chunk}"}`;
 
-          const displayChunk =
-            useBrokenUtf8 && idx === 2 ? '收音\uFFFD直\uFFFD：' : chunk;
-
+          const displayChunk = useBrokenUtf8 && idx === 2 ? '收音\uFFFD直\uFFFD：' : chunk;
           if (useNginxBuffering && idx < tokens.length - 1) {
             bufferedText += displayChunk;
             pulse(nodeProxy, 'is-warn');
             proxyState.textContent = `卡在缓冲区 (${(idx + 1) * 640}B / 4KB)`;
             proxyMeta.textContent = '还没攒够 4KB，暂不发给浏览器！';
-            appendLog(
-              t,
-              'Nginx',
-              `扣下第 ${idx + 1} 帧 "${chunk}" 进缓冲区，浏览器此时仍一片空白`,
-              'warn'
-            );
+            appendLog(t, 'Nginx', `扣下第 ${idx + 1} 帧 "${chunk}" 进缓冲区，浏览器此时仍一片空白`, 'warn');
           } else {
             const payload = useNginxBuffering ? bufferedText + displayChunk : displayChunk;
             bufferedText = '';
             pulse(nodeProxy, useNginxBuffering ? 'is-warn' : 'is-active');
             proxyState.textContent = useNginxBuffering ? '流结束，一次性全倒出！' : '实时 flush 透传';
-            proxyMeta.textContent = useNginxBuffering
-              ? '憋了 2.5 秒才整段吐给用户'
-              : '0 堆积 · 逐帧直出';
-
+            proxyMeta.textContent = useNginxBuffering ? '憋了 2.5 秒才整段吐给用户' : '0 堆积 · 逐帧直出';
             renderedText += payload;
             pulse(nodeBrowser, useBrokenUtf8 && idx === 2 ? 'is-warn' : 'is-done');
             browserText.textContent = renderedText;
             if (useBrokenUtf8 && idx === 2) {
-              appendLog(
-                t,
-                'Browser',
-                'TCP 分包把 3 字节汉字从中间劈开，漏传 { stream: true } 导致乱码 \uFFFD！',
-                'warn'
-              );
+              appendLog(t, 'Browser', 'TCP 分包把 3 字节汉字从中间劈开，漏传 { stream: true } 导致乱码 \uFFFD！', 'warn');
             } else {
               appendLog(
                 t,
                 useNginxBuffering ? 'Browser' : 'SSE',
-                useNginxBuffering
-                  ? `缓冲终于冲刷，浏览器瞬间蹦出整段：“${payload}”`
-                  : `透传 data 帧 → 浏览器立刻追加：“${payload}”`,
+                useNginxBuffering ? `缓冲终于冲刷，浏览器瞬间蹦出整段：“${payload}”` : `透传 data 帧 → 浏览器立刻追加：“${payload}”`,
                 'ok'
               );
             }
           }
-
-          if (idx === tokens.length - 1) {
-            timers.after(300, () => {
-              if (aborted) return;
-              llmState.textContent = '生成完毕';
-              bffState.textContent = '发送 [DONE] 关流';
-              bffFrame.textContent = 'data: [DONE]';
-              pulse(nodeLlm, 'is-done');
-              pulse(nodeBff, 'is-done');
-              pulse(nodeBrowser, 'is-done');
-              appendLog(t + 300, 'Done', '流正常结束，HTTP 连接归还连接池。', 'ok');
-              running = false;
-              runBtn.disabled = false;
-              stopBtn.disabled = true;
-              nginxCheck.disabled = false;
-              utf8Check.disabled = false;
-            });
-          }
         });
       });
+      steps.push(() => {
+        llmState.textContent = '生成完毕';
+        bffState.textContent = '发送 [DONE] 关流';
+        bffFrame.textContent = 'data: [DONE]';
+        pulse(nodeLlm, 'is-done');
+        pulse(nodeBff, 'is-done');
+        pulse(nodeBrowser, 'is-done');
+        appendLog(320 + tokens.length * 440, 'Done', '流正常结束，HTTP 连接归还连接池。', 'ok');
+      });
     } else if (mode === 'ws') {
-      summaryEl.textContent = 'WebSocket 需先 101 握手建有状态长连接，适合随时双向打断，纯文本问答显得偏重';
-      appendLog(0, 'Browser', 'GET /ws (Upgrade: websocket) 发起 101 协议升级握手');
-      pulse(nodeProxy, 'is-warn');
-      proxyState.textContent = '101 Switching Protocols';
-      proxyMeta.textContent = '绑定到固定后端 Pod（有状态）';
-
-      timers.after(420, () => {
-        if (aborted) return;
+      let rendered = '';
+      steps.push(() => {
+        browserText.textContent = '';
+        summaryEl.textContent = 'WebSocket 需先 101 握手建有状态长连接，适合随时双向打断，纯文本问答显得偏重';
+        appendLog(0, 'Browser', 'GET /ws (Upgrade: websocket) 发起 101 协议升级握手');
+        pulse(nodeProxy, 'is-warn');
+        proxyState.textContent = '101 Switching Protocols';
+        proxyMeta.textContent = '绑定到固定后端 Pod（有状态）';
+      });
+      steps.push(() => {
         pulse(nodeBff);
         bffState.textContent = '已登记长连接会话';
         bffFrame.textContent = 'WS Frame ← {"type":"prompt"}';
-        appendLog(420, 'WS', '握手成功，前端通过二进制/文本帧发送 Prompt（同时需维护心跳 ping/pong）');
+        appendLog(420, 'WS', '握手成功，前端通过帧发送 Prompt（同时需维护心跳 ping/pong）');
       });
-
-      let rendered = '';
       tokens.forEach((chunk, idx) => {
         const t = 780 + idx * 360;
-        timers.after(t, () => {
-          if (aborted) return;
+        steps.push(() => {
           pulse(nodeLlm);
           llmState.textContent = '推理吐字中';
           llmMeta.textContent = `已生成 ${idx + 1} / ${tokens.length} 块`;
@@ -303,37 +263,29 @@ function mountSsePipelineDemo(root: HTMLElement): void {
           rendered += chunk;
           browserText.textContent = rendered;
           appendLog(t, 'WS', `双向信道推送帧：“${chunk}”（此时用户也可随时逆向发语音打断帧）`, 'ok');
-
-          if (idx === tokens.length - 1) {
-            timers.after(260, () => {
-              if (aborted) return;
-              llmState.textContent = '生成完毕';
-              proxyMeta.textContent = '连接仍常驻挂着（占内存与句柄）';
-              pulse(nodeBrowser, 'is-done');
-              appendLog(t + 260, 'Note', '回答结束但 WS 连接仍保持存活，K8s 滚动发布时需处理断连重连与状态迁移。', 'warn');
-              running = false;
-              runBtn.disabled = false;
-              stopBtn.disabled = true;
-              nginxCheck.disabled = false;
-              utf8Check.disabled = false;
-            });
-          }
         });
       });
+      steps.push(() => {
+        llmState.textContent = '生成完毕';
+        proxyMeta.textContent = '连接仍常驻挂着（占内存与句柄）';
+        pulse(nodeBrowser, 'is-done');
+        appendLog(3200, 'Note', '回答结束但 WS 连接仍保持存活，K8s 滚动发布时需处理断连重连与状态迁移。', 'warn');
+      });
     } else {
-      summaryEl.textContent = '短轮询：每隔 900ms 跑去问一次“好了没”，前几轮全是空跑，最后整段蹦出';
-      appendLog(0, 'Browser', 'POST /api/jobs 提交任务，拿到 jobId="job_42"');
-      pulse(nodeLlm);
-      llmState.textContent = '后台默默推理中...';
-      llmMeta.textContent = '前端完全看不到进度';
-      pulse(nodeBff);
-      bffState.textContent = '入队异步生成';
-      bffFrame.textContent = '{"jobId":"job_42","status":"pending"}';
-
+      steps.push(() => {
+        browserText.textContent = '';
+        summaryEl.textContent = '短轮询：每隔 900ms 跑去问一次“好了没”，前几轮全是空跑，最后整段蹦出';
+        appendLog(0, 'Browser', 'POST /api/jobs 提交任务，拿到 jobId="job_42"');
+        pulse(nodeLlm);
+        llmState.textContent = '后台默默推理中...';
+        llmMeta.textContent = '前端完全看不到进度';
+        pulse(nodeBff);
+        bffState.textContent = '入队异步生成';
+        bffFrame.textContent = '{"jobId":"job_42","status":"pending"}';
+      });
       [1, 2, 3].forEach((round) => {
         const t = round * 750;
-        timers.after(t, () => {
-          if (aborted) return;
+        steps.push(() => {
           pulse(nodeProxy, 'is-warn');
           proxyState.textContent = `第 ${round} 次轮询请求`;
           proxyMeta.textContent = 'GET /api/jobs/job_42';
@@ -352,26 +304,31 @@ function mountSsePipelineDemo(root: HTMLElement): void {
             pulse(nodeBrowser, 'is-done');
             browserText.textContent = full;
             appendLog(t, 'Poll', '第 3 次轮询终于拿到全文！前面干等 2.25 秒，无逐字打字机感。', 'ok');
-            running = false;
-            runBtn.disabled = false;
-            stopBtn.disabled = true;
-            nginxCheck.disabled = false;
-            utf8Check.disabled = false;
           }
         });
       });
     }
+    return steps;
   };
 
+  const player = new StepPlayer(
+    buildSteps,
+    resetVisuals,
+    (idx, total, playing) => {
+      const inFlight = !aborted && idx > 0 && idx < total;
+      stepPill.textContent = aborted ? '已中断 (Aborted)' : `STEP ${idx} / ${total}`;
+      runBtn.disabled = playing;
+      stopBtn.disabled = !inFlight;
+      nginxCheck.disabled = playing || inFlight;
+      utf8Check.disabled = playing || inFlight;
+    },
+    440
+  );
+
   stopBtn.addEventListener('click', () => {
-    if (!running) return;
+    if (aborted || player.current === 0 || player.current >= player.total) return;
     aborted = true;
-    timers.clear();
-    running = false;
-    runBtn.disabled = false;
-    stopBtn.disabled = true;
-    nginxCheck.disabled = false;
-    utf8Check.disabled = false;
+    player.stop();
     pulse(nodeBrowser, 'is-warn');
     pulse(nodeBff, 'is-warn');
     pulse(nodeLlm, 'is-warn');
@@ -382,31 +339,36 @@ function mountSsePipelineDemo(root: HTMLElement): void {
     appendLog(999, 'Abort', '用户点击停止 → 后端把 AbortSignal 透传给上游 LLM，推理瞬间停机止损！', 'ok');
   });
 
-  runBtn.addEventListener('click', startRun);
-  resetBtn.addEventListener('click', resetUI);
+  stepBtn.addEventListener('click', () => {
+    if (aborted) player.reset();
+    player.next();
+  });
+  runBtn.addEventListener('click', () => {
+    if (aborted) player.reset();
+    player.play();
+  });
+  resetBtn.addEventListener('click', () => player.reset());
 
   for (const btn of modeBtns) {
     btn.addEventListener('click', () => {
       mode = (btn.dataset.mode as TransportMode) ?? 'sse';
-      for (const b of modeBtns) {
-        b.classList.toggle('is-active', b === btn);
-      }
+      for (const b of modeBtns) b.classList.toggle('is-active', b === btn);
       sseToggles.hidden = mode !== 'sse';
-      resetUI();
+      player.reset();
     });
   }
 
   nginxCheck.addEventListener('change', () => {
     nginxBuffering = nginxCheck.checked;
-    if (!running) resetUI();
+    if (aborted || player.current === 0 || player.current >= player.total) player.reset();
   });
 
   utf8Check.addEventListener('change', () => {
     brokenUtf8 = utf8Check.checked;
-    if (!running) resetUI();
+    if (aborted || player.current === 0 || player.current >= player.total) player.reset();
   });
 
-  resetUI();
+  player.reset();
 }
 
 /* ============================================================================
@@ -817,7 +779,6 @@ function mountPartialJsonDemo(root: HTMLElement): void {
 type ProviderKey = 'openai' | 'anthropic' | 'deepseek' | 'relay';
 
 function mountOpenAiAdapterDemo(root: HTMLElement): void {
-  const timers = new TimerBag();
   let provider: ProviderKey = 'openai';
 
   const specs: Record<
@@ -915,7 +876,12 @@ function mountOpenAiAdapterDemo(root: HTMLElement): void {
       </div>
 
       <div class="demo-controls">
-        <button type="button" class="demo-btn is-primary" data-run>▶ 发送同一条工具调用请求</button>
+        <div class="demo-btn-group">
+          <button type="button" class="demo-btn is-primary" data-step>下一步 →</button>
+          <button type="button" class="demo-btn" data-run>▶ 自动播完</button>
+          <button type="button" class="demo-btn" data-reset>↺ 重置</button>
+        </div>
+        <div class="demo-stat-chip"><span data-step-pill>STEP 0 / 3</span></div>
         <span class="demo-pitfall-pill" data-pitfall></span>
       </div>
 
@@ -937,7 +903,10 @@ function mountOpenAiAdapterDemo(root: HTMLElement): void {
   `;
 
   const provWrap = root.querySelector<HTMLElement>('[data-providers]')!;
+  const stepBtn = root.querySelector<HTMLButtonElement>('[data-step]')!;
   const runBtn = root.querySelector<HTMLButtonElement>('[data-run]')!;
+  const resetBtn = root.querySelector<HTMLButtonElement>('[data-reset]')!;
+  const stepPill = root.querySelector<HTMLElement>('[data-step-pill]')!;
   const pitfallEl = root.querySelector<HTMLElement>('[data-pitfall]')!;
   const nRaw = root.querySelector<HTMLElement>('[data-n="raw"]')!;
   const nAdapter = root.querySelector<HTMLElement>('[data-n="adapter"]')!;
@@ -947,45 +916,42 @@ function mountOpenAiAdapterDemo(root: HTMLElement): void {
   const unifiedEl = root.querySelector<HTMLElement>('[data-unified]')!;
 
   const renderIdle = () => {
-    timers.clear();
     const spec = specs[provider];
     pitfallEl.textContent = `暗坑提示：${spec.pitfall}`;
     for (const n of [nRaw, nAdapter, nUnified]) n.classList.remove('is-active', 'is-warn', 'is-done');
-    rawEl.innerHTML = '<div class="demo-placeholder">点击「发送请求」查看原始报文…</div>';
+    rawEl.innerHTML = '<div class="demo-placeholder">点「下一步 →」查看原始报文…</div>';
     adapterEl.innerHTML = '<div class="demo-placeholder">等待翻译…</div>';
     unifiedEl.innerHTML = '<div class="demo-placeholder">等待统一事件…</div>';
   };
 
-  const run = () => {
-    renderIdle();
-    const spec = specs[provider];
-    rawEl.innerHTML = '';
-    adapterEl.innerHTML = '';
-    unifiedEl.innerHTML = '';
-
-    spec.rawChunks.forEach((line, i) => {
-      timers.after(i * 180, () => {
-        nRaw.classList.add('is-warn');
-        rawEl.appendChild(el('div', 'demo-mini-code', line));
-      });
-    });
-
-    const tAdapter = spec.rawChunks.length * 180 + 160;
-    spec.adapterOps.forEach((op, i) => {
-      timers.after(tAdapter + i * 180, () => {
-        nAdapter.classList.add('is-active');
-        adapterEl.appendChild(el('div', 'demo-mini-step', `→ ${op}`));
-      });
-    });
-
-    const tUnified = tAdapter + spec.adapterOps.length * 180 + 160;
-    spec.unified.forEach((ev, i) => {
-      timers.after(tUnified + i * 160, () => {
-        nUnified.classList.add('is-done');
-        unifiedEl.appendChild(el('div', 'demo-mini-ok', ev));
-      });
-    });
-  };
+  const player = new StepPlayer(
+    () => {
+      const spec = specs[provider];
+      return [
+        () => {
+          nRaw.classList.add('is-warn');
+          rawEl.innerHTML = '';
+          for (const line of spec.rawChunks) rawEl.appendChild(el('div', 'demo-mini-code', line));
+        },
+        () => {
+          nAdapter.classList.add('is-active');
+          adapterEl.innerHTML = '';
+          for (const op of spec.adapterOps) adapterEl.appendChild(el('div', 'demo-mini-step', `→ ${op}`));
+        },
+        () => {
+          nUnified.classList.add('is-done');
+          unifiedEl.innerHTML = '';
+          for (const ev of spec.unified) unifiedEl.appendChild(el('div', 'demo-mini-ok', ev));
+        },
+      ];
+    },
+    renderIdle,
+    (idx, total, playing) => {
+      stepPill.textContent = `STEP ${idx} / ${total}`;
+      runBtn.disabled = playing;
+    },
+    450
+  );
 
   (Object.keys(specs) as ProviderKey[]).forEach((key) => {
     const b = el('button', `demo-tab ${key === provider ? 'is-active' : ''}`, specs[key].label);
@@ -995,13 +961,16 @@ function mountOpenAiAdapterDemo(root: HTMLElement): void {
       for (const child of Array.from(provWrap.children)) {
         child.classList.toggle('is-active', child === b);
       }
-      run();
+      player.reset();
+      player.play();
     });
     provWrap.appendChild(b);
   });
 
-  runBtn.addEventListener('click', run);
-  run();
+  stepBtn.addEventListener('click', () => player.next());
+  runBtn.addEventListener('click', () => player.play());
+  resetBtn.addEventListener('click', () => player.reset());
+  player.play();
 }
 
 export function initInteractiveDemos(): void {

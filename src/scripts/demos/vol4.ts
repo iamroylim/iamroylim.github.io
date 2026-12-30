@@ -1,10 +1,9 @@
-import { TimerBag, el, escapeHtml } from './shared';
+import { StepPlayer, el, escapeHtml } from './shared';
 
 /* ============================================================================
  * Demo 10: Pipe 4KB Buffering vs PTY + PID vs PGID Orphan Process Tree
  * ========================================================================== */
 export function mountPtyProcessDemo(root: HTMLElement): void {
-  const timers = new TimerBag();
   let mode: 'pty' | 'pgid' = 'pty';
   let usePty = false;
   let usePgid = false;
@@ -24,7 +23,12 @@ export function mountPtyProcessDemo(root: HTMLElement): void {
 
       <div data-v-pty>
         <div class="demo-controls">
-          <button type="button" class="demo-btn is-primary" data-run-pty>▶ 运行 pytest 测试</button>
+          <div class="demo-btn-group">
+            <button type="button" class="demo-btn is-primary" data-step-pty>下一步 →</button>
+            <button type="button" class="demo-btn" data-run-pty>▶ 自动播完</button>
+            <button type="button" class="demo-btn" data-reset-pty>↺ 重置</button>
+          </div>
+          <div class="demo-stat-chip"><span data-pty-pill>STEP 0 / 4</span></div>
           <label class="demo-toggle">
             <input type="checkbox" data-chk-pty />
             <span>改用 PTY 伪终端 + ANSI 清洗器</span>
@@ -74,7 +78,10 @@ export function mountPtyProcessDemo(root: HTMLElement): void {
   const modeBtns = Array.from(root.querySelectorAll<HTMLButtonElement>('[data-mode]'));
   const vPty = root.querySelector<HTMLElement>('[data-v-pty]')!;
   const vPgid = root.querySelector<HTMLElement>('[data-v-pgid]')!;
+  const stepPtyBtn = root.querySelector<HTMLButtonElement>('[data-step-pty]')!;
   const runPtyBtn = root.querySelector<HTMLButtonElement>('[data-run-pty]')!;
+  const resetPtyBtn = root.querySelector<HTMLButtonElement>('[data-reset-pty]')!;
+  const ptyPill = root.querySelector<HTMLElement>('[data-pty-pill]')!;
   const chkPty = root.querySelector<HTMLInputElement>('[data-chk-pty]')!;
   const ptyBuf = root.querySelector<HTMLElement>('[data-pty-buf]')!;
   const ptyOut = root.querySelector<HTMLElement>('[data-pty-out]')!;
@@ -89,44 +96,53 @@ export function mountPtyProcessDemo(root: HTMLElement): void {
   const ptS = root.querySelector<HTMLElement>('[data-pt-s]')!;
   const ptM = root.querySelector<HTMLElement>('[data-pt-m]')!;
 
-  const runPty = () => {
-    timers.clear();
-    ptyBuf.innerHTML = '';
-    ptyOut.textContent = '';
-    const lines = [
-      'test_auth.py::test_login PASSED',
-      'test_sse.py::test_reconnect PASSED',
-      'test_db.py::test_skip_locked PASSED',
-    ];
+  const lines = [
+    'test_auth.py::test_login PASSED',
+    'test_sse.py::test_reconnect PASSED',
+    'test_db.py::test_skip_locked PASSED',
+  ];
 
-    if (!usePty) {
-      ptyBuf.appendChild(el('div', 'demo-mini-code', 'isatty() == false → glibc 自动启用 4096B 全缓冲！'));
-      ptyOut.textContent = '(0 字节输出… Agent 以为命令卡死了)';
-      lines.forEach((line, i) => {
-        timers.after((i + 1) * 420, () => {
-          ptyBuf.appendChild(
-            el('div', 'demo-mini-step', `憋在内存缓冲 (${(i + 1) * 42}B / 4096B)：${line}`)
-          );
-          if (i === lines.length - 1) {
-            timers.after(350, () => {
-              ptyOut.textContent = `进程退出时一次性倒出：\n${lines.join('\n')}`;
-            });
-          }
-        });
+  const ptyPlayer = new StepPlayer(
+    () => {
+      const snapUsePty = usePty;
+      if (!snapUsePty) {
+        return [
+          ...lines.map((line, i) => () => {
+            if (i === 0) {
+              ptyBuf.innerHTML = '';
+              ptyBuf.appendChild(el('div', 'demo-mini-code', 'isatty() == false → glibc 自动启用 4096B 全缓冲！'));
+              ptyOut.textContent = '(0 字节输出… Agent 以为命令卡死了)';
+            }
+            ptyBuf.appendChild(el('div', 'demo-mini-step', `憋在内存缓冲 (${(i + 1) * 42}B / 4096B)：${line}`));
+          }),
+          () => {
+            ptyOut.textContent = `进程退出时一次性倒出：\n${lines.join('\n')}`;
+          },
+        ];
+      }
+      return lines.map((line, i) => () => {
+        if (i === 0) {
+          ptyBuf.innerHTML = '';
+          ptyBuf.appendChild(el('div', 'demo-mini-ok', 'isatty() == true → 逐行立刻 flush，并剥离 ANSI 色码'));
+          ptyOut.textContent = '';
+        }
+        ptyOut.textContent += (i > 0 ? '\n' : '') + `[实时 +${(i + 1) * 350}ms] ${line}`;
+        ptyBuf.appendChild(el('div', 'demo-mini-ok', `已剥离 \\x1b[32m 色码与 \\r 进度条，省 ~70% Token`));
       });
-    } else {
-      ptyBuf.appendChild(el('div', 'demo-mini-ok', 'isatty() == true → 逐行立刻 flush，并剥离 ANSI 色码'));
-      lines.forEach((line, i) => {
-        timers.after((i + 1) * 350, () => {
-          ptyOut.textContent += (i > 0 ? '\n' : '') + `[实时 +${(i + 1) * 350}ms] ${line}`;
-          ptyBuf.appendChild(el('div', 'demo-mini-ok', `已剥离 \\x1b[32m 色码与 \\r 进度条，省 ~70% Token`));
-        });
-      });
-    }
-  };
+    },
+    () => {
+      ptyBuf.innerHTML = '<div class="demo-placeholder">点「下一步 →」看每行日志怎么进缓冲或实时刷出…</div>';
+      ptyOut.textContent = '(等待运行 pytest)';
+    },
+    (idx, total, playing) => {
+      ptyPill.textContent = `STEP ${idx} / ${total}`;
+      runPtyBtn.disabled = playing;
+    },
+    400
+  );
 
   const runKill = () => {
-    timers.clear();
+    ptyPlayer.stop();
     for (const n of [pnSh, pnNode, pnPort]) n.classList.remove('is-active', 'is-warn', 'is-done');
     shS.textContent = 'PID 100 · 已终止 (SIGTERM)';
     pnSh.classList.add('is-done');
@@ -152,15 +168,20 @@ export function mountPtyProcessDemo(root: HTMLElement): void {
       for (const x of modeBtns) x.classList.toggle('is-active', x === b);
       vPty.hidden = mode !== 'pty';
       vPgid.hidden = mode !== 'pgid';
-      if (mode === 'pty') runPty();
-      else runKill();
+      if (mode === 'pty') {
+        ptyPlayer.reset();
+        ptyPlayer.play();
+      } else runKill();
     });
   }
 
-  runPtyBtn.addEventListener('click', runPty);
+  stepPtyBtn.addEventListener('click', () => ptyPlayer.next());
+  runPtyBtn.addEventListener('click', () => ptyPlayer.play());
+  resetPtyBtn.addEventListener('click', () => ptyPlayer.reset());
   chkPty.addEventListener('change', () => {
     usePty = chkPty.checked;
-    runPty();
+    ptyPlayer.reset();
+    ptyPlayer.play();
   });
   killBtn.addEventListener('click', runKill);
   chkPgid.addEventListener('change', () => {
@@ -168,14 +189,13 @@ export function mountPtyProcessDemo(root: HTMLElement): void {
     runKill();
   });
 
-  runPty();
+  ptyPlayer.play();
 }
 
 /* ============================================================================
  * Demo 11: Webhook 3-Second ACK Retry Storm vs Async Idempotency
  * ========================================================================== */
 export function mountWebhookAckDemo(root: HTMLElement): void {
-  const timers = new TimerBag();
   let mode: 'sync' | 'async' = 'sync';
 
   root.innerHTML = `
@@ -192,7 +212,12 @@ export function mountWebhookAckDemo(root: HTMLElement): void {
       </div>
 
       <div class="demo-controls">
-        <button type="button" class="demo-btn is-primary" data-send>▶ 推送用户指令“帮我退款订单 #88”</button>
+        <div class="demo-btn-group">
+          <button type="button" class="demo-btn is-primary" data-step>下一步 →</button>
+          <button type="button" class="demo-btn" data-send>▶ 自动播完</button>
+          <button type="button" class="demo-btn" data-reset>↺ 重置</button>
+        </div>
+        <div class="demo-stat-chip"><span data-step-pill>STEP 0 / 4</span></div>
         <div class="demo-stat-chip">
           <span>工具实际执行次数：</span>
           <strong data-exec-cnt>0</strong>
@@ -203,7 +228,7 @@ export function mountWebhookAckDemo(root: HTMLElement): void {
       <div class="demo-log-wrap">
         <div class="demo-log-head">
           <span>平台网关 ↔ 你的机器人服务时间线</span>
-          <span class="demo-log-tip">注意看同步模式下第 3s、6s 触发的平台超时重试！</span>
+          <span class="demo-log-tip">点「下一步 →」逐跳看第 3s、6s 触发的平台超时重试</span>
         </div>
         <ol class="demo-log" data-log aria-live="polite"></ol>
       </div>
@@ -211,7 +236,10 @@ export function mountWebhookAckDemo(root: HTMLElement): void {
   `;
 
   const modeBtns = Array.from(root.querySelectorAll<HTMLButtonElement>('[data-m]'));
+  const stepBtn = root.querySelector<HTMLButtonElement>('[data-step]')!;
   const sendBtn = root.querySelector<HTMLButtonElement>('[data-send]')!;
+  const resetBtn = root.querySelector<HTMLButtonElement>('[data-reset]')!;
+  const stepPill = root.querySelector<HTMLElement>('[data-step-pill]')!;
   const cntEl = root.querySelector<HTMLElement>('[data-exec-cnt]')!;
   const logEl = root.querySelector<HTMLOListElement>('[data-log]')!;
 
@@ -222,68 +250,74 @@ export function mountWebhookAckDemo(root: HTMLElement): void {
     logEl.scrollTop = logEl.scrollHeight;
   };
 
-  const run = () => {
-    timers.clear();
-    logEl.innerHTML = '';
-    cntEl.textContent = '0';
-    sendBtn.disabled = true;
-
-    if (mode === 'sync') {
-      log('0.0s', 'IM 平台', 'POST /webhook { event_id: "evt_99", text: "退款 #88" }');
-      timers.after(300, () => {
-        cntEl.textContent = '1';
-        log('0.1s', 'Bot', '同步开始跑 Agent（需 10 秒），HTTP 连接一直悬着不回 200…', 'info');
-      });
-      timers.after(850, () => {
-        cntEl.textContent = '2';
-        log('3.0s', 'Retry #1', '超过 3 秒没收到 200！平台判定丢包重发 evt_99 → 拉起第 2 份 Agent！', 'warn');
-      });
-      timers.after(1450, () => {
-        cntEl.textContent = '3';
-        log('6.0s', 'Retry #2', '依然没收到 200！平台第 3 次重发 evt_99 → 退款工具被并发执行了 3 次！', 'warn');
-        sendBtn.disabled = false;
-      });
-    } else {
-      log('0.00s', 'IM 平台', 'POST /webhook { event_id: "evt_99", sig: "hmac..." }');
-      timers.after(260, () => {
-        log(
-          '0.01s',
-          '原子去重入队',
-          'HMAC 验签通过 + PG 事务内 INSERT ... ON CONFLICT (event_id) DO NOTHING 成功 → 立刻回 200 OK ✓',
-          'ok'
-        );
-      });
-      timers.after(620, () => {
-        log(
-          '0.40s',
-          '模拟重发',
-          '平台重发 evt_99 → 触发唯一键冲突 ON CONFLICT DO NOTHING，零重复入队，直接回 200 ✓',
-          'ok'
-        );
-      });
-      timers.after(1020, () => {
-        cntEl.textContent = '1';
-        log(
-          '1.20s',
-          'Worker',
-          '后台仅入队 1 条任务，并携带 idempotency_key="evt_99" 调退款工具（防 Worker 崩溃重试重扣），再按 800ms 节流 PATCH 刷新卡片 ✓',
-          'ok'
-        );
-        sendBtn.disabled = false;
-      });
-    }
-  };
+  const player = new StepPlayer(
+    () =>
+      mode === 'sync'
+        ? [
+            () => log('0.0s', 'IM 平台', 'POST /webhook { event_id: "evt_99", text: "退款 #88" }'),
+            () => {
+              cntEl.textContent = '1';
+              log('0.1s', 'Bot', '同步开始跑 Agent（需 10 秒），HTTP 连接一直悬着不回 200…', 'info');
+            },
+            () => {
+              cntEl.textContent = '2';
+              log('3.0s', 'Retry #1', '超过 3 秒没收到 200！平台判定丢包重发 evt_99 → 拉起第 2 份 Agent！', 'warn');
+            },
+            () => {
+              cntEl.textContent = '3';
+              log('6.0s', 'Retry #2', '依然没收到 200！平台第 3 次重发 evt_99 → 退款工具被并发执行了 3 次！', 'warn');
+            },
+          ]
+        : [
+            () => log('0.00s', 'IM 平台', 'POST /webhook { event_id: "evt_99", sig: "hmac..." }'),
+            () =>
+              log(
+                '0.01s',
+                '原子去重入队',
+                'HMAC 验签通过 + PG 事务内 INSERT ... ON CONFLICT (event_id) DO NOTHING 成功 → 立刻回 200 OK ✓',
+                'ok'
+              ),
+            () =>
+              log(
+                '0.40s',
+                '模拟重发',
+                '平台重发 evt_99 → 触发唯一键冲突 ON CONFLICT DO NOTHING，零重复入队，直接回 200 ✓',
+                'ok'
+              ),
+            () => {
+              cntEl.textContent = '1';
+              log(
+                '1.20s',
+                'Worker',
+                '后台仅入队 1 条任务，并携带 idempotency_key="evt_99" 调退款工具（防 Worker 崩溃重试重扣），再按 800ms 节流 PATCH 刷新卡片 ✓',
+                'ok'
+              );
+            },
+          ],
+    () => {
+      logEl.innerHTML = '';
+      cntEl.textContent = '0';
+    },
+    (idx, total, playing) => {
+      stepPill.textContent = `STEP ${idx} / ${total}`;
+      sendBtn.disabled = playing;
+    },
+    460
+  );
 
   for (const b of modeBtns) {
     b.addEventListener('click', () => {
       mode = b.dataset.m === 'async' ? 'async' : 'sync';
       for (const x of modeBtns) x.classList.toggle('is-active', x === b);
-      run();
+      player.reset();
+      player.play();
     });
   }
 
-  sendBtn.addEventListener('click', run);
-  run();
+  stepBtn.addEventListener('click', () => player.next());
+  sendBtn.addEventListener('click', () => player.play());
+  resetBtn.addEventListener('click', () => player.reset());
+  player.play();
 }
 
 /* ============================================================================

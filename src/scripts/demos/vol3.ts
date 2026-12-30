@@ -1,10 +1,9 @@
-import { TimerBag, el } from './shared';
+import { StepPlayer, el } from './shared';
 
 /* ============================================================================
  * Demo 07: MCP stdio console.log Crash + Context Tax vs CLI Calculator
  * ========================================================================== */
 export function mountMcpWireDemo(root: HTMLElement): void {
-  const timers = new TimerBag();
   let tab: 'stdio' | 'tax' = 'stdio';
   let polluteStdout = true;
   let serverCount = 10;
@@ -25,8 +24,11 @@ export function mountMcpWireDemo(root: HTMLElement): void {
       <div data-view-stdio>
         <div class="demo-controls">
           <div class="demo-btn-group">
-            <button type="button" class="demo-btn is-primary" data-call>▶ 发起 tools/call</button>
+            <button type="button" class="demo-btn is-primary" data-step>下一步 →</button>
+            <button type="button" class="demo-btn" data-call>▶ 自动播完</button>
+            <button type="button" class="demo-btn" data-reset>↺ 重置</button>
           </div>
+          <div class="demo-stat-chip"><span data-step-pill>STEP 0 / 3</span></div>
           <label class="demo-toggle">
             <input type="checkbox" data-pollute checked />
             <span>Server 里手滑写了 console.log("db connected")</span>
@@ -73,7 +75,10 @@ export function mountMcpWireDemo(root: HTMLElement): void {
   const tabBtns = Array.from(root.querySelectorAll<HTMLButtonElement>('[data-tab]'));
   const viewStdio = root.querySelector<HTMLElement>('[data-view-stdio]')!;
   const viewTax = root.querySelector<HTMLElement>('[data-view-tax]')!;
+  const stepBtn = root.querySelector<HTMLButtonElement>('[data-step]')!;
   const callBtn = root.querySelector<HTMLButtonElement>('[data-call]')!;
+  const resetBtn = root.querySelector<HTMLButtonElement>('[data-reset]')!;
+  const stepPill = root.querySelector<HTMLElement>('[data-step-pill]')!;
   const polluteCheck = root.querySelector<HTMLInputElement>('[data-pollute]')!;
   const nHost = root.querySelector<HTMLElement>('[data-n="host"]')!;
   const nPipe = root.querySelector<HTMLElement>('[data-n="pipe"]')!;
@@ -84,37 +89,50 @@ export function mountMcpWireDemo(root: HTMLElement): void {
   const taxRows = root.querySelector<HTMLElement>('[data-tax-rows]')!;
   const taxNote = root.querySelector<HTMLElement>('[data-tax-note]')!;
 
-  const runStdio = () => {
-    timers.clear();
+  const resetStdio = () => {
     for (const n of [nHost, nPipe, nRes]) n.classList.remove('is-active', 'is-warn', 'is-done');
-    outEl.innerHTML = '';
-    resEl.innerHTML = '';
-    nHost.classList.add('is-active');
-
-    timers.after(240, () => {
-      if (polluteStdout) {
-        nPipe.classList.add('is-warn');
-        outEl.appendChild(el('div', 'demo-mini-code', 'db connected   ← 混进了 stdout！'));
-        outEl.appendChild(el('div', 'demo-mini-step', '{"jsonrpc":"2.0","id":7,"result":{"rows":3}}'));
-      } else {
-        nPipe.classList.add('is-done');
-        outEl.appendChild(el('div', 'demo-mini-ok', '{"jsonrpc":"2.0","id":7,"result":{"rows":3}}'));
-        outEl.appendChild(el('div', 'demo-mini-step', '(日志改写 console.error → 安全走 stderr)'));
-      }
-    });
-
-    timers.after(620, () => {
-      if (polluteStdout) {
-        nRes.classList.add('is-warn');
-        resEl.appendChild(
-          el('div', 'demo-mini-code', '✕ SyntaxError: Unexpected token "d" in JSON → 连接断开！')
-        );
-      } else {
-        nRes.classList.add('is-done');
-        resEl.appendChild(el('div', 'demo-mini-ok', '✓ 解析成功：拿到 rows = 3，继续下一轮推理'));
-      }
-    });
+    outEl.innerHTML = '<div class="demo-placeholder">等待子进程写出 stdout…</div>';
+    resEl.innerHTML = '<div class="demo-placeholder">等待 Host 解析…</div>';
   };
+
+  const stdioPlayer = new StepPlayer(
+    () => {
+      const snapPollute = polluteStdout;
+      return [
+        () => {
+          nHost.classList.add('is-active');
+        },
+        () => {
+          outEl.innerHTML = '';
+          if (snapPollute) {
+            nPipe.classList.add('is-warn');
+            outEl.appendChild(el('div', 'demo-mini-code', 'db connected   ← 混进了 stdout！'));
+            outEl.appendChild(el('div', 'demo-mini-step', '{"jsonrpc":"2.0","id":7,"result":{"rows":3}}'));
+          } else {
+            nPipe.classList.add('is-done');
+            outEl.appendChild(el('div', 'demo-mini-ok', '{"jsonrpc":"2.0","id":7,"result":{"rows":3}}'));
+            outEl.appendChild(el('div', 'demo-mini-step', '(日志改写 console.error → 安全走 stderr)'));
+          }
+        },
+        () => {
+          resEl.innerHTML = '';
+          if (snapPollute) {
+            nRes.classList.add('is-warn');
+            resEl.appendChild(el('div', 'demo-mini-code', '✕ SyntaxError: Unexpected token "d" in JSON → 连接断开！'));
+          } else {
+            nRes.classList.add('is-done');
+            resEl.appendChild(el('div', 'demo-mini-ok', '✓ 解析成功：拿到 rows = 3，继续下一轮推理'));
+          }
+        },
+      ];
+    },
+    resetStdio,
+    (idx, total, playing) => {
+      stepPill.textContent = `STEP ${idx} / ${total}`;
+      callBtn.disabled = playing;
+    },
+    360
+  );
 
   const renderTax = () => {
     const tools = serverCount * 12;
@@ -138,8 +156,13 @@ export function mountMcpWireDemo(root: HTMLElement): void {
       for (const x of tabBtns) x.classList.toggle('is-active', x === b);
       viewStdio.hidden = tab !== 'stdio';
       viewTax.hidden = tab !== 'tax';
-      if (tab === 'stdio') runStdio();
-      else renderTax();
+      if (tab === 'stdio') {
+        stdioPlayer.reset();
+        stdioPlayer.play();
+      } else {
+        stdioPlayer.stop();
+        renderTax();
+      }
     });
   }
 
@@ -151,13 +174,16 @@ export function mountMcpWireDemo(root: HTMLElement): void {
     });
   }
 
-  callBtn.addEventListener('click', runStdio);
+  stepBtn.addEventListener('click', () => stdioPlayer.next());
+  callBtn.addEventListener('click', () => stdioPlayer.play());
+  resetBtn.addEventListener('click', () => stdioPlayer.reset());
   polluteCheck.addEventListener('change', () => {
     polluteStdout = polluteCheck.checked;
-    runStdio();
+    stdioPlayer.reset();
+    stdioPlayer.play();
   });
 
-  runStdio();
+  stdioPlayer.play();
   renderTax();
 }
 
@@ -165,7 +191,6 @@ export function mountMcpWireDemo(root: HTMLElement): void {
  * Demo 08: Four-Layer Protocol Stack Journey (ACP -> MCP -> A2A -> AG-UI)
  * ========================================================================== */
 export function mountProtocolRouterDemo(root: HTMLElement): void {
-  const timers = new TimerBag();
   const hops = [
     {
       key: 'acp',
@@ -200,7 +225,16 @@ export function mountProtocolRouterDemo(root: HTMLElement): void {
           <span class="demo-pill">可运行 Demo</span>
           <strong class="demo-title">一条真实需求跑完 4 套协议：为什么谁都替代不了谁？</strong>
         </div>
-        <button type="button" class="demo-btn is-primary" data-run>▶ 运行一次端到端协同</button>
+        <div class="demo-stat-chip"><span data-step-pill>HOP 0 / 4</span></div>
+      </div>
+
+      <div class="demo-controls">
+        <div class="demo-btn-group">
+          <button type="button" class="demo-btn is-primary" data-step>下一步 →</button>
+          <button type="button" class="demo-btn" data-run>▶ 自动播完</button>
+          <button type="button" class="demo-btn" data-reset>↺ 重置</button>
+        </div>
+        <span class="demo-caption-note">点「下一步 →」逐跳看 ACP → MCP → A2A → AG-UI 各自负责的边界</span>
       </div>
 
       <div class="demo-stage demo-stage-4">
@@ -218,33 +252,35 @@ export function mountProtocolRouterDemo(root: HTMLElement): void {
     </div>
   `;
 
+  const stepBtn = root.querySelector<HTMLButtonElement>('[data-step]')!;
   const runBtn = root.querySelector<HTMLButtonElement>('[data-run]')!;
+  const resetBtn = root.querySelector<HTMLButtonElement>('[data-reset]')!;
+  const stepPill = root.querySelector<HTMLElement>('[data-step-pill]')!;
   const nodes = hops.map((h) => root.querySelector<HTMLElement>(`[data-hop="${h.key}"]`)!);
 
-  const run = () => {
-    timers.clear();
-    for (const n of nodes) n.classList.remove('is-active', 'is-done');
-    runBtn.disabled = true;
-    nodes.forEach((node, i) => {
-      timers.after(i * 520, () => {
+  const player = new StepPlayer(
+    () =>
+      nodes.map((node, i) => () => {
         if (i > 0) {
           nodes[i - 1].classList.remove('is-active');
           nodes[i - 1].classList.add('is-done');
         }
-        node.classList.add('is-active');
-        if (i === nodes.length - 1) {
-          timers.after(450, () => {
-            node.classList.remove('is-active');
-            node.classList.add('is-done');
-            runBtn.disabled = false;
-          });
-        }
-      });
-    });
-  };
+        node.classList.add(i === nodes.length - 1 ? 'is-done' : 'is-active');
+      }),
+    () => {
+      for (const n of nodes) n.classList.remove('is-active', 'is-done');
+    },
+    (idx, total, playing) => {
+      stepPill.textContent = `HOP ${idx} / ${total}`;
+      runBtn.disabled = playing;
+    },
+    500
+  );
 
-  runBtn.addEventListener('click', run);
-  run();
+  stepBtn.addEventListener('click', () => player.next());
+  runBtn.addEventListener('click', () => player.play());
+  resetBtn.addEventListener('click', () => player.reset());
+  player.play();
 }
 
 /* ============================================================================

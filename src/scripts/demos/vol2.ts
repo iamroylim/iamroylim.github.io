@@ -1,10 +1,9 @@
-import { TimerBag, el, escapeHtml } from './shared';
+import { StepPlayer, el, escapeHtml } from './shared';
 
 /* ============================================================================
  * Demo 04: BPE Token Tax & Exact Prefix KV Cache Simulator
  * ========================================================================== */
 export function mountBpeCacheDemo(root: HTMLElement): void {
-  const timers = new TimerBag();
   let timeAtTop = true;
   let prettyJson = true;
 
@@ -19,9 +18,11 @@ export function mountBpeCacheDemo(root: HTMLElement): void {
 
       <div class="demo-controls">
         <div class="demo-btn-group">
-          <button type="button" class="demo-btn is-primary" data-run>▶ 连续发 3 轮对话算账单</button>
+          <button type="button" class="demo-btn is-primary" data-step>下一步 →</button>
+          <button type="button" class="demo-btn" data-run>▶ 自动播完 3 轮</button>
           <button type="button" class="demo-btn" data-reset>↺ 重置</button>
         </div>
+        <div class="demo-stat-chip"><span data-step-pill>TURN 0 / 3</span></div>
         <div class="demo-toggles">
           <label class="demo-toggle">
             <input type="checkbox" data-time-top checked />
@@ -62,8 +63,10 @@ export function mountBpeCacheDemo(root: HTMLElement): void {
     </div>
   `;
 
+  const stepBtn = root.querySelector<HTMLButtonElement>('[data-step]')!;
   const runBtn = root.querySelector<HTMLButtonElement>('[data-run]')!;
   const resetBtn = root.querySelector<HTMLButtonElement>('[data-reset]')!;
+  const stepPill = root.querySelector<HTMLElement>('[data-step-pill]')!;
   const timeTopCheck = root.querySelector<HTMLInputElement>('[data-time-top]')!;
   const prettyCheck = root.querySelector<HTMLInputElement>('[data-pretty]')!;
   const nPrefix = root.querySelector<HTMLElement>('[data-n="prefix"]')!;
@@ -84,10 +87,10 @@ export function mountBpeCacheDemo(root: HTMLElement): void {
     logEl.scrollTop = logEl.scrollHeight;
   };
 
-  const renderBlocks = (round: number) => {
-    const hit = round > 1 && !timeAtTop;
-    const toolTokens = prettyJson ? 1600 : 1150;
-    const items = timeAtTop
+  const renderBlocks = (round: number, useTimeAtTop: boolean, usePretty: boolean) => {
+    const hit = round > 1 && !useTimeAtTop;
+    const toolTokens = usePretty ? 1600 : 1150;
+    const items = useTimeAtTop
       ? [
           { label: `System (含 12:30:0${round} 变了!)`, ok: false },
           { label: `Tools 定义 (5,200 tok)`, ok: false },
@@ -111,96 +114,86 @@ export function mountBpeCacheDemo(root: HTMLElement): void {
     }
   };
 
-  const reset = () => {
-    timers.clear();
+  const resetVisuals = () => {
     for (const n of [nPrefix, nCache, nCost]) n.classList.remove('is-active', 'is-warn', 'is-done');
     prefixState.textContent = '待发请求';
-    blocksEl.innerHTML = '<div class="demo-placeholder">点「连续发 3 轮」查看逐块前缀命中…</div>';
+    blocksEl.innerHTML = '<div class="demo-placeholder">点「下一步 →」逐轮推进，或点「自动播完」…</div>';
     hitRateEl.textContent = '—';
     hitMetaEl.textContent = prettyJson ? '含缩进空白多花 ~28% Token' : '紧凑 JSON 已省 ~28% Token';
     costEl.textContent = '—';
     costMetaEl.textContent = '缓存命中按 1 折计费';
     logEl.innerHTML = '';
-    runBtn.disabled = false;
   };
 
-  const run = () => {
-    reset();
-    runBtn.disabled = true;
-    const baseTokens = 8000;
-    const turnToolTokens = prettyJson ? 1600 : 1150;
-    let totalBillUnits = 0;
+  const player = new StepPlayer(
+    () => {
+      const snapTimeAtTop = timeAtTop;
+      const snapPretty = prettyJson;
+      const baseTokens = 8000;
+      const turnToolTokens = snapPretty ? 1600 : 1150;
+      let totalBillUnits = 0;
 
-    [1, 2, 3].forEach((round, idx) => {
-      timers.after(idx * 650, () => {
-        renderBlocks(round);
+      return [1, 2, 3].map((round) => () => {
+        renderBlocks(round, snapTimeAtTop, snapPretty);
         const totalIn = baseTokens + round * turnToolTokens;
-        const cached = round === 1 || timeAtTop ? 0 : baseTokens + (round - 1) * turnToolTokens;
+        const cached = round === 1 || snapTimeAtTop ? 0 : baseTokens + (round - 1) * turnToolTokens;
         const uncached = totalIn - cached;
         const hitPct = Math.round((cached / totalIn) * 100);
-        // 1 unit = 1000 uncached tokens; cached = 0.1x
-        const roundBill = uncached + cached * 0.1;
-        totalBillUnits += roundBill;
+        totalBillUnits += uncached + cached * 0.1;
 
         prefixState.textContent =
           round === 1
             ? '第 1 轮：冷启动写入 KV'
-            : timeAtTop
+            : snapTimeAtTop
               ? `第 ${round} 轮：首字节变动，全盘失效！`
               : `第 ${round} 轮：前缀纹丝不动，直接复用 ✓`;
         hitRateEl.textContent = `${hitPct}%`;
         hitMetaEl.textContent = `命中 ${cached.toLocaleString()} / ${totalIn.toLocaleString()} tok`;
         costEl.textContent = `${Math.round(totalBillUnits).toLocaleString()} 等效 tok`;
-        costMetaEl.textContent = prettyJson
+        costMetaEl.textContent = snapPretty
           ? '美化缩进 JSON 每轮多烧 450 空白 Token'
           : '紧凑 JSON + 高命中省下大笔账单';
 
-        nPrefix.classList.remove('is-active', 'is-warn', 'is-done');
-        nCache.classList.remove('is-active', 'is-warn', 'is-done');
-        nCost.classList.remove('is-active', 'is-warn', 'is-done');
-
+        for (const n of [nPrefix, nCache, nCost]) n.classList.remove('is-active', 'is-warn', 'is-done');
         if (round === 1) {
           nPrefix.classList.add('is-active');
           log(`Turn #1`, 'Cold', `首轮输入 ${totalIn} tok，GPU 计算并缓存前缀 KV 矩阵。`, 'info');
-        } else if (timeAtTop) {
+        } else if (snapTimeAtTop) {
           nPrefix.classList.add('is-warn');
           nCache.classList.add('is-warn');
           nCost.classList.add('is-warn');
-          log(
-            `Turn #${round}`,
-            'MISS 0%',
-            `因为第 1 行时间戳变了 1 秒，后面 ${totalIn} tok 全部连坐作废，全额重算！`,
-            'warn'
-          );
+          log(`Turn #${round}`, 'MISS 0%', `因为第 1 行时间戳变了 1 秒，后面 ${totalIn} tok 全部连坐作废，全额重算！`, 'warn');
         } else {
           nPrefix.classList.add('is-done');
           nCache.classList.add('is-done');
           nCost.classList.add('is-done');
-          log(
-            `Turn #${round}`,
-            `HIT ${hitPct}%`,
-            `直接复用 ${cached} tok 缓存，只需新算末尾 ${uncached} tok，首字提速且费用暴降！`,
-            'ok'
-          );
+          log(`Turn #${round}`, `HIT ${hitPct}%`, `直接复用 ${cached} tok 缓存，只需新算末尾 ${uncached} tok，首字提速且费用暴降！`, 'ok');
         }
-
-        if (round === 3) runBtn.disabled = false;
       });
-    });
-  };
+    },
+    resetVisuals,
+    (idx, total, playing) => {
+      stepPill.textContent = `TURN ${idx} / ${total}`;
+      runBtn.disabled = playing;
+    },
+    620
+  );
 
-  runBtn.addEventListener('click', run);
-  resetBtn.addEventListener('click', reset);
+  stepBtn.addEventListener('click', () => player.next());
+  runBtn.addEventListener('click', () => player.play());
+  resetBtn.addEventListener('click', () => player.reset());
   timeTopCheck.addEventListener('change', () => {
     timeAtTop = timeTopCheck.checked;
-    run();
+    player.reset();
+    player.play();
   });
   prettyCheck.addEventListener('change', () => {
     prettyJson = prettyCheck.checked;
-    run();
+    player.reset();
+    player.play();
   });
 
-  run();
+  player.play();
 }
 
 /* ============================================================================
