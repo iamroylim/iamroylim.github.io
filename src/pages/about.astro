@@ -1,46 +1,192 @@
 ---
 import BaseLayout from '../layouts/BaseLayout.astro';
-import { PROJECTS, SITE } from '../config/site';
+import { FOCUS_AREAS, PROJECTS, SERIES_MAP, SITE, TECH_STACK } from '../config/site';
+import { getPublishedPosts, getSeriesPosts } from '../lib/posts';
+
+const allPosts = await getPublishedPosts();
+const seriesConfig = SERIES_MAP['industrial-agent'];
+const seriesPosts = getSeriesPosts(seriesConfig.id, allPosts);
+const featuredProject = PROJECTS.find((p) => p.featured);
+const otherProjects = PROJECTS.filter((p) => !p.featured);
 ---
 
-<BaseLayout title="关于" description={`关于 ${SITE.author}：AI Agent、增长基础设施与工程实践。`}>
+<BaseLayout title="关于" description={`关于 ${SITE.author}：AI Agent Runtime、增长基础设施与可验证的工程实践。`}>
   <section class="about-page">
-    <header class="about-header">
-      <h1 class="about-title">关于 {SITE.author}</h1>
+    <!-- Hero Identity -->
+    <header class="about-hero">
+      <div class="about-identity">
+        <div class="about-avatar" aria-hidden="true">R</div>
+        <div class="about-identity-meta">
+          <span class="about-eyebrow">关于作者 · @{SITE.handle}</span>
+          <span class="about-role">AI 工程师 · 增长研发全栈工程师</span>
+        </div>
+      </div>
+
+      <h1 class="about-title">构建可验证结果的 AI Agent 与增长基础设施</h1>
       <p class="about-lead">
-        AI 工程师与增长研发全栈工程师，专注于构建可验证结果的 AI Agent 工作流、短链归因、埋点契约与实验基础设施。
-      </p>
-    </header>
-
-    <div class="prose">
-      <p>
-        我长期关注一个非常务实的问题：<strong>系统能否拿出证据，证明工作真的按预期完成了？</strong>
-        无论是多轮执行的 AI Agent，还是面向用户增长的短链跳转、埋点上报与实验分流，真正决定线上质量的往往不是最炫的演示，而是契约、边界和可复现的验证闭环。
-      </p>
-      <p>
-        这个博客用来沉淀日常工程笔记、架构取舍与踩坑记录。全部内容以纯 Markdown 维护在
-        <a href={SITE.repoUrl} target="_blank" rel="noopener noreferrer">GitHub 仓库</a>
-        中，通过 GitHub Actions 与 GitHub Pages 自动静态构建发布。
+        我是 {SITE.author}，主力使用 TypeScript / JavaScript 与 Python，目前也在持续精进 Go。平时专注于构建能跑进真实生产环境的 AI Agent Runtime，以及支撑用户增长的短链归因、埋点契约、技术 SEO 与实验基础设施。
       </p>
 
-      <h2>开源与公开项目</h2>
-    </div>
-
-    <div class="project-list">
-      {PROJECTS.map((project) => (
+      <div class="about-actions">
         <a
-          class="project-row"
-          href={project.href}
+          class="btn-primary-pill"
+          href={SITE.githubUrl}
           target="_blank"
           rel="noopener noreferrer"
         >
-          <div class="project-row-top">
-            <span class="project-name">{project.name} ↗</span>
-            <span class="project-stack">{project.stack}</span>
-          </div>
-          <p class="project-desc">{project.summary}</p>
+          GitHub @{SITE.handle} ↗
         </a>
-      ))}
-    </div>
+        <a class="btn-secondary-pill" href="/series/">
+          阅读 {seriesPosts.length} 篇 Agent 专栏 →
+        </a>
+        <a class="btn-secondary-pill" href="/rss.xml">
+          RSS 订阅
+        </a>
+      </div>
+    </header>
+
+    <!-- Engineering Anchor Quote -->
+    <section class="about-manifesto" aria-label="工程原则">
+      <p class="about-manifesto-quote">
+        “系统能否拿出证据，证明工作真的按预期完成了？”
+      </p>
+      <p class="about-manifesto-body">
+        无论是多轮调用工具、等待人工审批的 AI Agent，还是承载真实流量的短链跳转、埋点上报与 A/B 实验分流，决定线上质量下限的从来不是最炫的演示，而是清晰的契约边界、状态一致性与可复现的验证闭环。
+      </p>
+    </section>
+
+    <!-- 3 Focus Pillars -->
+    <section class="about-section" aria-labelledby="about-focus-heading">
+      <div class="about-section-head">
+        <h2 id="about-focus-heading" class="about-section-title">长期关注与构建方向</h2>
+      </div>
+
+      <div class="focus-grid">
+        {FOCUS_AREAS.map((area) => (
+          <div class="focus-card">
+            <span class="focus-index">{area.index}</span>
+            <h3 class="focus-title">{area.title}</h3>
+            <p class="focus-desc">{area.summary}</p>
+          </div>
+        ))}
+      </div>
+    </section>
+
+    <!-- Featured & Open Source Work -->
+    <section class="about-section" aria-labelledby="about-projects-heading">
+      <div class="about-section-head">
+        <h2 id="about-projects-heading" class="about-section-title">精选项目与开源贡献</h2>
+        <a
+          class="about-section-link"
+          href={`${SITE.githubUrl}?tab=repositories`}
+          target="_blank"
+          rel="noopener noreferrer"
+        >
+          全部仓库 ↗
+        </a>
+      </div>
+
+      {featuredProject && (
+        <article class="project-spotlight">
+          <div class="project-spotlight-top">
+            <div class="project-spotlight-badges">
+              <span class="project-badge-accent">代表项目</span>
+              <span class="project-stack-pill">{featuredProject.stack}</span>
+              {featuredProject.highlight && (
+                <span class="project-highlight">{featuredProject.highlight}</span>
+              )}
+            </div>
+          </div>
+
+          <h3 class="project-spotlight-name">
+            <a href={featuredProject.href} target="_blank" rel="noopener noreferrer">
+              {featuredProject.name} ↗
+            </a>
+          </h3>
+          <p class="project-spotlight-desc">{featuredProject.summary}</p>
+
+          <div class="project-spotlight-links">
+            <a
+              class="project-inline-link"
+              href={featuredProject.href}
+              target="_blank"
+              rel="noopener noreferrer"
+            >
+              查看源码 ↗
+            </a>
+            {featuredProject.postHref && (
+              <a class="project-inline-link is-blue" href={featuredProject.postHref}>
+                {featuredProject.postLabel ?? '阅读相关文章 →'}
+              </a>
+            )}
+          </div>
+        </article>
+      )}
+
+      <div class="project-grid">
+        {otherProjects.map((project) => (
+          <article class="project-card">
+            <div class="project-card-head">
+              <a
+                class="project-card-name"
+                href={project.href}
+                target="_blank"
+                rel="noopener noreferrer"
+              >
+                {project.name} ↗
+              </a>
+              <span class="project-stack-pill">{project.stack}</span>
+            </div>
+
+            <p class="project-card-desc">{project.summary}</p>
+
+            {(project.highlight || project.postHref) && (
+              <div class="project-card-foot">
+                {project.highlight && <span class="project-highlight">{project.highlight}</span>}
+                {project.postHref && (
+                  <a class="project-inline-link is-blue" href={project.postHref}>
+                    {project.postLabel ?? '相关文章 →'}
+                  </a>
+                )}
+              </div>
+            )}
+          </article>
+        ))}
+      </div>
+    </section>
+
+    <!-- Tech Stack + Blog Colophon -->
+    <section class="about-dual-grid" aria-label="技术栈与博客说明">
+      <div class="about-info-card">
+        <h2 class="about-info-title">常用技术栈</h2>
+        <p class="about-info-desc">
+          围绕工程可靠性与快速迭代选型，偏爱契约清晰、易于观测且能本地一键复现的技术组合：
+        </p>
+        <div class="stack-chips">
+          {TECH_STACK.map((item) => (
+            <span class="stack-chip">{item}</span>
+          ))}
+        </div>
+      </div>
+
+      <div class="about-info-card">
+        <h2 class="about-info-title">关于这座博客</h2>
+        <p class="about-info-desc">
+          这里记录日常的架构拆解、源码笔记与工程取舍，目前累计发布 <strong>{allPosts.length} 篇长文</strong>（含 <strong>{seriesPosts.length} 篇</strong>《{seriesConfig.title}》体系专栏）。
+        </p>
+        <p class="about-info-desc">
+          全部内容以纯 Markdown 维护在 GitHub，经 Astro 与 GitHub Actions 自动类型检查并静态部署到 GitHub Pages，零后端依赖。
+        </p>
+        <div class="about-colophon-links">
+          <a href={SITE.repoUrl} target="_blank" rel="noopener noreferrer">
+            博客源码仓库 ↗
+          </a>
+          <span class="meta-dot" aria-hidden="true">·</span>
+          <a href="/posts/hello-github-pages-blog/">搭建记录</a>
+          <span class="meta-dot" aria-hidden="true">·</span>
+          <a href="/rss.xml">RSS Feed</a>
+        </div>
+      </div>
+    </section>
   </section>
 </BaseLayout>

@@ -75,35 +75,105 @@ export const SERIES_MAP: Record<string, SeriesConfig> = {
   },
 };
 
-export const PROJECTS = [
+export interface ProjectItem {
+  name: string;
+  href: string;
+  summary: string;
+  stack: string;
+  highlight?: string;
+  postHref?: string;
+  postLabel?: string;
+  featured?: boolean;
+}
+
+export const FOCUS_AREAS = [
+  {
+    index: '01',
+    title: 'AI Agent Runtime',
+    summary:
+      '控制面与执行面解耦、PostgreSQL 租约与 epoch 防脑裂、不可变快照检查点、精确 Token 上下文预算与可审批执行闭环。',
+  },
+  {
+    index: '02',
+    title: 'Growth Infrastructure',
+    summary:
+      '隐私最小化短链归因、离线埋点 Schema 契约校验、面向 AI 工具与 SaaS 的技术 SEO 工程化及实验分流系统。',
+  },
+  {
+    index: '03',
+    title: 'Verification & Evals',
+    summary:
+      '用可复现的故障注入实验、自动化 CI 单测门禁与离线评测矩阵验证系统不变式，而不是停留在演示级 Demo。',
+  },
+] as const;
+
+export const TECH_STACK = [
+  'TypeScript / Node.js',
+  'Python',
+  'Go',
+  'PostgreSQL',
+  'Redis',
+  'S3 / OSS',
+  'Cloudflare Workers',
+  'Astro',
+  'Firecracker / Sandbox',
+] as const;
+
+export const PROJECTS: ProjectItem[] = [
   {
     name: 'tiny-agent',
     href: 'https://github.com/iamroylim/tiny-agent',
-    summary: '轻量、可持久化且可观测的 TypeScript Agent Runtime：控制面/执行面解耦、检查点与分层沙箱。',
-    stack: 'TypeScript',
+    summary:
+      '轻量、可持久化且可观测的 TypeScript Agent Runtime：控制面/执行面零直连解耦、PG 租约与 epoch 栅栏、S3/OSS 不可变快照、四级上下文裁剪与分层沙箱。',
+    stack: 'TypeScript · MIT',
+    highlight: '163 项测试 · 20 项故障注入实验',
+    postHref: '/series/',
+    postLabel: '配套 9 篇专栏 →',
+    featured: true,
   },
   {
     name: 'event-contracts',
     href: 'https://github.com/iamroylim/event-contracts',
     summary: '离线 Python CLI 与类型化 API，在上线前捕获埋点 Schema 漂移与隐私字段泄漏。',
     stack: 'Python',
+    highlight: 'v0.1.0 · 56 项测试',
+    postHref: '/posts/event-contracts-and-privacy-attribution/',
+    postLabel: '相关笔记 →',
   },
   {
     name: 'growth-skills',
     href: 'https://github.com/iamroylim/growth-skills',
     summary: '面向增长工程的可安装、可测试 Agent Skills：SEO 审计、趋势发现、度量契约与隐私安全归因链接。',
     stack: 'Agent Skills',
+    highlight: 'v0.2.0 · 47 项测试',
   },
   {
     name: 'auto-redirect',
     href: 'https://github.com/iamroylim/auto-redirect',
-    summary: '运行在 Cloudflare Workers 上的配置驱动短链与最小化隐私点击归因系统。',
+    summary: '运行在 Cloudflare Workers 上的配置驱动短链与最小化隐私点击归因系统，具备确定性参数优先级。',
     stack: 'Cloudflare Workers',
+    highlight: 'v0.1.0 · 28 项测试',
   },
   {
     name: 'seo-playbook',
     href: 'https://github.com/iamroylim/seo-playbook',
-    summary: '面向 AI 工具、SaaS 与多产品矩阵站点的实用技术 SEO 手册。',
+    summary: '面向 AI 工具、SaaS 与多产品矩阵站点的实用技术 SEO 手册，覆盖索引架构、语义簇与实验复盘。',
     stack: 'Handbook',
+    postHref: '/posts/ai-saas-seo-playbook/',
+    postLabel: '实战拆解 →',
   },
-] as const;
+  {
+    name: 'vercel/ai #17888',
+    href: 'https://github.com/vercel/ai/pull/17888',
+    summary: '向 Vercel AI SDK 提交开源 PR，修复 Zod 4 record 到 JSON Schema 转换时丢失值类型定义的问题。',
+    stack: 'Open Source PR',
+    highlight: 'Vercel AI SDK',
+  },
+  {
+    name: 'sparrow',
+    href: 'https://github.com/iamroylim/sparrow',
+    summary: '从最简可运行版本逐步迭代演进的极简 TypeScript Agent Runtime 教学原型。',
+    stack: 'TypeScript',
+    highlight: '渐进式演进原型',
+  },
+];
