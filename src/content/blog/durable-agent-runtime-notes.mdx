@@ -21,10 +21,14 @@ import RuntimeApprovalDemo from '../../components/demos/RuntimeApprovalDemo.astr
 先用 4 行胶水代码回顾前两篇的接缝——Worker 听到 Redis 门铃、从 PG 抢到单后，正是通过这几步接入 `runLoop` 的：
 
 ```ts title="前情回顾 · src/worker/runner.ts 如何从 PG / OSS 接入 runLoop()"
-const job = await claim(db, workerId, 15_000)                  // ① 听 Redis 门铃或 1s 闹钟 → PG SKIP LOCKED 抢单 (epoch+1)
-const state = job.snapshot ? await readSnapshot(objects, job.snapshot) : initState(job) // ② 从 OSS 恢复最新快照
-const end = await runLoop(state.run, decide, execute, journal) // ③ 进入本文主角：三提交点 + 审批 + 死循环护栏
-await release(db, job, 'done', end.answer, undefined, true)    // ④ 落盘终态 answer、清 lease_until、推 Session HEAD
+// ① 听 Redis 门铃或 1s 兜底闹钟 → PG SKIP LOCKED 原子抢单 (epoch + 1)
+const job = await claim(db, workerId, 15_000)
+// ② 从 OSS 恢复最新快照（首轮则从会话基线初始化）
+const state = job.snapshot ? await readSnapshot(objects, job.snapshot) : initState(job)
+// ③ 进入本文主角：三存档点 + 审批 + 死循环护栏
+const end = await runLoop(state.run, decide, execute, journal)
+// ④ 落盘终态 answer、清空 lease_until、推进 Session HEAD
+await release(db, job, 'done', end.answer, undefined, true)
 ```
 
 自己写 Agent 循环时，很快会撞上一个最考验内功的问题：**如果任务跑到第 4 步需要人工审批，Worker A 退出下班了，3 小时后用户点“批准”，全新启动的 Worker B 接棒时，为什么它仍然是第 4 步、不需要重新花钱调大模型、也不会把旧 Worker A 迟到的写入放进来？**
@@ -47,19 +51,39 @@ await release(db, job, 'done', end.answer, undefined, true)    // ④ 落盘终�
 - 每次换 Worker 就重置 `steps` → 一个反复崩溃重启的任务会无限突破 `maxSteps` 预算上限；
 - 只按 `run.id` 放行审批 → 批准过一次 `edit_file` 后，后续模型再提出改别的文件也会被误放行。
 
+### 追问：有可能同时 `pending` 多个工具调用吗？
+
+在当前的 `tiny-agent` 里，答案是**不能——这是刻意设计成“每次最多只能 `pending` 1 个工具调用”的**：
+
+- **请求层直接关掉并行调用**：向 OpenAI 兼容接口发请求时显式传了 `parallel_tool_calls: false`（`src/llm/gateway.ts`）；
+- **解析与状态机层强制单提案**：哪怕模型忽略参数返回了数组，网关也只取 `tool_calls[0]`，`Decide` 返回值严格是单个 `Call | { answer }`，`run.pending` 也是单个对象而不是数组。
+
+**为什么刻意不做多 `pending`？** 因为单提案把状态机和人工审批的复杂度压到了极致：任意时刻最多只有 1 份文件变更、1 次审批决策，绝不会出现“同一批 3 个工具里，第 1 个已改盘成功、第 2 个被用户拒绝、第 3 个执行到一半进程崩了”的半成品脏态。而真正需要并行提速的只读调研场景（比如同时读 4 个文件、跑 2 项检查），`tiny-agent` 把它放进了第 09 篇的**只读子 Agent 编排（`delegate_agents`）**——让“并行只读探索”和“串行有副作用修改”彻底解耦。
+
+**如果商用 Coding Agent（如 Claude Code / Cursor）必须支持同一步并行多个工具调用，状态机怎么演进？** 思路完全一脉相承，只需把单对象升级成按 `tool_call_id` 索引的列表 **`pending[]`**：
+1. 同一批里的每个工具拿到独立子 ID（如 `runId/step/0`、`runId/step/1`），各自维护 `pending → approved/denied → ok/error`；
+2. 批次里的**只读工具**直接并发执行并先落盘结果，**高危写工具**挂起等待逐项审批；
+3. 必须等到这一批里的**全部 `tool_call_id` 都拿到终态回执（或 `denied`）**，才做一次总提交点 ③ 推进历史——绝不能漏回任何一个 `tool_call_id`，否则大模型接口会直接报 400 协议校验错。
+
 ## 二、`runLoop` 源码浓缩：4 个接缝与单步 3 个 WAL 提交点
 
-打开 `src/core/runtime.ts`，整个核心引擎刻意不碰任何 HTTP 或 SQL，只依赖 4 个干净的回调接缝：`Decide`（模型只提议，无执行权）、`Execute`（查权限/审批/跑沙箱）、`Journal.save`（持久化快照）和 `Journal.trace`（写观测事件）。
+打开 `src/core/runtime.ts`，整个核心引擎刻意不碰任何 HTTP 或 SQL，只依赖 4 个干净的回调接缝：**`askLLM`**（调用大模型提出下一步动作，源码里叫 `decide` 方便单测注入离线模拟器，**模型只提议、绝无执行权**）、**`execute`**（查权限/审批/跑沙箱）、**`journal.save`**（持久化快照）和 **`journal.trace`**（写观测事件）。
 
 ![运行时决策、工具、人工审批、恢复、复核与退出](/images/tiny-agent-runtime-loop.svg)
 
 把 `runLoop()` 的骨架浓缩到 25 行，就能一眼看清工业级 Agent 循环和玩具 `while` 循环的本质区别——**单步内精确切出 3 个 WAL 提交点，并且每次启动先检查有没有未完成的 `run.pending`**：
 
-```ts title="src/core/runtime.ts · runLoop() 核心三提交点与断点恢复"
-export async function runLoop(run: Run, decide: Decide, execute: Execute, journal: Journal, replayIsolated = false) {
+```ts title="src/core/runtime.ts · runLoop() 核心三提交点与断点恢复（为便于阅读，源码中 decide / replayIsolated 已按语义标出）"
+export async function runLoop(
+  run: Run,
+  askLLM: Decide,              // 调用大模型（源码形参名 decide）：只返回“调工具”或“最终回答”
+  execute: Execute,            // 执行工具：含人工审批门禁与沙箱调用
+  journal: Journal,            // 持久化回调：写 OSS 快照 + 切 PG 指针
+  canSafelyReplayTool = false, // 源码形参名 replayIsolated：崩溃恢复时是否允许直接重跑未完工具
+) {
   if (run.end) return run.end
   if (run.pending) { // 接管断点：直接续跑上次已落盘的提案，绝不重花 LLM 费用
-    const recovered = replayIsolated
+    const recovered = canSafelyReplayTool
       ? await execute(run.pending.call)
       : { status: 'interrupted', text: 'Outcome unknown. Read current state before proposing any new edit.' }
     await complete(run.pending, recovered) // 提交点 ③：追加 Turn、清 pending、存快照
@@ -69,18 +93,25 @@ export async function runLoop(run: Run, decide: Decide, execute: Execute, journa
     if (run.steps >= limits.maxSteps) return stop('budget', 'Reached step limit.')
 
     run.steps++
-    await journal.save(run)                          // 提交点 ①：先扣步数记账再调模型
-    const next = await decide(buildInput(run))
+    await journal.save(run)                      // 提交点 ①：先扣步数记账再问大模型
+    const next = await askLLM(buildInput(run))   // 问大模型：返回单个工具调用 Call 或最终回答 Answer
     if ('answer' in next) return stop('done', next.answer)
     if (isConsecutiveRepeat(run.turns, next)) return stop('repeat', 'Blocked identical call.')
 
     run.pending = { id: `${run.id}/${run.steps}`, call: next }
-    await journal.save(run)                          // 提交点 ②：先落盘提案再调工具/等审批
-    const result = await execute(next)               // 若缺人工审批，此处抛 Waiting 信号安全退场
-    await complete(run.pending, result)              // 提交点 ③：工具结束落盘 Turn 并清 pending
+    await journal.save(run)                      // 提交点 ②：先落盘提案再调工具/等审批
+    const result = await execute(next)           // 若缺人工审批，此处抛 Waiting 信号安全退场
+    await complete(run.pending, result)          // 提交点 ③：工具结束落盘 Turn 并清 pending
   }
 }
 ```
+
+### 追问：参数 `replayIsolated`（`canSafelyReplayTool`）到底是干啥的？
+
+想象一个棘手的崩溃现场：系统刚写完**提交点 ②（`run.pending` 记下“要改 `sum.js`”）**，在工具跑一半时进程突然 `kill -9` 了。新进程拉起来看到还有个未清掉的 `run.pending`，它必须回答：**“刚才那个工具，崩溃前到底执行成功了没有？”**
+
+- **`replayIsolated = true`（集群 Worker 模式，`src/worker/runner.ts`）**：Worker 每次干活都是在**从 OSS 快照拷贝出来的一次性隔离副本**里改文件（不切 PG 指针就不对外生效；外部副作用则靠按 `callId` 落库的幂等回执去重）。所以崩溃后直接重跑 `execute(run.pending.call)` **100% 安全且幂等**。
+- **`replayIsolated = false`（默认值 / 本地 CLI 直改磁盘模式，`src/entrypoints/cli.ts`）**：本地 CLI 是**直接改你硬盘上的真实工作区文件**，重启时根本不知道上次崩溃前文件改了一半还是已经改完了，此时绝不敢盲目重跑。状态机会故意保守，构造一条 `{ status: 'interrupted', text: 'Outcome unknown. Read current state...' }` 交给大模型，让模型先重新读一遍磁盘现状再决定下一步。
 
 每一个提交点都对应一条可验证的崩溃恢复不变式：
 

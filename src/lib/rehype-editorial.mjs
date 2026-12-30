@@ -140,6 +140,7 @@ export function rehypeCodeblockFrame() {
       if (typeof node.properties?.style === 'string') {
         node.properties.style = node.properties.style
           .replace(/background-color\s*:[^;]+;?/gi, '')
+          .replace(/overflow-x\s*:[^;]+;?/gi, '')
           .trim();
       }
 
@@ -170,7 +171,7 @@ export function rehypeCodeblockFrame() {
       parent.children[index] = {
         type: 'element',
         tagName: 'div',
-        properties: { className: ['codeblock'] },
+        properties: { className: ['codeblock', 'is-wrapped'] },
         children: [
           {
             type: 'element',
@@ -193,6 +194,17 @@ export function rehypeCodeblockFrame() {
                     tagName: 'span',
                     properties: { className: ['cb-lang'] },
                     children: [{ type: 'text', value: langLabel }],
+                  },
+                  {
+                    type: 'element',
+                    tagName: 'button',
+                    properties: {
+                      className: ['cb-wrap', 'is-active'],
+                      type: 'button',
+                      ariaPressed: 'true',
+                      ariaLabel: '切换代码自动换行',
+                    },
+                    children: [{ type: 'text', value: '换行' }],
                   },
                   {
                     type: 'element',

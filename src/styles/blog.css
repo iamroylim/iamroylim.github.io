@@ -577,7 +577,7 @@ svg {
    ========================================================================== */
 .article-page {
   width: 100%;
-  max-width: 1280px;
+  max-width: 1320px;
   margin: 0 auto;
   padding: 84px 24px 144px;
 }
@@ -655,8 +655,8 @@ svg {
 .toc-desktop {
   position: absolute;
   top: 0;
-  left: max(0px, calc(50% - 340px - 268px));
-  width: 196px;
+  left: max(0px, calc(50% - 340px - 278px));
+  width: 188px;
   height: 100%;
 }
 
@@ -908,7 +908,7 @@ svg {
   margin: 32px auto;
 }
 
-/* Code Blocks — Refined Warm Editorial Card with Optional File Title & Subtle Line Numbers */
+/* Code Blocks — Refined Warm Editorial Card with Optional File Title & Smart Hanging-Indent Wrap */
 .codeblock {
   margin: 30px 0 !important;
   border: 1px solid rgba(26, 26, 25, 0.095);
@@ -920,12 +920,19 @@ svg {
   overflow: hidden;
 }
 
+@media (min-width: 960px) {
+  .prose > .codeblock {
+    width: calc(100% + 80px);
+    margin-left: -40px !important;
+  }
+}
+
 .cb-head {
   display: flex;
   align-items: center;
   justify-content: space-between;
   gap: 12px;
-  padding: 10px 14px;
+  padding: 9px 14px;
   border-bottom: 1px solid rgba(26, 26, 25, 0.065);
   background: #f5f4f0;
   font-family: var(--font-mono);
@@ -968,7 +975,7 @@ svg {
 .cb-tools {
   display: inline-flex;
   align-items: center;
-  gap: 8px;
+  gap: 6px;
   flex-shrink: 0;
 }
 
@@ -982,6 +989,7 @@ svg {
   background: rgba(26, 26, 25, 0.05);
 }
 
+.cb-wrap,
 .cb-copy {
   font-family: var(--font-sans);
   font-size: 12px;
@@ -991,12 +999,20 @@ svg {
   border-radius: 6px;
   border: 1px solid rgba(26, 26, 25, 0.09);
   background: var(--bg-surface);
+  cursor: pointer;
   transition: background-color 0.15s ease, color 0.15s ease, border-color 0.15s ease;
 }
 
+.cb-wrap:hover,
 .cb-copy:hover {
   border-color: var(--border-strong);
   color: var(--text-primary);
+}
+
+.cb-wrap.is-active {
+  color: var(--text-primary);
+  border-color: rgba(26, 26, 25, 0.22);
+  background: rgba(26, 26, 25, 0.05);
 }
 
 .cb-copy.is-copied {
@@ -1007,35 +1023,68 @@ svg {
 
 .codeblock pre {
   margin: 0;
-  padding: 16px 20px;
+  padding: 14px 18px;
   overflow-x: auto;
   font-family: var(--font-mono);
-  font-size: 13.5px;
-  line-height: 1.76;
+  font-size: 13px;
+  line-height: 1.72;
   tab-size: 2;
   background: transparent !important;
 }
 
 .codeblock pre.has-lines {
-  padding-left: 14px;
+  padding-left: 12px;
 }
 
 .codeblock pre.has-lines code {
   counter-reset: cb-line;
-  display: inline-block;
+  display: flex;
+  flex-direction: column;
+  width: max-content;
   min-width: 100%;
+  white-space: normal;
+}
+
+.codeblock pre.has-lines .line {
+  display: block;
+  min-height: 1.72em;
+  white-space: pre;
 }
 
 .codeblock pre.has-lines .line::before {
   counter-increment: cb-line;
   content: counter(cb-line);
   display: inline-block;
-  width: 2.2em;
-  margin-right: 1.3em;
+  width: 2em;
+  margin-right: 1em;
   text-align: right;
   color: rgba(26, 26, 25, 0.26);
   user-select: none;
   font-variant-numeric: tabular-nums;
+}
+
+.codeblock.is-wrapped pre {
+  overflow-x: hidden;
+}
+
+.codeblock.is-wrapped pre:not(.has-lines) code {
+  display: block;
+  width: 100%;
+  min-width: 0;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
+.codeblock.is-wrapped pre.has-lines code {
+  width: 100%;
+  min-width: 0;
+}
+
+.codeblock.is-wrapped pre.has-lines .line {
+  padding-left: 3em;
+  text-indent: -3em;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
 }
 
 /* Tables */

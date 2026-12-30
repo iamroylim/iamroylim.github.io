@@ -193,9 +193,23 @@ function initTocScrollSpy(): void {
  * 6. Copy code blocks, heading anchors, and article share link
  */
 function initCopyActions(): void {
+  for (const btn of document.querySelectorAll<HTMLButtonElement>('.cb-wrap')) {
+    btn.addEventListener('click', () => {
+      const block = btn.closest('.codeblock');
+      if (!block) return;
+      const wrapped = block.classList.toggle('is-wrapped');
+      btn.classList.toggle('is-active', wrapped);
+      btn.setAttribute('aria-pressed', String(wrapped));
+    });
+  }
+
   for (const btn of document.querySelectorAll<HTMLButtonElement>('.cb-copy')) {
     btn.addEventListener('click', async () => {
-      const code = btn.closest('.codeblock')?.querySelector('pre')?.innerText ?? '';
+      const pre = btn.closest('.codeblock')?.querySelector('pre');
+      const lines = pre ? Array.from(pre.querySelectorAll('.line')) : [];
+      const code = lines.length
+        ? lines.map((line) => line.textContent ?? '').join('\n')
+        : (pre?.innerText ?? '');
       if (!code) return;
       const ok = await copyText(code);
       if (ok) {
