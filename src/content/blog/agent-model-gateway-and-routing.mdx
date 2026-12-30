@@ -59,7 +59,7 @@ import ModelGatewayDemo from '../../components/demos/ModelGatewayDemo.astro';
 }
 ```
 
-注意两条容易踩坑的配置规则：
+注意两条容易出错的配置规则：
 1. **协议前缀约定**：只有以 `openai:` 开头的候选走 OpenAI 兼容端点；不带 `openai:` 的模型名一律原样发给 Ollama（不要自行加 `ollama:` 前缀）。路由列表内禁止填 `mock`、空 `openai:` 或嵌套 `route:`。
 2. **仅 API Server 读取目录，入队即冻结**：`submitRun()` 调用 `resolveModelRoute(model, true)` 校验至少存在 1 个 `tools: true` 的候选，并把解析后的有序列表写入 `runs.frozen_inputs.route`。之后即使运维修改了环境变量，正在运行或等待审批的旧任务仍沿用入队时冻结的候选顺序；若路由无效或缺少工具能力，接口直接返回 `503`（`NoAvailableRouteError`），不占排队槽位也不扣步数。
 
@@ -71,7 +71,7 @@ import ModelGatewayDemo from '../../components/demos/ModelGatewayDemo.astro';
 | :--- | :--- | :--- |
 | **`HTTP 429` 或 `HTTP 503`** | **允许（单步总 HTTP ≤ 2）** | 上游明确拒绝服务且尚未产生任何可消费输出 |
 | **发网前二次核冷命中 `RouteCoolingError`** | **允许跳过（不耗 HTTP 次数与 `RunBudget` 槽位）** | 上下文编译期间该候选刚被同进程其他任务标记冷却 |
-| **所有剩余候选都在冷却期** | **立刻抛出 `RouteCoolingError(retryAfterMs)`** | 0 次网络请求快速失败，避免持续轰炸限流上游 |
+| **所有剩余候选都在冷却期** | **分两条分支立刻抛错，不再尝试** | 见 `router.ts:217-219`：若 `httpTries === 0`（全员本就处于冷却期、0 次网络请求），抛出 `RouteCoolingError(minPoolCooldown())` 快速失败；若此前已有候选真实发出请求并返回 `429/503`（`httpTries >= 1`），则重新抛出原始 `lastError`（如该次 `503`），避免掩盖真实上游错误 |
 | **`HTTP 400 / 401 / 403 / 500` 或 3xx 跳转** | **严禁切换，立刻抛错** | 参数错误、鉴权失效、权限不足或服务端故障必须显式暴露 |
 | **网络超时 / 断网 / 用户取消 / 失租** | **严禁切换，立刻停止** | 无法判定远端是否已受理或执行权已转移 |
 | **`HTTP 200` 吐流中断 / `length` 截断 / 非法 JSON** | **严禁切换，立刻抛错** | 绝不拼接两个模型的半截输出，绝不放行残缺工具参数 |
@@ -104,7 +104,7 @@ import ModelGatewayDemo from '../../components/demos/ModelGatewayDemo.astro';
       if (signal.aborted || (!busy && !cooledBeforeSend) || httpTries >= 2) throw error
 ```
 
-下面的交互演示支持切换 6 种线上故障，逐步观察门禁裁决、冷却跳过、128K→8K 重编以及 `model_calls` 账单写入：
+下面的交互演示支持切换 6 种线上故障，逐步观察门禁裁决、冷却跳过、128K→8K 重编以及 `model_calls` 用量记录写入：
 
 <ModelGatewayDemo />
 
@@ -120,15 +120,15 @@ import ModelGatewayDemo from '../../components/demos/ModelGatewayDemo.astro';
 
 每次尝试的开始与结束都会经 `withLease()` 写入 PG `model_calls.route_tries`（先写 `started`、结束后回填状态与耗时，确保进程在请求中途崩溃也能留下未决尝试记录）：
 
-```json title="PG model_calls 真实行字段示例（第 4 步 429 切换至 8K 备用并命中 Prompt Cache）"
+```json title="PG model_calls 真实行字段示例（第 4 步 429 切换至 8K Ollama 备用，扩展用量记为 null）"
 {
   "run_id": "8b3c1f20-4d1e-4a7b-9c2a-91f0a6d4c3e2",
   "step": 4,
   "outcome": "call",
   "input_tokens": 4120,
-  "output_tokens": 676,
-  "cached_tokens": 2860,
-  "reasoning_tokens": 512,
+  "output_tokens": 164,
+  "cached_tokens": null,
+  "reasoning_tokens": null,
   "route_tries": [
     { "model": "openai:gpt-primary", "provider": "openai", "tryNumber": 1, "outcome": "busy", "http": 429, "ms": 218, "retryAfterMs": 15000 },
     { "model": "qwen-backup", "provider": "ollama", "tryNumber": 2, "outcome": "ok", "http": 200, "ms": 1890 }
@@ -143,6 +143,8 @@ import ModelGatewayDemo from '../../components/demos/ModelGatewayDemo.astro';
   }
 }
 ```
+
+注意 `cached_tokens` 与 `reasoning_tokens` 的协议差异：Ollama 适配器（`src/llm/model.ts:276-286, 391-405`）仅从 `prompt_eval_count` / `eval_count` 提取 `{ input, output }`，因此 `src/worker/worker.ts:451-453` 落库时将 `cached_tokens` 与 `reasoning_tokens` 记为 `null`。只有命中 **OpenAI 兼容候选**（如 `openai:gpt-primary`，经 `src/llm/gateway.ts:201-213` 的 `reportOpenAIUsage()` 解析 `prompt_tokens_details.cached_tokens` / `completion_tokens_details.reasoning_tokens`）时，这两列才会写入非空整型值（例如 `"cached_tokens": 2860, "reasoning_tokens": 512`）。
 
 到了第 5 步，由于 `openai:gpt-primary` 仍在 15 秒冷却期内，`RouteBreaker.select()` 直接 0 请求跳过它，并在 `route_tries[0]` 里记录 `"skipped": ["openai:gpt-primary"]`。
 
@@ -182,11 +184,13 @@ import ModelGatewayDemo from '../../components/demos/ModelGatewayDemo.astro';
 
 ## 七、本地实跑与故障注入验证
 
-运行内置路由实验无需外接模型或 API Key，程序会启动本地回环测试服务模拟能力过滤、503 切换、跨窗口重编与门禁拦截：
+无需外接云端模型或 API Key，即可在 `tiny-agent@cfd04bc` 下分项运行网关与路由的自动化测试：
 
-```bash title="验证路由过滤、503 切换与三套独立计数器"
+```bash title="分别验证路由冻结与 503 切换、128K→8K 跨窗口缩窗、以及网关单元边界"
 git checkout cfd04bc0cc1f4be0e529c23249027e76d45e0421
-npm run experiment -- routing
+npm run experiment -- routing   # 跑 test/cloud/cloud.test.ts：候选冻结、跳过 tools:false、503 切换（1 步 2 尝试）、Trace 与取消中断
+npm run experiment -- context   # 跑 test/core/context.test.ts（含 L129 的 128K→8K 跨窗口缩窗与分词器切换测试）
+node --test test/llm/gateway.test.ts test/llm/openai-stream.test.ts test/llm/reasoning.test.ts  # 冷却熔断、SSRF、三段超时、截断计费与思考分流
 ```
 
 如果本机或白名单云端已准备两个模型，可直接用命名路由启动本地开发环境：

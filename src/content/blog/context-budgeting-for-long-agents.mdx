@@ -12,7 +12,7 @@ seriesStage: 卷二 · 上下文工程
 
 import ContextBudgetDemo from '../../components/demos/ContextBudgetDemo.astro';
 
-长程 Agent 在真实任务里出现答非所问、延迟飙升或接口报 `HTTP 400`，多数时候问题不在模型权重，而在**每次调用模型前怎么把历史与工具结果组装进输入窗口**：
+长程 Agent 在真实任务里出现偏离任务目标、延迟飙升或接口报 `HTTP 400`，多数时候问题不在模型权重，而在**每次调用模型前怎么把历史与工具结果组装进输入窗口**：
 - 每次把动态时间戳或变动内容插在 System Prompt 头部，会导致服务端 Prompt Cache（KV Cache）前缀全部失效；
 - 按固定条数粗暴截断 `messages[]`，可能把 `assistant(tool_calls)` 截掉却留下孤立的 `tool` 回执，直接触发接口 `400`；
 - 直接修改持久化历史数组来省 Token，会导致防死循环检测失真，也无法在主模型故障切换到小窗口备用模型时重算；
@@ -90,7 +90,7 @@ import ContextBudgetDemo from '../../components/demos/ContextBudgetDemo.astro';
 
 ### 为什么不在 `messages[]` 数组上直接裁剪？
 
-因为持久化状态是协议无关的结构化对象——PG 递归父链查出的 `conversationHistory`（`{ id, task, answer }[]`）和检查点里的 `toolHistory`（`{ id, call, result, reasoning? }[]`）。所有裁剪、微压缩和摘要都先在对象副本上完成，直到最后一步才调用 `formatToolCallMessages()`（`src/core/context.ts:62-74`）按本次目标协议（`openai` 或 `ollama`）生成成对消息：
+因为持久化状态是协议无关的结构化对象——PG 递归父链查出的 `conversationHistory`（`{ id, task, answer }[]`）和检查点里的 `toolHistory`（`{ id, call, result, reasoning? }[]`）。所有裁剪、微压缩和摘要都在结构化对象副本上执行，绝不直接切片已拼好的 `messages[]` 数组；在各级裁剪判断时，`cost()`（`src/core/context.ts:142`）会反复通过 `toMessages()` 与 `formatToolCallMessages()`（L62–L74、L198–L205）按目标协议（`openai` 或 `ollama`）重估序列化后的精确 Token 开销，确认落入预算后再在 L265 输出最终的 `messages[]`：
 - 内部字段 `result.editDigest` 在这里被剥离，只留给 `detectStall()` 使用；
 - `call` 与 `tool` 永远成对产出，不会截出孤立的 `tool` 回执；
 - `replayableReasoning()`（L55–L60）核验仅当 `replay.enabled === true` 且 `exec.reasoning.provider === protocol && exec.reasoning.model === replay.model` 时才回传思考文本，跨轮与跨模型降级自动剥离。
@@ -99,7 +99,7 @@ import ContextBudgetDemo from '../../components/demos/ContextBudgetDemo.astro';
 
 一次多步编码任务通常会调用 5–20 次模型，输入 Token 往往远大于输出 Token。决定延迟和费用的核心机制是服务端 **KV Cache（Prompt Cache）前缀命中**：
 
-1. **冷前缀整轮冻结**：`systemPrompt`、`enabledTools` Schema、`sharedNote` 与 `retrievedDocs` 在 `submitRun()` 入队那一刻就已写入 `runs.frozen_inputs` 冻结，单轮内逐字节稳定，不在头部插入动态时间或步数；
+1. **稳定前缀优先（区分冻结项与动态项）**：`runtime.systemPrompt`、`enabledTools` Schema、`retrievedDocs` 与初始 `shared_note` 在 `submitRun()` 入队那一刻即写入 `runs.frozen_inputs` 冻结，不在头部插入时间戳或步数等高频抖动字段；需要说明的是，在 `project` 模式下，`src/worker/worker.ts:270-289` 仍会在 `systemPrompt` 末尾注入当前排序后的 `Workspace paths`，并在调用 `update_plan` 后把最新 `plan` 拼进 `sharedNote`。因此工程目标是**尽量维持前缀稳定、减少无谓抖动**：连续只读排查与编辑已有文件时前缀保持不变，而增删改名文件或更新计划后，变更位置之后的后缀需要由服务端重新预填充；实际缓存命中与费用折扣取决于上游模型服务商的 Prompt Caching 策略，并以 `model_calls.cached_tokens` 实测值为准；
 2. **工具定义不随步增删**：保持已冻结的工具列表不变，由 Worker 执行层与权限策略拦截非法调用，避免工具定义变动导致后续全量缓存失效；
 3. **滞回压缩（高水位触发，低水位保留）**：输入预算公式定义在 `src/core/context.ts:140-141`：
 
@@ -122,7 +122,7 @@ import ContextBudgetDemo from '../../components/demos/ContextBudgetDemo.astro';
 
 注意 `cost(ctx)`（L142）计算的是 `JSON.stringify({ messages, tools })` 的总 Token（支持 `o200k_base`、`cl100k_base` 与 `utf8` 字节三种计数），**工具 Schema 本身计入预算**（在上面 240 轮实测里占 467 Token）。
 
-为什么要等涨到 **98.6K** 才压缩，一压缩却直接压到约 **24.5K**？因为如果涨到 98.6K 只压到 95K，接下来每步新工具输出增长 3K 就会再次触发重排并击穿 KV Cache；一次性压回 `keepRecentTokens + summaryTokens`（约 24K）后，会留出约 **74K** 的只追加增长空间，后续几十步前缀一字不变，持续命中 Prompt Cache。
+为什么要等涨到 **98.6K** 才压缩，一压缩却直接压到约 **24.5K**？因为如果涨到 98.6K 只压到 95K，接下来每步新工具输出增长 3K 就会再次触发重排并打断已缓存前缀；一次性压回 `keepRecentTokens + summaryTokens`（约 24K）后，会留出约 **74K** 的只追加增长空间，在系统提示与任务计划未发生变化的前提下，后续多步请求都只是在末尾追加新工具对，更有利于持续命中上游的 Prompt Cache。
 
 对于开启思考功能的推理模型，内部思考过程与最终输出共用 `outputReserve`，因此部署时必须为思考模型留足输出上限。
 
@@ -130,14 +130,14 @@ import ContextBudgetDemo from '../../components/demos/ContextBudgetDemo.astro';
 
 ## 三、四级确定性降载源码拆解：`fitContextToBudget()` 与 `extractSummary()`
 
-进入 `fitContextToBudget()`（`src/core/context.ts:131-265`）时，先计算 `fixed`（仅含系统提示、当前任务、共享便签与工具 Schema）；如果连 `fixed > limit` 都放不下，直接抛 `ContextOverflow`。否则只要 `before > trigger`，严格按四级顺序降载：
+进入 `fitContextToBudget()`（`src/core/context.ts:131-265`）时，先计算 `fixed`（仅含系统提示、当前任务、共享便签与工具 Schema）；如果连 `fixed > limit` 都放不下，直接抛 `ContextOverflow`。否则只要 `before > trigger`，严格按四级顺序降载，且**每经过一处 `current > trigger` 门控，一旦压回 `current <= trigger` 就立即停止后续层级**：
 
-| 降载层级 | 源码位置 | 裁剪对象 | 核心规则与硬边界 |
+| 降载层级 | 源码位置 | 裁剪对象 | 核心规则、硬边界与早停条件 |
 | :--- | :--- | :--- | :--- |
-| **Tier 1** | `context.ts:157-170` | `projectReferences` | 清空后按顺序回填项目说明与 Skill 元数据，总增量不超过 `min(trigger, current + floor(limit / 5))`，防止可选参考挤占对话 |
-| **Tier 2** | `context.ts:171-180` | 旧步回传思考（`reasoningPruned`） | **先于裁剪检索和工具回执**，从最早的工具步起逐条删除 `toolHistory[i].reasoning`，每删一条 `reasoningPruned++` |
-| **Tier 3** | `context.ts:181-193` | `retrievedDocs` | 按检索相关性排序保留前段，预算上限为 `min(floor(limit / 5), max(0, limit - fixed - keepRecentTokens - summaryTokens))`；若剩余可用空间 `< 0` 则整段清空 |
-| **Tier 4** | `context.ts:194-245` | `toolHistory` 微压缩 + 成对切片 + `extractSummary()` | ① 若最新单条工具输出超出尾部预算，二分截断其 `result.text`；② 对超尾部且 `> 256 tok`、状态为 `ok` 且 `priority(t) === 0` 的旧只读工具替换为 `[archived result <id>; read again if needed]`；③ 若微压缩后仍 `> trigger`，按完整对切出早期 `conversationHistory` 和 `toolHistory`，从**未微压缩的原始 `input.toolHistory`** 调用 `extractSummary()` 生成摘要，超限时按 `cap = Math.floor(cap * 0.75)` 收缩重试 |
+| **Tier 1** | `context.ts:157-170` | `projectReferences` | 清空后按顺序回填项目说明与 Skill 元数据，总增量不超过 `min(trigger, current + floor(limit / 5))`；若此时 `current <= trigger` 则直接结束，不再执行后续层级 |
+| **Tier 2** | `context.ts:171-180` | 旧步回传思考（`reasoningPruned`） | 仅在 `current > trigger` 时执行；**先于裁剪检索和工具回执**，从最早工具步起逐条删除 `toolHistory[i].reasoning` 并计数 `reasoningPruned++`，循环中一旦 `current <= trigger` 立即跳出 |
+| **Tier 3** | `context.ts:181-193` | `retrievedDocs` | 仅在 `current > trigger` 时进入；按相关性排名保留前段，上限为 `min(floor(limit / 5), max(0, limit - fixed - keepRecentTokens - summaryTokens))`；若剩余可用空间 `< 0` 则整段清空 |
+| **Tier 4** | `context.ts:194-245` | `toolHistory` 微压缩 + 成对切片 + `extractSummary()` | ① 若最新单条工具输出超出尾部预算，二分截断其 `result.text`；② 对超尾部且 `> 256 tok`、状态为 `ok` 且 `priority(t) === 0` 的旧只读工具替换为 `[archived result <id>; read again if needed]`；③ 再次检查 `cost(ctx) > trigger`（L221）：若已 `<= trigger` 则将 `toolCut` 归零直接结束，**跳过摘要**；仍超线才成对切出早期历史与工具并从**未微压缩的原始 `input.toolHistory`** 调用 `extractSummary()`，超限时按 `cap = Math.floor(cap * 0.75)` 收缩重试 |
 
 看看 `extractSummary()` 与 `priority()`（`src/core/context.ts:101-127`）如何保证确定性摘要不丢失关键线索：
 
@@ -174,7 +174,7 @@ function priority(t: ToolExecution) {
      ? { ...input, conversationHistory: conversationHistory.slice(prior.history), toolHistory: input.toolHistory.slice(prior.tools), summary: prior.summary }
      : input
    ```
-   这样前面 `system + summary + 保留对话` 与上一步逐字节一致，仅在末尾追加新工具对，直接吃满 Prompt Cache；而一旦主模型 128K 切换到 8K 备用模型，`profile` 字符串立刻不相等，旧缓存自动作废，按 8K 窗口对全量原始记录重新编译。
+   这样历史摘要与已保留对话前缀本身不再每步重算抖动——只要 `systemPrompt` 与 `sharedNote` 未因增删改名文件或 `update_plan` 发生变化（见 `src/worker/worker.ts:270-289`），前后两步就只在末尾追加新工具对，更有利于命中上游服务商的 Prompt Cache（具体缓存命中量与成本收益取决于服务商策略，最终以 `model_calls.cached_tokens` 实测回报为准，不能预设固定命中率）；而一旦主模型 128K 切换到 8K 备用模型，`profile` 字符串立刻不相等，旧缓存自动作废，按 8K 窗口对全量原始记录重新编译。
 3. **可选 `summarizer: 'model'` 的 6 道护栏（`context.ts:308-335` + `gateway.ts:244-275`）**：
    默认 `summarizer: 'extract'` 零 LLM 调用、毫秒级完成；若显式切到 `'model'`，系统会先保留 `extractSummary()` 的结果作为兜底，再发起一次受控增量摘要请求：
    - **增量输入预检**：只传 `{ previous, exchanges, results }` 新增片段，且预检 `count(transcriptJson) <= window - safetyMargin - summaryTokens`；
@@ -186,7 +186,7 @@ function priority(t: ToolExecution) {
 
 ## 五、超越单步窗口：统一全生命周期预算 `RunBudget`
 
-`fitContextToBudget()` 只管单次请求不撑爆窗口，`maxSteps = 12` 只管主循环逻辑步数。在真实生产运行里，一条 Run 还会产生**路由备用尝试**、**可选模型摘要调用**、**`delegate_agents` 并发子 Agent 调用**以及**慢对象存储上传耗时**——如果不把它们汇总到同一本账里，一条任务的实际开销仍可能超出预期数倍。
+`fitContextToBudget()` 只管单次请求不超出窗口上限，`maxSteps = 12` 只管主循环逻辑步数。在真实生产运行里，一条 Run 还会产生**路由备用尝试**、**可选模型摘要调用**、**`delegate_agents` 并发子 Agent 调用**以及**慢对象存储上传耗时**——如果不把它们汇总到统一预算里，一条任务的实际开销仍可能超出预期数倍。
 
 `src/core/budget.ts`（77 行）的 `RunBudget` 把这四类消耗收束进三道整轮硬上限（默认值见 `src/infra/settings.ts:21-25`）：
 
@@ -197,8 +197,8 @@ function priority(t: ToolExecution) {
 | **`maxWallMs`** | `300,000` ms（5 分钟） | `1,000 – 3,600,000` | 跨多次租约累加的**活跃运行墙钟**（包含检查点上传耗时，**不含人工审批等待时间**） |
 
 看 `RunBudget` 在整个 Worker 生命周期里的 4 个联动接缝：
-1. **统一预占与记账（`src/core/budget.ts:47-61`）**：`reserveCall()` 在发起真实模型请求前检查 `exceeded()` 并自增 `calls`；主模型、模型摘要（`onSummaryUsage`）与子 Agent（`src/core/subagents/subagents.ts:173, 183`）共享同一个 `RunBudget` 实例，超限抛出 `BudgetExceededError`。
-2. **中断子任务对账恢复（`src/worker/worker.ts:166-182`）**：如果进程在 `delegate_agents` 执行中途崩溃，新 Worker 接管时会从 PG `child_runs` 汇总已落盘的子任务 `calls` 与 `tokens`，调用 `budget.reconcile(...)` 补记回同一预算，防止靠崩溃反复白嫖子 Agent 配额。
+1. **统一预占与计量（`src/core/budget.ts:47-61`）**：`reserveCall()` 在发起真实模型请求前检查 `exceeded()` 并自增 `calls`；主模型、模型摘要（`onSummaryUsage`）与子 Agent（`src/core/subagents/subagents.ts:173, 183`）共享同一个 `RunBudget` 实例，超限抛出 `BudgetExceededError`。
+2. **中断子任务用量恢复（`src/worker/worker.ts:166-182`）**：如果进程在 `delegate_agents` 执行中途崩溃，新 Worker 接管时会从 PG `child_runs` 汇总已落盘的子任务 `calls` 与 `tokens`，调用 `budget.reconcile(...)` 补计回同一预算，防止通过崩溃重试反复超额消耗子 Agent 配额。
 3. **慢对象上传也算进活跃墙钟（`src/infra/checkpoints.ts:124-133`）**：`commitCheckpoint()` 在 `objectStore.put` 返回之后再调 `measureElapsedMs()`，并通过 `elapsed_ms = GREATEST(elapsed_ms, $5)` 写入 PG `runs.elapsed_ms`；下次续跑从 `priorElapsedMs` 接着算，但等待人类点击审批的几小时不会累加。
 4. **主动定时器中断（`src/worker/worker.ts:126-136, 480-489`）**：Worker 根据 `remainingWallMs()` 设墙钟定时器，一到期立即触发中止信号、关闭沙箱，并以 `status = 'failed'` 写入明确的预算超限说明。
 

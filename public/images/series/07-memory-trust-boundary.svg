@@ -32,7 +32,8 @@
   <rect x="50" y="142" width="348" height="44" rx="7" fill="#ffffff" fill-opacity="0.08" />
   <text x="64" y="169" class="mono sub" fill="#e5e7eb">1. frozen_inputs.runtime (enabledTools / askTools)</text>
   <rect x="50" y="196" width="348" height="44" rx="7" fill="#ffffff" fill-opacity="0.08" />
-  <text x="64" y="223" class="mono sub" fill="#e5e7eb">2. approval_request 全字段核验 (id/tool/path/diff)</text>
+  <text x="64" y="214" class="mono sub" fill="#e5e7eb">2. approval_request 全字段核验</text>
+  <text x="64" y="232" class="mono muted" fill="#a7f3d0">校验 id/tool/path/before/after + approval_allowed</text>
   <rect x="50" y="250" width="348" height="44" rx="7" fill="#ffffff" fill-opacity="0.08" />
   <text x="64" y="277" class="mono sub" fill="#e5e7eb">3. submitRun 单语句快照冻结 prompt/note/docs</text>
   <text x="50" y="326" class="sans muted" fill="#6ee7b7">Worker executeTool() 硬代码校验，不受文本指令影响</text>

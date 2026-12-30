@@ -76,7 +76,7 @@ export const ch04ToCh06Decks: Record<string, SlideDeck> = {
           { num: 132, text: '      approval_request=CASE WHEN $4 THEN approval_request END WHERE id=$1`,' },
           { num: 133, text: '      [run.id, objectPath, stepsUsed, !!pendingToolCall, persistedElapsedMs])' },
           { num: null, text: '// ... 省略事件写入与可选 committed 回调（L134–L135）', dim: true },
-          { num: 136, text: '    if (stepsUsed > run.steps_used) {', highlight: true, tag: '写库记账' },
+          { num: 136, text: '    if (stepsUsed > run.steps_used) {', highlight: true, tag: '预留记录' },
           { num: 137, text: "      await tx.query('INSERT INTO model_calls(run_id,step) VALUES ($1,$2)', [run.id, stepsUsed])" },
           { num: 138, text: "      await appendRunEvent(tx, run.id, 'step_reserved', '第 ' + stepsUsed + ' 次决策步已计入预算')" },
           { num: 139, text: '    }' },
@@ -109,7 +109,7 @@ export const ch04ToCh06Decks: Record<string, SlideDeck> = {
         explain:
           '检查点提交分三段：先插 `stored_objects` 登记路径，再在数据库事务之外压缩上传不可变 `{ loopState, files }`（本地用 `wx`、S3 用 `IfNoneMatch: "*"`、OSS 用 `x-oss-forbid-overwrite: true`），最后在 `withLease()` 短事务内核验 `lease_version` 和未过期租约，原子切换 `runs.checkpoint_path` 并把上传耗时并入 `elapsed_ms`。',
         ifRemoved:
-          '如果把第 118 行的对象上传放进第 129 行的 PG 事务内部，一次慢对象上传就会把行锁和数据库连接池拖死；如果删掉第 110 行的预登记，上传完瞬间进程崩溃就会在对象桶里留下永远无法索引回收的孤儿文件。',
+          '如果把第 118 行的对象上传放进第 129 行的 PG 事务内部，一次慢对象上传就会长时间占用行锁并耗尽数据库连接池；如果删掉第 110 行的预登记，上传完瞬间进程崩溃就会在对象桶里留下永远无法索引回收的孤儿文件。',
         nextCall: '模型输入编译完成后进入同文件 L148 的 `saveModelInput()`，按 32 KiB 阈值落盘调试报文。',
       },
       {
@@ -154,7 +154,7 @@ export const ch04ToCh06Decks: Record<string, SlideDeck> = {
             layer: 'PostgreSQL + 对象存储（> 32 KiB 路径）',
             kind: 'persisted',
             entries: [
-              { key: 'model_input_gzip', value: 'NULL', note: '避免撑爆 PG 行' },
+              { key: 'model_input_gzip', value: 'NULL', note: '避免 PG 行体积膨胀' },
               { key: 'model_input_path', from: 'NULL', value: 'model-inputs/<runId>/<v>/<uuid>.json.gz', changed: true },
               { key: '上传失败时', value: 'objectPath = null + observation_missing', tone: 'clear', note: '仅丢调试预览，主流程继续' },
             ],
@@ -163,7 +163,7 @@ export const ch04ToCh06Decks: Record<string, SlideDeck> = {
         explain:
           '`saveModelInput()` 保存的是单步发给模型的调试报文 `{ messages, tools }`，不参与崩溃恢复。压缩前 `≤ 32 KiB` 直接存 `model_calls.model_input_gzip`（一次写库、不反复 UPDATE）；`> 32 KiB` 才卸到 `model-inputs/` 并把路径写进 `model_input_path`。若大报文上传失败，只记 `observation_missing`，保留 `budget_report` 且绝不中断主循环。',
         ifRemoved:
-          '如果把 `saveModelInput()` 的上传异常直接上抛，非关键的调试预览故障就会把正在正常执行的主 Agent 任务全部打崩；反之若不做 32 KiB 分级而全塞进 PG，长会话每步上百 KiB 的请求体会迅速导致 `model_calls` 表膨胀。',
+          '如果把 `saveModelInput()` 的上传异常直接上抛，非关键的调试预览故障就会中断正在正常执行的主 Agent 任务；反之若不做 32 KiB 分级而全量存入 PG，长会话每步上百 KiB 的请求体会迅速导致 `model_calls` 表膨胀。',
         nextCall: '事后在控制台回看上下文时，由 `src/infra/checkpoints.ts:181` 的 `readModelInput()` 自动按路径或内联 `bytea` 解压读取。',
       },
       {
@@ -178,7 +178,7 @@ export const ch04ToCh06Decks: Record<string, SlideDeck> = {
           { num: 19, text: "      WHERE id=$1 AND session_id=$2 AND status='done'" },
           { num: 20, text: '    UNION ALL' },
           { num: 21, text: '    SELECT r.id,r.task,r.answer,r.parent_run_id,c.depth+1' },
-          { num: 22, text: '      FROM runs r JOIN chain c ON r.id=c.parent_run_id', highlight: true, tag: '沿父链爬', gloss: '跳过任何被撤销的旁支 Run' },
+          { num: 22, text: '      FROM runs r JOIN chain c ON r.id=c.parent_run_id', highlight: true, tag: '沿父链回溯', gloss: '跳过任何被撤销的旁支 Run' },
           { num: 23, text: "      WHERE r.session_id=$2 AND r.status='done'" },
           { num: 24, text: '  ) SELECT id,task,answer FROM chain ORDER BY depth DESC`, [headRunId, sessionId])', highlight: true, tag: '按深度排序', gloss: '最早轮次在前，最新轮次在后' },
           { num: 25, text: "  if (!result.rows.length) throw new Conflict('会话历史不可用')" },
@@ -224,7 +224,7 @@ export const ch04ToCh06Decks: Record<string, SlideDeck> = {
         lines: [
           { num: 245, text: '  return withLease(db, run, async tx => {' },
           { num: 246, text: '    let didPublish = false' },
-          { num: 247, text: "    if (status === 'done' && run.session_id && advanceSessionHead) {", highlight: true, tag: '条件发布', gloss: '仅验证通过且完成时才推进 HEAD' },
+          { num: 247, text: "    if (status === 'done' && run.session_id && advanceSessionHead) {", highlight: true, tag: '条件发布', gloss: '仅 status === done 且 publishable 时推进 HEAD' },
           { num: 248, text: '      const updated = await tx.query(`UPDATE sessions SET head_run_id=$2,revision=revision+1', highlight: true, tag: '写库推进' },
           { num: 249, text: '        WHERE id=$1 AND revision=$3 AND head_run_id IS NOT DISTINCT FROM $4' },
           { num: 250, text: '        AND EXISTS (SELECT 1 FROM runs WHERE id=$2 AND session_id=$1 AND checkpoint_path=$5)`,' },
@@ -266,7 +266,7 @@ export const ch04ToCh06Decks: Record<string, SlideDeck> = {
           },
         ],
         explain:
-          '只有任务终态为 `done` 且复核允许发布（`advanceSessionHead = true`）时，`finishLease()` 才会用 `(revision, head_run_id, checkpoint_path)` 乐观锁把 `sessions.head_run_id` 推进到当前 Run，并置 `runs.published = true`。执行撤销时，`undoSessionHead()` 锁住 `sessions` 行、确认无活跃任务，再把 `head_run_id` 拨回 `r.parent_run_id` 并递增 `revision`，原 Run 行和对象存储检查点一概不删。',
+          '只有任务终态为 `done` 且 `publishable === true`（`verification.status` 为 `passed`、`not_required` 或静态检查通过的 `unverified`，而非 `failed`）使 `advanceSessionHead = true` 时，`finishLease()` 才会用 `(revision, head_run_id, checkpoint_path)` 乐观锁把 `sessions.head_run_id` 推进到当前 Run，并置 `runs.published = true`。执行撤销时，`undoSessionHead()` 锁住 `sessions` 行、确认无活跃任务，再把 `head_run_id` 拨回 `r.parent_run_id` 并递增 `revision`，原 Run 行和对象存储检查点一概不删。',
         ifRemoved:
           '如果删掉第 249–250 行的 `revision` 与 `checkpoint_path` 核对，或删掉第 315 行的活跃任务互斥检查，就可能出现会话在执行中途被撤销后，旧任务收尾时把 `head_run_id` 错推进到过期基线上。',
         nextCall: 'API Server 后台定时器每 60 秒调用 `src/infra/checkpoints.ts:192` 的 `deleteOrphanObjects()` 清理过期中间对象。',
@@ -311,7 +311,7 @@ export const ch04ToCh06Decks: Record<string, SlideDeck> = {
         explain:
           '每步落盘都会生成新的不可变 `.json.gz`，因此需要定期清理不再被引用的中间检查点。`deleteOrphanObjects()` 用单条 SQL 锁死四重安全边界：不等于 `runs.checkpoint_path`、不属于正在运行中的当前 `lease_version`、不被 `model_calls.model_input_path` 引用、且创建时间超过 1 小时；先删对象文件再删登记行，保证中途崩溃下一次仍可重试。',
         ifRemoved:
-          '如果删掉第 194 行的 `o.lease_version<>r.lease_version` 条件，正在缓慢上传新检查点的活跃 Worker 的对象可能在切指针前被 GC 提前删掉；如果删掉第 198–199 行的“先删对象再删行”顺序，删行后崩溃就会制造永久漏网的孤儿文件。',
+          '如果删掉第 194 行的 `o.lease_version<>r.lease_version` 条件，正在缓慢上传新检查点的活跃 Worker 的对象可能在切指针前被 GC 提前删掉；如果删掉第 198–199 行的“先删对象再删行”顺序，删行后崩溃就会遗留永久无法回收的孤儿文件。',
         nextCall: 'API Server 在 `src/api/server.ts:388` 通过 60 秒 `setInterval` 自动触发本函数，存储层闭环收口。',
       },
     ],
@@ -322,13 +322,13 @@ export const ch04ToCh06Decks: Record<string, SlideDeck> = {
     label: '第 05 篇 · 源码精读',
     title: '6 步看懂上下文编译、四级降载与统一 `RunBudget`',
     subtitle:
-      '从最后一刻才序列化的 `formatToolCallMessages()` 出发，逐行追踪 `fitContextToBudget()` 的四级降载顺序、`extractSummary()` 的证据优先级、`buildModelInput()` 的 `compaction` 复用与模型摘要护栏，以及 `RunBudget` 跨父子统一计费。',
+      '从按目标协议成对序列化的 `formatToolCallMessages()` 出发，逐行追踪 `fitContextToBudget()` 的四级降载顺序、`extractSummary()` 的证据优先级、`buildModelInput()` 的 `compaction` 复用与模型摘要护栏，以及 `RunBudget` 跨父子统一计量。',
     modeNote:
       '全部行号绑定 `tiny-agent@cfd04bc`；128K 默认策略来自 `src/core/context.ts:5-8` 的 `contextDefaults`，整轮统一预算来自 `src/infra/settings.ts:21-25` 的 `budgetDefaults`。',
     slides: [
       {
         tab: '成对编译',
-        title: '`formatToolCallMessages()` 在最后一刻按目标协议成对序列化',
+        title: '`formatToolCallMessages()` 按目标协议成对序列化并参与预算重估',
         file: 'src/core/context.ts',
         lineRange: [55, 74],
         lines: [
@@ -373,7 +373,7 @@ export const ch04ToCh06Decks: Record<string, SlideDeck> = {
           },
         ],
         explain:
-          '所有裁剪、微压缩和摘要都在结构化对象 `{ conversationHistory, toolHistory }` 上执行；只有在预算确定后的最后一步，才通过 `formatToolCallMessages()` 把每条 `ToolExecution` 一次性编译成 OpenAI 或 Ollama 要求的成对消息。这样既不会留下孤立的 `tool` 回执，也能在主备模型协议或窗口不同时无损重编译。',
+          '所有裁剪、微压缩和摘要都在结构化对象副本 `{ conversationHistory, toolHistory }` 上执行，绝不直接切片拼接好的 `messages[]` 数组；在各级裁剪判断期间，`cost()`（`context.ts:142`）会反复通过 `toMessages()` / `formatToolCallMessages()` 按目标协议（OpenAI 或 Ollama）重估序列化后的精确 Token 开销，确认落入预算后再产出最终的 `messages[]` 数组。这样既不会留下孤立的 `tool` 回执，也能在主备模型协议或窗口不同时无损重编译。',
         ifRemoved:
           '如果先拼出 `messages[]` 数组再按条数截断，极易把 `assistant(tool_calls)` 截掉而留下紧随其后的 `tool` 消息，直接触发模型接口 `HTTP 400`；如果删掉第 58 行的同模型校验，主模型降级切到备用模型时会把异构模型的思考内容原样发给新模型。',
         nextCall: '`fitContextToBudget()` 在同文件 L142 通过 `toMessages()` 调用本函数计算真实序列化 Token 数。',
@@ -493,7 +493,7 @@ export const ch04ToCh06Decks: Record<string, SlideDeck> = {
         explain:
           '微压缩先把超出近期预算且超过 256 Token 的旧成功只读工具结果替换成短占位符；如果这一步已经把总 Token 压回 `trigger` 以下，第 245 行把 `toolCut` 归零，连摘要都不用做。只有仍超线时才按 `historyCut` / `toolCut` 成对切出前缀，并注意第 239 行传入 `extractSummary()` 的是**原始无损的 `input.toolHistory`**，绝不拿占位符做二次摘要。',
         ifRemoved:
-          '如果第 217 行不豁免 `result.status !== "ok"` 与写工具，早期的报错栈和改码记录会被抹成占位符，模型会反复踩同一个坑；如果第 239 行错传了微压缩后的 `toolHistory`，摘要里只会剩下无意义的 `[archived result ...]` 字符串。',
+          '如果第 217 行不豁免 `result.status !== "ok"` 与写工具，早期的报错栈和改码记录会被抹成占位符，模型会反复重复同一错误；如果第 239 行错传了微压缩后的 `toolHistory`，摘要里只会剩下无意义的 `[archived result ...]` 字符串。',
         nextCall: '第 239 行进入同文件 L101 的 `extractSummary()` 按固定优先级抽取确定性摘要。',
       },
       {
@@ -561,7 +561,7 @@ export const ch04ToCh06Decks: Record<string, SlideDeck> = {
           { num: 293, text: '  const prior = cached && cached.profile === profile && cached.summary && cached.history <= conversationHistory.length && cached.tools <= input.toolHistory.length', highlight: true, tag: '缓存命中', gloss: '窗口或策略一变即作废，重算完整原文' },
           { num: 294, text: '    ? cached : undefined' },
           { num: 295, text: '  const active = prior' },
-          { num: 296, text: '    ? { ...input, conversationHistory: conversationHistory.slice(prior.history), toolHistory: input.toolHistory.slice(prior.tools), summary: prior.summary }', highlight: true, gloss: '跳过已压缩前缀，保持后续步骤 KV 前缀不变' },
+          { num: 296, text: '    ? { ...input, conversationHistory: conversationHistory.slice(prior.history), toolHistory: input.toolHistory.slice(prior.tools), summary: prior.summary }', highlight: true, gloss: '复用已压缩摘要与游标，减少前缀抖动' },
           { num: 297, text: '    : input' },
           { num: 298, text: '  const out = fitContextToBudget(active, tools, protocol, hooks.policy, hooks.reasoningReplay)' },
           { num: null, text: '// ... 省略累加 historyCut / toolCut 与组装增量 transcriptJson（L299–L318）', dim: true },
@@ -606,7 +606,7 @@ export const ch04ToCh06Decks: Record<string, SlideDeck> = {
           },
         ],
         explain:
-          '压缩后的摘要与切片游标写入 `loopState.compaction` 随检查点落盘。下一步只要策略指纹 `profile` 未变，就直接按游标切掉旧前缀、原样复用 `prior.summary`，避免反复重算破坏 KV Cache 前缀命中。若开启 `summarizer: "model"`，会用 `extractSummary()` 先兜底，再发一次无工具、30 秒硬超时的增量摘要请求，且必须通过非空、`<= summaryTokens`、`after <= limit` 三重验收才替换。',
+          '压缩后的摘要与切片游标写入 `loopState.compaction` 随检查点落盘。下一步只要策略指纹 `profile` 未变，就直接按游标切掉旧前缀、原样复用 `prior.summary`，避免每步重算摘要引发无谓的前缀抖动（在 `systemPrompt` 与 `plan` 未变动时，更利于命中上游 Prompt Cache）。若开启 `summarizer: "model"`，会用 `extractSummary()` 先兜底，再发一次无工具、30 秒硬超时的增量摘要请求，且必须通过非空、`<= summaryTokens`、`after <= limit` 三重验收才替换。',
         ifRemoved:
           '如果删掉第 293 行的 `cached.profile === profile` 校验，主模型 128K 降级切到 8K 备用模型时会复用 4,096 Token 的超大旧摘要，立刻导致 8K 窗口溢出；如果删掉第 326 行的三连验收，模型摘要超长或返回空串就会直接把主请求打成超窗错误。',
         nextCall: '每次主调用、摘要调用与子 Agent 调用的消耗最终都会汇入 `src/core/budget.ts:9` 的 `RunBudget`。',
@@ -664,7 +664,7 @@ export const ch04ToCh06Decks: Record<string, SlideDeck> = {
             kind: 'persisted',
             entries: [
               { key: 'runs.elapsed_ms', from: '0', value: '每次 commitCheckpoint() 用 GREATEST 持久化', changed: true },
-              { key: 'child_runs 账单恢复', from: '中断前子调用', value: '接管时经 reconcile() 计回同一预算', changed: true },
+              { key: 'child_runs 用量恢复', from: '中断前子调用', value: '接管时经 reconcile() 计回同一预算', changed: true },
             ],
           },
         ],
@@ -731,7 +731,7 @@ export const ch04ToCh06Decks: Record<string, SlideDeck> = {
           },
         ],
         explain:
-          '同一 Worker 进程内的主任务与子 Agent 共享同一个 `RouteBreaker`：收到 `Retry-After`（秒数或 RFC 9110 UTC 时间）立即按该值冷却（封顶 120 秒）；未带头时连续 2 次 429/503 触发 30 秒起跳的指数退避并叠加 ±15% 抖动。每次变更都会递增单调 `version`，确保更早发出但慢返回的 200 不会把新挂上的冷却牌擦掉。',
+          '同一 Worker 进程内的主任务与子 Agent 共享同一个 `RouteBreaker`：收到 `Retry-After`（秒数或 RFC 9110 UTC 时间）立即按该值冷却（封顶 120 秒）；未带头时连续 2 次 429/503 触发 30 秒起跳的指数退避并叠加 ±15% 抖动。每次变更都会递增单调 `version`，确保更早发出但慢返回的 200 不会把新写入的冷却状态清除。',
         ifRemoved:
           '如果删掉第 133 行的版本号比对，高并发下早发出的慢请求成功返回时会立刻清空刚因 429 建立的冷却记录，导致后续所有并发任务再次冲向已限流的上游端点。',
         nextCall: '`createModelRouter()` 在同文件 L211 的循环内调用 `select()`、`snapshot()`、`recordSuccess()` 与 `recordBusy()`。',
@@ -743,10 +743,10 @@ export const ch04ToCh06Decks: Record<string, SlideDeck> = {
         lineRange: [211, 269],
         lines: [
           { num: 211, text: '    while (httpTries < 2) {', highlight: true, tag: '上限 2 次', gloss: '单步最多发起 2 次真实 HTTP 请求' },
-          { num: null, text: '// ... 省略筛选剩余候选与全员冷却抛 RouteCoolingError（L212–L235）', dim: true },
+          { num: null, text: '// ... 省略筛选剩余候选与全冷分支（httpTries===0 抛 RouteCoolingError，否则重抛 lastError）（L212–L235）', dim: true },
           { num: 236, text: '      const send: typeof fetch = async (url, init) => {' },
           { num: 237, text: '        const cooling = hooks.breaker?.cooldownRemaining(model) ?? 0', highlight: true, tag: '发前核冷' },
-          { num: 238, text: '        if (cooling > 0) throw new RouteCoolingError(cooling)', highlight: true, tag: '拦截发射', gloss: '编译上下文期间被旁路拉黑时 0 槽位跳过' },
+          { num: 238, text: '        if (cooling > 0) throw new RouteCoolingError(cooling)', highlight: true, tag: '拦截发射', gloss: '编译上下文期间被旁路标记冷却时 0 槽位跳过' },
           { num: 239, text: '        signal.throwIfAborted()' },
           { num: 240, text: '        // Reserve only requests that passed the last cooldown check.' },
           { num: 241, text: '        await hooks.onRequest?.()', highlight: true, tag: '预占预算', gloss: '确认真要发网后才扣 RunBudget 槽位' },
@@ -790,7 +790,7 @@ export const ch04ToCh06Decks: Record<string, SlideDeck> = {
           },
         ],
         explain:
-          '路由器在真正发出 `request(url, init)` 前做第二次冷却检查，**确认放行后才调用 `hooks.onRequest()` 扣除 `RunBudget` 槽位**；若在编译上下文的几十毫秒内候选刚被并发任务拉入冷却，直接 0 槽位跳过。只有明确 `HTTP 429 / 503` 或发前命中冷却允许切到下一个候选，其余任何认证错、参数错、超时或 `HTTP 200` 中途断流都立刻终止。',
+          '路由器在真正发出 `request(url, init)` 前做第二次冷却检查，**确认放行后才调用 `hooks.onRequest()` 扣除 `RunBudget` 槽位**；若在编译上下文的几十毫秒内候选刚被并发任务标记为冷却，直接 0 槽位跳过。只有明确 `HTTP 429 / 503` 或发前命中冷却允许切到下一个候选，其余任何认证错、参数错、超时或 `HTTP 200` 中途断流都立刻终止。',
         ifRemoved:
           '如果把 `onRequest()` 放在冷却检查之前，冷却跳过的候选会白白消耗整轮 `maxTotalCalls` 预算；如果放宽第 268 行允许 200 断流后切换，前端就会把两个不同模型的半截流式输出拼在一起。',
         nextCall: '切到第二个候选时，回调 `src/llm/gateway.ts:227` 重新计算目标模型的 `targetPolicy()` 并重编译上下文。',
@@ -866,7 +866,7 @@ export const ch04ToCh06Decks: Record<string, SlideDeck> = {
           { num: 131, text: "          if (err) return cb(err, '', 4)" },
           { num: 132, text: '          const list = Array.isArray(addresses) ? addresses : []' },
           { num: 133, text: "          if (!list.length) return cb(new Error('Remote model endpoint DNS lookup returned no addresses.'), '', 4)" },
-          { num: 134, text: '          if (list.some(entry => isPrivateOrReservedIp(entry.address))) {', highlight: true, tag: '拦截私网', gloss: '任意一条 A/AAAA 命中内网/回环/元数据即掐断' },
+          { num: 134, text: '          if (list.some(entry => isPrivateOrReservedIp(entry.address))) {', highlight: true, tag: '拦截私网', gloss: '任意一条 A/AAAA 命中内网/回环/元数据即拒连' },
           { num: 135, text: "            return cb(new Error('Remote model endpoint resolved to a private or link-local IP address.'), '', 4)" },
           { num: 136, text: '          }' },
           { num: 137, text: '          if (options.all) return (cb as unknown as (e: null, a: LookupAddress[]) => void)(null, list)' },
@@ -894,7 +894,7 @@ export const ch04ToCh06Decks: Record<string, SlideDeck> = {
           },
         ],
         explain:
-          '如果只先查一次 DNS 再调普通 `fetch`，攻击者可以用极短 TTL 的域名在两次查询之间切换解析结果（DNS Rebinding）溜进内网或云主机元数据地址 `169.254.169.254`。`pinnedHttpsFetch()` 直接接管 `https.request` 建连时的 `lookup` 回调，在真正建立 TCP 连接的那一刻筛查全部解析地址，同时禁用 3xx 跳转与非 `identity` 压缩编码。',
+          '如果只先查一次 DNS 再调普通 `fetch`，攻击者可以用极短 TTL 的域名在两次查询之间切换解析结果（DNS Rebinding）访问内网或云主机元数据地址 `169.254.169.254`。`pinnedHttpsFetch()` 直接接管 `https.request` 建连时的 `lookup` 回调，在真正建立 TCP 连接的那一刻筛查全部解析地址，同时禁用 3xx 跳转与非 `identity` 压缩编码。',
         ifRemoved:
           '如果删掉第 129–140 行的拨号期 `lookup` 钩子或第 143 行的 3xx 拦截，白名单内的受控跳转或 DNS 重绑定就能把服务器请求导向内网服务或云元数据接口；删掉第 122 行的 `identity` 则可能被极高压缩比的响应绕过 1 MiB 流式体积上限。',
         nextCall: '发出的请求交由 `src/llm/model.ts:64` 的 `requestModel()` 套上三段式超时护栏。',
@@ -946,7 +946,7 @@ export const ch04ToCh06Decks: Record<string, SlideDeck> = {
           },
         ],
         explain:
-          '单一长超时会导致黑洞连接干等几分钟，单一短超时又会误杀长代码或深度推理输出。`createTryTimeout()` 把等待拆成三段：发出请求先启 `ttftMs`（30s），每收到一个非空流式分片就调用 `touch()` 把阶段定时器切换并重置为 `idleMs`（15s），外层再用 `totalMs`（300s）叠加父取消信号兜底，且故意在 `wire` 请求日志写完后才开始计时。',
+          '单一长超时会导致无响应的半开连接空等数分钟，单一短超时又会误中断长代码或深度推理输出。`createTryTimeout()` 把等待拆成三段：发出请求先启 `ttftMs`（30s），每收到一个非空流式分片就调用 `touch()` 把阶段定时器切换并重置为 `idleMs`（15s），外层再用 `totalMs`（300s）叠加父取消信号兜底，且故意在 `wire` 请求日志写完后才开始计时。',
         ifRemoved:
           '如果删掉 `ttftMs` 与 `idleMs` 只留 300s 总超时，上游半开连接卡死时用户与 Worker 槽位要空等整整 5 分钟；如果删掉第 57–60 行的 `clear()`，每次正常完成都会在事件循环里残留未销毁的定时器句柄。',
         nextCall: 'OpenAI 兼容流式响应进入 `src/llm/openai-stream.ts:82` 的 `readOpenAIStream()` 逐帧解析与计费。',
@@ -965,7 +965,7 @@ export const ch04ToCh06Decks: Record<string, SlideDeck> = {
           { num: null, text: '// ... 省略 error 事件与 frame Zod 校验（L189–L216）', dim: true },
           { num: 217, text: "      if (finishReason === 'length' || finishReason === 'content_filter') {", highlight: true, tag: '拦截截断' },
           { num: 218, text: '        // Continue reading only trailing usage/done frames so billed tokens on truncated streams are still captured.' },
-          { num: 219, text: "        deferredError ??= new Error('OpenAI-compatible response was incomplete.')", highlight: true, gloss: '延迟抛错，继续吃掉末尾 usage 帧' },
+          { num: 219, text: "        deferredError ??= new Error('OpenAI-compatible response was incomplete.')", highlight: true, gloss: '延迟抛错，继续消费末尾 usage 帧' },
           { num: 220, text: '        continue' },
           { num: 221, text: '      }' },
           { num: null, text: '// ... 省略 tool_calls 增量拼接与 16 KiB 参数上限检查（L222–L235）', dim: true },
@@ -996,14 +996,14 @@ export const ch04ToCh06Decks: Record<string, SlideDeck> = {
             entries: [
               { key: 'cached_tokens', value: 'prompt_tokens_details.cached_tokens ?? cache_read_input_tokens' },
               { key: 'reasoning_tokens', value: 'completion_tokens_details.reasoning_tokens' },
-              { key: 'length 截断流', value: '先收尾部 usage 记账，再在 [DONE] / finally 抛错', tone: 'danger' },
+              { key: 'length 截断流', value: '先收尾部 usage 计量，再在 [DONE] / finally 抛错', tone: 'danger' },
             ],
           },
         ],
         explain:
           'OpenAI 兼容 SSE 把最终 `usage` 放在 `finish_reason` 之后的尾部帧里。如果遇到 `finish_reason === "length"` 或工具参数超长就立刻 `throw`，已经花掉的 Token 就会漏计进 `RunBudget` 与 `model_calls`。因此代码先记录 `deferredError` 并继续消费尾部 `usage` 帧，在流结束后既扣费又拒收不完整输出；同时优先消费原生 `reasoning_content` / `reasoning`，否则交由 `createThinkSplitter()` 只在开头遇到 `<think>` 时分流思考块。',
         ifRemoved:
-          '如果第 219 行改为当场 `throw` 而不是延迟抛错，每次模型输出撞上长度上限都会跳过最后的 `usage` 帧，导致 `RunBudget` 与数据库账单漏计大量 Token；如果删掉 `createThinkSplitter()` 的开头限定，模型在解释代码里的 `"<think>"` 字面量时会被误删正文。',
+          '如果第 219 行改为当场 `throw` 而不是延迟抛错，每次模型输出撞上长度上限都会跳过最后的 `usage` 帧，导致 `RunBudget` 与数据库用量记录漏计大量 Token；如果删掉 `createThinkSplitter()` 的开头限定，模型在解释代码里的 `"<think>"` 字面量时会被误删正文。',
         nextCall: '解析后的决策与 `ReasoningBlock` 返回给 `src/worker/worker.ts:212` 记入 `model_calls` 并交回 `runAgentLoop()`。',
       },
     ],

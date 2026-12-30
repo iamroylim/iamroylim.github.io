@@ -29,15 +29,15 @@
 
   <!-- Left: L0-L3 -->
   <rect x="32" y="58" width="530" height="218" rx="10" fill="#faf9f6" stroke="#d4d4d0" />
-  <text x="50" y="84" class="sans h2">L0–L3 隔离阶梯（全部剥离 Worker 业务密钥与内网直连权限）</text>
+  <text x="50" y="84" class="sans h2">L0–L3 分层隔离边界（按工具风险逐级收紧隔离强度）</text>
   <rect x="50" y="98" width="494" height="32" rx="6" fill="#ffffff" stroke="#e5e5e0" />
-  <text x="64" y="119" class="mono sub">L0 零沙箱    · 纯问答/检索/load_skill（不登记 sandbox_id）</text>
+  <text x="64" y="119" class="mono sub">L0 进程内    · 仅路径/大小校验，无 OS 隔离（files.ts / worker）</text>
   <rect x="50" y="138" width="494" height="32" rx="6" fill="#ffffff" stroke="#e5e5e0" />
-  <text x="64" y="159" class="mono sub">L1 进程+WASM · tool-process.ts (env:{}) + QuickJS (8MiB/200ms)</text>
+  <text x="64" y="159" class="mono sub">L1 进程+WASM · env:{} 清凭据（无 OS 网络/FS 隔离）+ QuickJS</text>
   <rect x="50" y="178" width="494" height="32" rx="6" fill="#ffffff" stroke="#e5e5e0" />
-  <text x="64" y="199" class="mono sub">L2 OS 沙箱   · project-check.ts (bwrap.ts / seatbelt.ts + --permission)</text>
+  <text x="64" y="199" class="mono sub">L2 OS 沙箱   · Seatbelt / bwrap + --permission（OS 级 FS+禁网）</text>
   <rect x="50" y="218" width="494" height="32" rx="6" fill="#ffffff" stroke="#e5e5e0" />
-  <text x="64" y="239" class="mono sub">L3 MicroVM   · firecracker.ts (KVM 独立内核 · vsock:5000)</text>
+  <text x="64" y="239" class="mono sub">L3 MicroVM   · firecracker.ts KVM 独立内核（仅单文件 runShell）</text>
 
   <!-- Right: Lease binding & verification -->
   <rect x="588" y="58" width="340" height="218" rx="10" fill="#1a1a19" />

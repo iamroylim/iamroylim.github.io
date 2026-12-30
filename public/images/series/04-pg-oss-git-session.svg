@@ -33,7 +33,7 @@
   <line x1="48" y1="92" x2="264" y2="92" stroke="#e5e5e0" />
   <text x="48" y="114" class="mono sub">id:          sess-01</text>
   <text x="48" y="135" class="mono sub" fill="#0081f2" font-weight="600">head_run_id: run-3</text>
-  <text x="48" y="156" class="mono sub">revision:    3  (乐观锁)</text>
+  <text x="48" y="156" class="mono sub">revision:    4  (乐观锁)</text>
   <rect x="48" y="172" width="216" height="64" rx="7" fill="#ffffff" stroke="#d4d4d0" />
   <text x="60" y="192" class="mono tag" fill="#1a1a1a">initial_files (只读基线)</text>
   <text x="60" y="210" class="sans muted">新建会话写入一次，终身只读</text>

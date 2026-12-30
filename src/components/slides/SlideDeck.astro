@@ -86,9 +86,12 @@ const prepareLines = (lines: SlideDeck['slides'][number]['lines']) => {
     {deck.slides.map((slide, i) => (
       <button
         type="button"
+        id={`${deck.id}-tab-${i}`}
         class:list={['td-step-tab', i === 0 ? 'is-active' : null]}
         role="tab"
         aria-selected={i === 0 ? 'true' : 'false'}
+        aria-controls={`${deck.id}-panel-${i}`}
+        tabindex={i === 0 ? '0' : '-1'}
         data-td-goto={i}
       >
         <span class="td-step-num">{String(i + 1).padStart(2, '0')}</span>
@@ -106,9 +109,10 @@ const prepareLines = (lines: SlideDeck['slides'][number]['lines']) => {
           : `L${slide.lineRange[0]}–L${slide.lineRange[1]}`;
       return (
         <article
+          id={`${deck.id}-panel-${i}`}
           class:list={['td-panel', i === 0 ? 'is-active' : null]}
           role="tabpanel"
-          aria-label={`讲解 ${i + 1}：${slide.title}`}
+          aria-labelledby={`${deck.id}-tab-${i}`}
           data-td-panel={i}
         >
           <div class="td-panel-head">

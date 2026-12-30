@@ -61,11 +61,11 @@ for (const deck of decks) {
       if (prevNum !== null && line.num !== prevNum + 1) {
         errors.push(`${deck.id}[${si}] ${slide.file}: silent jump L${prevNum} -> L${line.num} (add { num: null, dim: true } omission note)`);
       }
-      const actual = srcLines[line.num - 1].trim();
-      const shown = line.text.trim();
+      const actual = srcLines[line.num - 1];
+      const shown = line.text;
       if (actual !== shown) {
         errors.push(
-          `${deck.id}[${si}] ${slide.file}:L${line.num} mismatch:\n  shown : ${shown}\n  actual: ${actual}`,
+          `${deck.id}[${si}] ${slide.file}:L${line.num} mismatch:\n  shown : ${JSON.stringify(shown)}\n  actual: ${JSON.stringify(actual)}`,
         );
       }
       prevNum = line.num;

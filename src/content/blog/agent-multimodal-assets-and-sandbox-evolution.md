@@ -26,18 +26,18 @@ seriesStage: 卷三 · 沙箱与演进
 - **Worker 进程自身持有全部敏感凭据**：`TINY_PG_URL`、`TINY_S3_SECRET`、`TINY_REDIS_URL`、`OPENAI_API_KEY` 都在 Worker 环境变量或挂载密钥里；
 - **Worker 与核心基础设施处于同一内网**：Worker 可以直连 PostgreSQL、Redis 和对象存储。只要不可信项目里的测试脚本或依赖代码执行一次读取环境变量或内网探测，所有租户数据和凭据就会暴露。
 
-因此沙箱设计的第一条硬约束非常明确：**持有数据库/对象存储凭据的 Worker，与执行不可信代码的沙箱必须拆成不同信任域**——沙箱内清空环境变量、限制文件系统读写边界、阻断默认网络出口，且执行完毕立即销毁，结果经 Worker 校验后再落盘。
+因此针对执行不可信代码与命令的场景，沙箱设计的第一条硬约束非常明确：**持有数据库/对象存储凭据的 Worker，与执行不可信测试或 Shell 的环境必须拆成不同信任域**——在高风险执行层清空环境变量、限制文件系统读写边界、阻断默认网络出口，且执行完毕立即销毁，结果经 Worker 校验后再落盘。而在 `tiny-agent` 中，不同工具按风险分别落在 L0–L3 四个隔离等级，**并非 L0–L3 每一层都施加了相同的凭据清空与 OS 级网络/文件系统隔离**。
 
 ## 二、`tiny-agent` 的 L0–L3 分层隔离实现
 
-不是所有动作都需要百毫秒级的虚拟机冷启动。`tiny-agent@cfd04bc` 按工具风险把执行环境拆成 4 级：
+不是所有动作都需要百毫秒级的虚拟机冷启动。`tiny-agent@cfd04bc` 按工具风险把执行环境拆成 4 个实际隔离等级：
 
-| 隔离等级 | 真实实现文件 | 核心约束机制 | 典型启动开销 | 适用工具 |
+| 隔离等级 | 真实实现文件 | 真实隔离边界与约束机制 | 典型启动开销 | 适用工具 |
 | :--- | :--- | :--- | :--- | :--- |
-| **L0 · 零沙箱** | [`src/worker/worker.ts`](https://github.com/iamroylim/tiny-agent/blob/cfd04bc0cc1f4be0e529c23249027e76d45e0421/src/worker/worker.ts) | 不创建子进程，也不向 `run_leases` 登记 `sandbox_id` | 0 ms | 纯文本回复、知识检索、`load_skill`、`update_plan` |
-| **L1 · 空环境进程 + QuickJS WASM** | [`src/sandbox/tool-process.ts`](https://github.com/iamroylim/tiny-agent/blob/cfd04bc0cc1f4be0e529c23249027e76d45e0421/src/sandbox/tool-process.ts)、[`src/sandbox/js-check-client.ts`](https://github.com/iamroylim/tiny-agent/blob/cfd04bc0cc1f4be0e529c23249027e76d45e0421/src/sandbox/js-check-client.ts)、[`src/sandbox/js-check-server.ts`](https://github.com/iamroylim/tiny-agent/blob/cfd04bc0cc1f4be0e529c23249027e76d45e0421/src/sandbox/js-check-server.ts) | `fork('--tool-process', { env: {}, execArgv: [] })` + v8 IPC 传统一 `files: ProjectFiles`；`check_js` 经 MCP stdio 启动独立 QuickJS WASM（8 MiB 堆、256 KiB 栈、200 ms 中断、无 `fs`/联网） | 几毫秒 | `list_files`、`read_file`、`search_files`、`diff_files`、`edit_file`、`write_file`、`delete_file`、`rename_file`、`check_js` |
-| **L2 · OS 级沙箱 + Node 权限模型** | [`src/sandbox/project-check.ts`](https://github.com/iamroylim/tiny-agent/blob/cfd04bc0cc1f4be0e529c23249027e76d45e0421/src/sandbox/project-check.ts)、[`src/sandbox/bwrap.ts`](https://github.com/iamroylim/tiny-agent/blob/cfd04bc0cc1f4be0e529c23249027e76d45e0421/src/sandbox/bwrap.ts)、[`src/sandbox/seatbelt.ts`](https://github.com/iamroylim/tiny-agent/blob/cfd04bc0cc1f4be0e529c23249027e76d45e0421/src/sandbox/seatbelt.ts) | macOS `sandbox-exec`（Seatbelt）或 Linux `bwrap --unshare-all --die-with-parent --new-session --clearenv`，叠加 Node 24 `--permission` 锁定读写路径并禁网；无可用后端直接抛 `ProjectSandboxUnavailableError` | 十几毫秒 | `run_project_check`（`test` / `typecheck` / `syntax`）及经审批的 `run_shell`（`seatbelt` / `bwrap`） |
-| **L3 · Firecracker MicroVM** | [`src/sandbox/firecracker.ts`](https://github.com/iamroylim/tiny-agent/blob/cfd04bc0cc1f4be0e529c23249027e76d45e0421/src/sandbox/firecracker.ts)、[`src/sandbox/shell-sandbox.ts`](https://github.com/iamroylim/tiny-agent/blob/cfd04bc0cc1f4be0e529c23249027e76d45e0421/src/sandbox/shell-sandbox.ts) | 基于 Linux KVM 的独立客体内核微型虚拟机；宿主机经受限控制脚本拉起，仅通过 `vsock`（port `5000`）交换有界 JSON 帧（256 KiB 上限），`finally` 强制 `stop` | 百毫秒级 | 生产多租户或不可信第三方代码的显式 `TINY_SANDBOX_PROVIDER=firecracker` |
+| **L0 · 进程内执行（无 OS 隔离）** | [`src/worker/worker.ts`](https://github.com/iamroylim/tiny-agent/blob/cfd04bc0cc1f4be0e529c23249027e76d45e0421/src/worker/worker.ts)、[`src/domains/project/files.ts`](https://github.com/iamroylim/tiny-agent/blob/cfd04bc0cc1f4be0e529c23249027e76d45e0421/src/domains/project/files.ts) | 直接运行在 Worker 进程内，仅做路径、编码与体积校验（如 `projectFilesSchema` / `isFilePath`），**无子进程或 OS 隔离**，也不向 `run_leases` 登记 `sandbox_id` | 0 ms | 纯文本回复、知识检索、`load_skill`、`update_plan`、变更提案校验等不执行用户代码的进程内操作 |
+| **L1 · 空环境进程 + QuickJS WASM** | [`src/sandbox/tool-process.ts`](https://github.com/iamroylim/tiny-agent/blob/cfd04bc0cc1f4be0e529c23249027e76d45e0421/src/sandbox/tool-process.ts)、[`src/sandbox/js-check-client.ts`](https://github.com/iamroylim/tiny-agent/blob/cfd04bc0cc1f4be0e529c23249027e76d45e0421/src/sandbox/js-check-client.ts)、[`src/sandbox/js-check-server.ts`](https://github.com/iamroylim/tiny-agent/blob/cfd04bc0cc1f4be0e529c23249027e76d45e0421/src/sandbox/js-check-server.ts) | `fork('--tool-process', { env: {}, execArgv: [] })` 清空 Worker `process.env` 凭据并经 v8 IPC 传递 `files: ProjectFiles`，但**单独的 Node 子进程不增加 OS 级网络或文件系统命名空间隔离**；仅在 `check_js` 时再经 MCP stdio 启动独立 QuickJS WASM（8 MiB 堆、256 KiB 栈、200 ms 中断、无 `fs`/联网）隔离求值同步 JS | 几毫秒 | `list_files`、`read_file`、`search_files`、`diff_files`、`edit_file`、`write_file`、`delete_file`、`rename_file`（均在内存中操作 `ProjectFiles`）、`check_js`（QuickJS WASM） |
+| **L2 · OS 级沙箱 + Node 权限模型** | [`src/sandbox/project-check.ts`](https://github.com/iamroylim/tiny-agent/blob/cfd04bc0cc1f4be0e529c23249027e76d45e0421/src/sandbox/project-check.ts)、[`src/sandbox/shell-sandbox.ts`](https://github.com/iamroylim/tiny-agent/blob/cfd04bc0cc1f4be0e529c23249027e76d45e0421/src/sandbox/shell-sandbox.ts)、[`src/sandbox/bwrap.ts`](https://github.com/iamroylim/tiny-agent/blob/cfd04bc0cc1f4be0e529c23249027e76d45e0421/src/sandbox/bwrap.ts)、[`src/sandbox/seatbelt.ts`](https://github.com/iamroylim/tiny-agent/blob/cfd04bc0cc1f4be0e529c23249027e76d45e0421/src/sandbox/seatbelt.ts) | **实施 OS 级文件系统与网络隔离**：`project-check.ts` 强制走 macOS `sandbox-exec`（`seatbelt+node-permission`）或 Linux `bwrap --unshare-all --die-with-parent --new-session --clearenv`（`bwrap+node-permission`），叠加 Node 24 `--permission` 锁定读写路径并禁网，无可用后端直接抛 `ProjectSandboxUnavailableError`；`shell-sandbox.ts` 的 `runShell` 与多文件 `runProjectShell` 同样通过 Seatbelt / Bubblewrap 施加 OS 级隔离 | 十几毫秒 | `run_project_check`（`test` / `typecheck` / `syntax`）及经审批的 `run_shell`（单文件 `runShell` 与多文件 `runProjectShell` 均支持 `seatbelt` / `bwrap`） |
+| **L3 · Firecracker MicroVM** | [`src/sandbox/firecracker.ts`](https://github.com/iamroylim/tiny-agent/blob/cfd04bc0cc1f4be0e529c23249027e76d45e0421/src/sandbox/firecracker.ts)、[`src/sandbox/shell-sandbox.ts`](https://github.com/iamroylim/tiny-agent/blob/cfd04bc0cc1f4be0e529c23249027e76d45e0421/src/sandbox/shell-sandbox.ts) | 基于 Linux KVM 的硬件虚拟化独立客体内核微型虚拟机；宿主机经受限控制脚本拉起，仅通过 `vsock`（port `5000`）交换有界 JSON 帧（256 KiB 上限），`finally` 强制 `stop` | 百毫秒级 | 显式设置 `TINY_SANDBOX_PROVIDER=firecracker` 时的**单文件 `runShell`**（[`shell-sandbox.ts:32, 70-78`](https://github.com/iamroylim/tiny-agent/blob/cfd04bc0cc1f4be0e529c23249027e76d45e0421/src/sandbox/shell-sandbox.ts#L31-L81) 中 `runProject: undefined`）；**多文件 `runProjectShell` 当前仅支持 `seatbelt` 与 `bwrap`，尚不支持 Firecracker** |
 
 > **为什么多租户生产环境仍需从 L2 容器/命名空间演进到 L3 Firecracker MicroVM？**
 > 普通容器和 Linux namespace 共享同一份宿主机内核，一旦不可信代码触发内核提权漏洞就可能越权访问宿主机或其他租户。Firecracker MicroVM 为每次执行提供独立的硬件虚拟化边界与精简客体内核，同时把启动耗时控制在百毫秒级。
@@ -47,7 +47,7 @@ seriesStage: 卷三 · 沙箱与演进
 1. **`tool-process.ts` 的干净 IPC 与 `(runId, leaseVersion, callId)` 幂等去重**：
    `startToolProcess()` 把整个工作区统一序列化为 `files: ProjectFiles`（v8 `serialize` 上限 10 MiB、请求超时 8 秒、并发在途上限 16）。子进程内维护最多 256 条内存回执缓存：遇到更旧的 `leaseVersion` 直接抛 `Stale leaseVersion.`；遇到同一 `callId` 时用 `isDeepStrictEqual(hit.input, input)` 严格比对入参，参数被改过则拒绝复用。
 2. **`project-check.ts` 堵住三个“假通过”漏洞**：
-   - **空测试文件假通过**：`runProjectCheck()` 在 `kind === 'test'` 时往只读临时目录 `meta` 写入自定义 `reporter.mjs` 并嵌入随机 UUID 标记 `__TINY_TEST_SUMMARY_<uuid>__:`，只在 `exitCode === 0 && realTests > 0 && realPassed > 0 && failed === 0 && cancelled === 0` 时才判 `passed: true`，防止零断言文件骗过退出码；
+   - **空测试文件假通过**：`runProjectCheck()` 在 `kind === 'test'` 时往只读临时目录 `meta` 写入自定义 `reporter.mjs` 并嵌入随机 UUID 标记 `__TINY_TEST_SUMMARY_<uuid>__:`，只在 `exitCode === 0 && realTests > 0 && realPassed > 0 && failed === 0 && cancelled === 0` 时才判 `passed: true`，防止零断言文件仅凭退出码 0 误判为通过；
    - **`tsconfig.json` 越界逃逸**：`resolveProjectCompilerOptions()` 用 TypeScript 自带 JSONC 解析器读取配置，仅放行白名单 `safeCompilerOptionKeys`，显式拒绝 `extends`、`references` 以及指向工作区之外的 `baseUrl` 或 `paths`；
    - **硬容器里的 `bwrap` 兼容**：`src/sandbox/bwrap.ts:13-44` 启动探针会先试挂载 `--proc /proc`，在受限容器屏蔽 procfs 子路径时自动退到不挂 `/proc` 的最小沙箱参数，依然保持 `--unshare-all --clearenv`。
 3. **可选宿主机 NAS 缓存边界**：
@@ -95,7 +95,7 @@ SELECT l.run_id, l.lease_version, l.worker, l.sandbox_id, l.sandbox_bound_at
 
 ## 四、独立防篡改验证：`verifyProjectState()` 如何拦住删测、弱测与虚假完成？
 
-代码在沙箱里跑完，还不代表改动真的正确。在 `project` 模式下，模型输出最终回答前，[`src/worker/worker.ts:448-484`](https://github.com/iamroylim/tiny-agent/blob/cfd04bc0cc1f4be0e529c23249027e76d45e0421/src/worker/worker.ts#L448-L484) 通过 `beforeFinish` 钩子触发 [`src/domains/project/verify.ts`](https://github.com/iamroylim/tiny-agent/blob/cfd04bc0cc1f4be0e529c23249027e76d45e0421/src/domains/project/verify.ts) 的 `verifyProjectState()`，专门封堵四类常见作弊或误判：
+代码在沙箱里跑完，还不代表改动真的正确。在 `project` 模式下，模型输出最终回答前，[`src/worker/worker.ts:478-514`](https://github.com/iamroylim/tiny-agent/blob/cfd04bc0cc1f4be0e529c23249027e76d45e0421/src/worker/worker.ts#L478-L514) 通过 `beforeFinish` 钩子触发 [`src/domains/project/verify.ts`](https://github.com/iamroylim/tiny-agent/blob/cfd04bc0cc1f4be0e529c23249027e76d45e0421/src/domains/project/verify.ts) 的 `verifyProjectState()`，专门拦截四类常见测试绕过或误判：
 
 1. **绕过模型工具上限全量扫描**：模型调 `run_project_check` 默认有 50/100 文件上限，但 `verifyProjectState()` 调用 `discoverProjectTargets(..., Infinity)` 检查全工作区测试与 TypeScript 文件；
 2. **拦截删除基线测试（L88–L93）**：只要初始工作区存在测试文件且候选工作区删除了其中任意一个，直接判定 `baseline_tests` 失败；
@@ -143,4 +143,4 @@ npm run experiment -- sandbox     # 验证 QuickJS WASM 死循环中断、堆/�
 
 ---
 
-单 Agent 的大脑、状态机、网关、记忆边界与隔离执行已经全部落位。收官的第 09 篇聚焦生产落地的最后三件事：**什么时候该派发只读子 Agent 并行查证？怎样依靠 14 张表透视、7 断点单步调试与 `SAVEPOINT` 观测隔离快速排障？以及如何用 20 项故障实验和不可变夹具编码评测验证整套系统？**
+单 Agent 的模型决策、状态机、网关、记忆边界与隔离执行已经全部落位。收官的第 09 篇聚焦生产落地的最后三件事：**什么时候该派发只读子 Agent 并行查证？怎样依靠 14 张表透视、7 断点单步调试与 `SAVEPOINT` 观测隔离快速排障？以及如何用 20 项故障实验和不可变夹具编码评测验证整套系统？**

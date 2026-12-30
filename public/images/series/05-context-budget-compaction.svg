@@ -28,7 +28,7 @@
   <rect x="32" y="64" width="896" height="66" rx="10" fill="#f4f3ef" stroke="#d4d4d0" />
   <!-- Cold prefix -->
   <rect x="34" y="66" width="218" height="62" rx="8" fill="#1a1a19" />
-  <text x="143" y="92" text-anchor="middle" class="sans tag" fill="#ffffff">冷前缀（高 KV 命中）</text>
+  <text x="143" y="92" text-anchor="middle" class="sans tag" fill="#ffffff">稳定前缀区（利于缓存）</text>
   <text x="143" y="112" text-anchor="middle" class="mono muted" fill="#a3a3a3">systemPrompt + tools Schema</text>
   <!-- Append only -->
   <rect x="256" y="66" width="328" height="62" rx="6" fill="#eff6ff" stroke="#93c5fd" />
@@ -52,7 +52,7 @@
   <rect x="572" y="146" width="216" height="24" rx="12" fill="#fef2f2" stroke="#fca5a5" />
   <text x="680" y="162" text-anchor="middle" class="mono tag" fill="#b91c1c">90% 触发线 trigger：98,611 tok</text>
 
-  <text x="32" y="162" class="sans sub">contextDefaults (128K)：limit = 109,568 · 整轮冻结冷前缀，避免每步击穿 KV Cache</text>
+  <text x="32" y="162" class="sans sub">contextDefaults (128K)：limit = 109,568 · 冻结基线配置与摘要游标，减少无谓前缀抖动</text>
 
   <line x1="32" y1="194" x2="928" y2="194" stroke="#eceae4" />
 
@@ -63,41 +63,42 @@
   <rect x="32" y="248" width="204" height="172" rx="10" fill="#faf9f6" stroke="#d4d4d0" />
   <rect x="46" y="262" width="64" height="22" rx="11" fill="#e5e5e0" />
   <text x="78" y="277" text-anchor="middle" class="mono tag" fill="#1a1a1a">TIER 1</text>
-  <text x="46" y="306" class="sans h2">参考封顶 + 剥旧思考</text>
-  <text x="46" y="328" class="sans sub">先将 projectReferences</text>
-  <text x="46" y="346" class="sans sub">封顶于 limit/5；再优先</text>
-  <text x="46" y="364" class="sans sub">删旧工具步回传思考</text>
-  <text x="46" y="388" class="mono muted">report.reasoningPruned</text>
+  <text x="46" y="306" class="sans h2">projectReferences 封顶</text>
+  <text x="46" y="328" class="sans sub">项目说明与 Skill 元数据</text>
+  <text x="46" y="346" class="sans sub">封顶于 min(trigger, +limit/5)</text>
+  <text x="46" y="364" class="sans muted" fill="#047857">✓ 压回 ≤ trigger 即止</text>
+  <text x="46" y="388" class="mono muted">projectReferencesCut</text>
 
   <!-- Tier 2 -->
   <rect x="262" y="248" width="204" height="172" rx="10" fill="#faf9f6" stroke="#d4d4d0" />
   <rect x="276" y="262" width="64" height="22" rx="11" fill="#dbeafe" />
   <text x="308" y="277" text-anchor="middle" class="mono tag" fill="#1d4ed8">TIER 2</text>
-  <text x="276" y="306" class="sans h2">截断低排名检索资料</text>
-  <text x="276" y="328" class="sans sub">按相关性排名截断</text>
-  <text x="276" y="346" class="sans sub">retrievedDocs，上限不超</text>
-  <text x="276" y="364" class="sans sub">limit/5 与剩余空间；</text>
-  <text x="276" y="388" class="mono muted">strategy: "retrieval"</text>
+  <text x="276" y="306" class="sans h2">优先剥离旧步思考</text>
+  <text x="276" y="328" class="sans sub">先于检索资料与工具回执</text>
+  <text x="276" y="346" class="sans sub">从最早工具步逐条删思考</text>
+  <text x="276" y="364" class="sans muted" fill="#047857">✓ 压回 ≤ trigger 即止</text>
+  <text x="276" y="388" class="mono muted">report.reasoningPruned</text>
 
   <!-- Tier 3 -->
   <rect x="492" y="248" width="204" height="172" rx="10" fill="#faf9f6" stroke="#d4d4d0" />
   <rect x="506" y="262" width="64" height="22" rx="11" fill="#fef3c7" />
   <text x="538" y="277" text-anchor="middle" class="mono tag" fill="#b45309">TIER 3</text>
-  <text x="506" y="306" class="sans h2">旧工具输出微压缩</text>
-  <text x="506" y="328" class="sans sub">旧成功只读 &gt; 256 tok</text>
-  <text x="506" y="346" class="sans sub">→ [archived result id]</text>
-  <text x="506" y="370" class="sans muted" fill="#047857">✓ 豁免错误回执与写/</text>
-  <text x="506" y="386" class="sans muted" fill="#047857">检工具，保留 call 成对</text>
+  <text x="506" y="306" class="sans h2">截断低排名检索资料</text>
+  <text x="506" y="328" class="sans sub">按相关性保留 retrievedDocs</text>
+  <text x="506" y="346" class="sans sub">上限 min(limit/5, 剩余空间)</text>
+  <text x="506" y="364" class="sans sub">避免检索挤占实时交互</text>
+  <text x="506" y="388" class="mono muted">strategy: "retrieval"</text>
 
   <!-- Tier 4 -->
   <rect x="722" y="248" width="206" height="172" rx="10" fill="#1a1a19" />
   <rect x="736" y="262" width="64" height="22" rx="11" fill="#0081f2" />
   <text x="768" y="277" text-anchor="middle" class="mono tag" fill="#ffffff">TIER 4</text>
-  <text x="736" y="306" class="sans h2" fill="#ffffff">成对切片 + 摘要复用</text>
-  <text x="736" y="328" class="sans sub" fill="#d4d4d4">extractSummary() 从原文</text>
-  <text x="736" y="346" class="sans sub" fill="#d4d4d4">生成摘要（可选 30s 无</text>
-  <text x="736" y="364" class="sans sub" fill="#d4d4d4">工具模型摘要带回退）</text>
-  <text x="736" y="392" class="mono muted" fill="#6ee7b7">✓ loopState.compaction</text>
+  <text x="736" y="306" class="sans h2" fill="#ffffff">工具微压缩 → 摘要复用</text>
+  <text x="736" y="328" class="sans sub" fill="#d4d4d4">旧只读 &gt;256 → [archived]</text>
+  <text x="736" y="346" class="sans muted" fill="#6ee7b7">✓ 豁免报错与写/检工具</text>
+  <text x="736" y="364" class="sans sub" fill="#d4d4d4">仍 &gt; trigger 才成对切片并</text>
+  <text x="736" y="382" class="sans sub" fill="#d4d4d4">extractSummary() 写复用</text>
+  <text x="736" y="402" class="mono muted" fill="#93c5fd">loopState.compaction</text>
 
   <!-- Pipeline arrows -->
   <path d="M236 334H256" stroke="#3f3f46" stroke-width="1.8" marker-end="url(#arr-ink)" />

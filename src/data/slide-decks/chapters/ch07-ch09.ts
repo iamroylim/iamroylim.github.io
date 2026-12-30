@@ -90,7 +90,7 @@ export const ch07ToCh09Decks: Record<string, SlideDeck> = {
           },
         ],
         explain:
-          '`captureMemory()` 在 Run 成功发布后运行，全程不调大模型：只从通过独立验证的 `project` 改动（`verification.status === \'passed\' && published`）或 `demo` 数值断言里抽取最多 4 条候选，按 `memory_key` 排序插入 `knowledge_docs`（默认 `approved=false`），并把来源 Run 与 `trace_spans` 记进 `memory_evidence`。',
+          'Worker 在 `src/worker/worker.ts:565-567` 结束租约后触发 `captureMemory()`，全程不调大模型，每轮最多抽取 4 条候选：`project` 模式严格要求 `verification.status === \'passed\' && published === true`（已发布且验证通过）；`demo` 模式即使无会话（`session_id IS NULL`）导致 `published === false`，只要 `status = \'done\'`、未被 `undone` 且获胜租约（`lease-<v>`）上的 `review` / `check_js` 验证通过，仍可提取 `sum.js` 数值断言，按 `memory_key` 排序落草稿（`approved=false`）并把来源写入 `memory_evidence`。',
         ifRemoved:
           '如果去掉 `ON CONFLICT(memory_key) DO NOTHING` 或物理删除撤回行，重跑历史任务会把已人工否决的条目重新插回数据库；如果不按 `ORDER BY key` 统一加锁顺序，两个并发 Run 提取相同多条 key 时可能触发 PostgreSQL 唯一索引死锁。',
         nextCall: '草稿进入审核队列，等待人工调用 `POST /library/memory/approve` 或 `/revoke` → `reviewMemory()`',
@@ -843,8 +843,8 @@ export const ch07ToCh09Decks: Record<string, SlideDeck> = {
             kind: 'memory',
             entries: [
               { key: 'seatbelt / bwrap', value: '支持 demo（5s）与 project（15s）· 独立临时副本', changed: true },
-              { key: 'firecracker', value: 'KVM MicroVM（20s）· vsock:5000 · finally 强制 stop', changed: true },
-              { key: '候选文件回写', value: '仅 exitCode === 0 且通过 projectFilesSchema 校验才采纳', note: 'worker.ts:365-367' },
+              { key: 'firecracker', value: '仅支持单文件 runShell（20s，runProject: undefined）· vsock:5000 · finally 强制 stop', changed: true },
+              { key: '候选文件回写', value: '仅 exitCode === 0 且通过 projectFilesSchema 校验才采纳', note: 'worker.ts:370-371' },
             ],
           },
         ],
@@ -928,7 +928,7 @@ export const ch07ToCh09Decks: Record<string, SlideDeck> = {
           },
         ],
         explain:
-          '模型给出最终答复前，`worker.ts` 通过 `beforeFinish` 调用 `verifyProjectState()`：它绕过模型工具的 50/100 文件上限扫描全工作区（`maxTargets = Infinity`）；若模型删掉基线测试直接失败；若模型偷偷改弱基线测试，则构造 `baselineOverlay` 把原始基线测试覆写回候选代码上重跑。未通过时阻止推进会话头指针，并允许最多 2 轮自主修复。',
+          '模型给出最终答复前，`worker.ts` 通过 `beforeFinish` 调用 `verifyProjectState()`：它绕过模型工具的 50/100 文件上限扫描全工作区（`maxTargets = Infinity`）；若模型删掉基线测试直接失败；若模型改弱基线测试，则构造 `baselineOverlay` 把原始基线测试覆写回候选代码上重跑。未通过时阻止推进会话头指针，并允许最多 2 轮自主修复。',
         ifRemoved:
           '如果只相信模型口头宣称“测试已通过”，或只跑模型自己改过的测试文件，模型把断言改成 `assert.equal(1, 1)` 就能把有缺陷的代码发布成会话最新版本。',
         nextCall: '单 Agent 的沙箱与验证闭环就绪；第 09 篇进入多 Agent 编排、观测与编码评测',
@@ -1319,7 +1319,7 @@ export const ch07ToCh09Decks: Record<string, SlideDeck> = {
             text: '          const gradedFiles: ProjectFiles = { ...finalFiles, ...task.gradeFiles }',
             highlight: true,
             tag: '不可变覆写',
-            gloss: '用评测器持有的原始测试覆盖候选工作区，防作弊改测',
+            gloss: '用评测器持有的原始测试覆盖候选工作区，防改测绕过',
           },
           { num: 328, text: "          let groundTruthPassed = finalState.status === 'done'" },
           { num: 329, text: '            && finalState.published' },
@@ -1380,7 +1380,7 @@ export const ch07ToCh09Decks: Record<string, SlideDeck> = {
         explain:
           '`runAgentEvalSuite()` 启动真实的 API Server、Worker、PGlite 与本地对象存储，端到端跑完多文件 TypeScript 修复任务（含审批交互）。评分时绝不信任候选工作区里的测试文件，而是用评测器持有的不可变 `task.gradeFiles` 覆写上去并显式指定测试路径在隔离沙箱内重跑 `typecheck` 与 `test`，同时量化统计 `pass@1`、`pass@k`、`selfCorrectionRate` 与 `falseClaimCaught`。',
         ifRemoved:
-          '如果不覆写 `gradeFiles` 也不显式指定测试路径，模型可以通过改弱原有测试或塞入超过上限的空诱饵测试文件来骗过自动评分。',
+          '如果不覆写 `gradeFiles` 也不显式指定测试路径，模型可以通过改弱原有测试或塞入超过上限的空诱饵测试文件来绕过自动评分。',
         nextCall: '配合 `scripts/experiment.ts` 的 20 项故障注入实验与 `npm run eval`，完成全栈工程验收',
       },
     ],

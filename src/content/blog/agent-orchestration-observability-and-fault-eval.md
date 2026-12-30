@@ -12,7 +12,7 @@ seriesStage: 卷三 · 编排与验证
 
 走到收官篇，前面八篇已经把单 Agent Runtime 的调度、存储、上下文、网关、记忆安全与沙箱隔离全部拆解完成。真正面向复杂仓库和线上排障时，还有最后三道工程关：
 1. **多 Agent 编排如何控成本、防失控？** 什么任务值得派发子 Agent，如何限制写权限、防止租约切换导致重复计费，并把父子调用管在同一套预算下？
-2. **线上出问题如何在 30 秒内精准定位？** 当观测写入异常时如何不拖垮业务提交？怎样不翻海量裸日志，直接核对每一层的实时状态与断点变量？
+2. **线上出问题如何在 30 秒内精准定位？** 当观测写入异常时如何不中断业务提交？怎样不翻海量裸日志，直接核对每一层的实时状态与断点变量？
 3. **怎样拿硬证据验证整套架构承诺？** 如何在本地一键复现僵尸 Worker、主模型 503、Redis 宕机，并用不可变测试夹具评测多文件编码任务的真实通过率？
 
 这一篇直接对照 [`tiny-agent@cfd04bc`](https://github.com/iamroylim/tiny-agent/tree/cfd04bc0cc1f4be0e529c23249027e76d45e0421) 的编排、观测与评测源码逐块展开：
@@ -27,9 +27,9 @@ seriesStage: 卷三 · 编排与验证
 
 ## 一、受控子 Agent 编排：何时委派、权限如何收口、预算如何跨故障不漂移？
 
-自由对话式的多角色 Agent 网状协作在工程上极易失控：多个模型反复寒暄消耗 Token，上下文交叉污染，且写权限分散导致文件冲突。判断是否需要多 Agent 的标准很克制：**仅当任务可以拆成若干彼此独立的只读查证或验证子问题时，才派发并发子 Agent**；普通的顺序编辑和几步小任务由单个父 Agent 完成最快也最省成本。
+自由对话式的多角色 Agent 网状协作在工程上极易失控：多轮自由对话产生大量冗余交互消耗 Token，上下文交叉污染，且写权限分散导致文件冲突。判断是否需要多 Agent 的标准很克制：**仅当任务可以拆成若干彼此独立的只读查证或验证子问题时，才派发并发子 Agent**；普通的顺序编辑和几步小任务由单个父 Agent 完成最快也最省成本。
 
-`tiny-agent` 采用 **Orchestrator-Workers（父编排器 + 只读子执行器）** 架构：父 Agent 独占计划维护、文件修改提议与人工审批权；子 Agent 只负责在隔离上下文内执行只读查证并返回精炼结论。
+`tiny-agent` 采用 **Orchestrator-Workers（父编排器 + 只读子执行器）** 架构：父 Agent 仅负责维护计划、发起工作区修改提案与编排只读子 Agent，**绝不持有人工审批权**；审批决定由用户提交，经 API Server 核验检查点后通过 `applyApproval()` 持久化到 PostgreSQL，再由 Worker 在执行前逐字段核验通过才落地；子 Agent 只负责在隔离上下文内执行只读查证并返回精炼结论。
 
 ### 1. `update_plan`：乐观锁版本化计划，抵抗上下文压缩
 
@@ -48,7 +48,7 @@ seriesStage: 卷三 · 编排与验证
 
 - 每轮从 `revision = 0` 起步，最多 12 项，ID 必须唯一，且**同一时刻至多 1 项处于 `in_progress`**；
 - 已经开始的条目不可修改标题或删除，终态（`completed` / `skipped`）不可回退；
-- 每次调用模型前，`worker.ts:258, 281` 通过 `readTaskPlan(loopState.toolHistory)` 从完整检查点读出最新清单注入上下文——即使早期工具回执已经被上下文引擎压缩，父 Agent 的最新计划依然完整保留。
+- 每次调用模型前，`worker.ts:262, 282` 通过 `readTaskPlan(loopState.toolHistory)` 从完整检查点读出最新清单注入上下文——即使早期工具回执已经被上下文引擎压缩，父 Agent 的最新计划依然完整保留。
 
 ### 2. `delegate_agents`：只读工具交集、硬配额与上下文隔离
 
@@ -72,14 +72,14 @@ seriesStage: 卷三 · 编排与验证
 }
 ```
 
-引擎层在 [`src/core/subagents/subagents.ts:105-248`](https://github.com/iamroylim/tiny-agent/blob/cfd04bc0cc1f4be0e529c23249027e76d45e0421/src/core/subagents/subagents.ts#L105-L248) 强制执行 4 项隔离边界：
-1. **只读工具交集**：子 Agent 允许使用的工具严格等于 `readOnly`（`list_files`、`read_file`、`load_skill`、`check_js`、`search_files`、`diff_files`、`run_project_check`）∩ 父任务 `enabledTools`（已由 `worker.ts:343` 排除 `askTools`，防止子 Agent 绕过父审批）∩ `task.tools`。子 Agent 永远拿不到任何写工具、`run_shell` 或递归调用 `delegate_agents` 的权限；启用 `load_skill` 时则按只读方式透传父任务已冻结的项目 Skill 元数据。
+引擎层在 [`src/core/subagents/subagents.ts:105-248`](https://github.com/iamroylim/tiny-agent/blob/cfd04bc0cc1f4be0e529c23249027e76d45e0421/src/core/subagents/subagents.ts#L105-L248) 强制执行 3 项隔离边界：
+1. **只读工具交集**：子 Agent 允许使用的工具严格等于 `readOnly`（`list_files`、`read_file`、`load_skill`、`check_js`、`search_files`、`diff_files`、`run_project_check`）∩ 父任务 `enabledTools`（已由 `worker.ts:345` 排除 `askTools`，防止子 Agent 绕过父审批）∩ `task.tools`。子 Agent 永远拿不到任何写工具、`run_shell` 或递归调用 `delegate_agents` 的权限；启用 `load_skill` 时则按只读方式透传父任务已冻结的项目 Skill 元数据。
 2. **上下文最小化**：每个子 Agent 只看到 `childPrompt`、自身那一条 `task` 和自己的工具回执，不接收父会话历史或其他兄弟子任务的内容；答复截断到 **≤ 1500 字符**按原任务顺序返回父 Agent。
 3. **级联中断**：父任务收到取消信号或总预算超时时，所有在途子请求立即中止，整批返回 `status: 'interrupted'` 且不写入残缺 Span。
 
 ### 3. `child_runs` 持久化缓存与共享 `RunBudget`：租约切换不重复计费
 
-早期最容易踩的坑是：父任务一次派发了 4 个子任务，跑到第 3 个时 Worker 宕机失去租约，接管的新 Worker 重放 `delegate_agents` 时把前 2 个已经跑完的子任务又调一遍模型——既造成双倍计费，又可能击穿运行预算。
+早期最容易出现的常见错误是：父任务一次派发了 4 个子任务，跑到第 3 个时 Worker 宕机失去租约，接管的新 Worker 重放 `delegate_agents` 时把前 2 个已经跑完的子任务又调一遍模型——既造成双倍计费，又可能击穿运行预算。
 
 `tiny-agent@cfd04bc` 用 PostgreSQL 的 `child_runs` 表和 `RunBudget`（[`src/core/budget.ts`](https://github.com/iamroylim/tiny-agent/blob/cfd04bc0cc1f4be0e529c23249027e76d45e0421/src/core/budget.ts)）彻底解决了这个问题：
 1. **按内容哈希复用已完成子任务**：`runChild()` 计算 `taskHash = sha256(task, model, workspaceHash, enabled, skillNames)`。执行前通过 `childStore.load(callId, childId, taskHash)` 查询 `child_runs`；若该子任务之前已结束（`completed`/`failed`/`repeat`/`stalled`/`budget`），直接返回缓存结果（标记 `cached: true`）并调用 `reparentSpans()` 把历史 Span 重挂到当前 `lease-<v>/t<step>` 下，零模型重调。
@@ -94,17 +94,17 @@ seriesStage: 卷三 · 编排与验证
 
 子 Agent 产出的整棵树状 Span（`lease-<v>/t<step>` → `lease-<v>/t<step>/child/<id>` → `/g<n>` 与 `/t<n>`）以及父任务自身的模型/工具/复核 Span，统一由父 Worker 在 `withLease()` 提交检查点的同一事务内经 [`src/observability/trace.ts:8-29`](https://github.com/iamroylim/tiny-agent/blob/cfd04bc0cc1f4be0e529c23249027e76d45e0421/src/observability/trace.ts#L8-L29) 的 `recordSpan()` 落库。
 
-在 PostgreSQL 事务中，任何单条 SQL 报错都会让整个事务进入 aborted 状态。为了防止一条可选观测记录异常（如字段格式超界或冲突）拖垮已经执行完的检查点提交，`recordSpan()` 把插入包在 `SAVEPOINT observation` 中：捕获异常时只执行 `ROLLBACK TO SAVEPOINT observation`，顺手向 `run_events` 写一条 `observation_missing` 告警，然后 `RELEASE SAVEPOINT observation`，确保外层的 `runs.checkpoint_path` 与状态流转照常提交。
+在 PostgreSQL 事务中，任何单条 SQL 报错都会让整个事务进入 aborted 状态。为了防止一条可选观测记录异常（如字段格式超界或冲突）导致已经执行完的检查点提交整体回滚，`recordSpan()` 把插入包在 `SAVEPOINT observation` 中：捕获异常时只执行 `ROLLBACK TO SAVEPOINT observation`，顺手向 `run_events` 写一条 `observation_missing` 告警，然后 `RELEASE SAVEPOINT observation`，确保外层的 `runs.checkpoint_path` 与状态流转照常提交。
 
-### 2. `flowView()` 与 14 张 PG 表的结构化脱敏巡检
+### 2. 三条只读巡检与追踪接口：各接口的真实脱敏与截断边界
 
-API Server 提供两条互补的只读巡检通道，所有输出均经过递归脱敏器 `sanitizer()`（隐藏私钥、连接串、Bearer/API Token、`idempotency_key` 以及 `.env`/密钥路径）：
+API Server 提供三条互补的只读查询接口，但**它们并不共用同一个脱敏器**——各自的数据来源与脱敏/截断策略如下：
 
-| 巡检入口与实现 | 数据来源 | 排查用途 |
-| :--- | :--- | :--- |
-| **`GET /runs/:id/flow`**<br/>（[`src/observability/flow.ts`](https://github.com/iamroylim/tiny-agent/blob/cfd04bc0cc1f4be0e529c23249027e76d45e0421/src/observability/flow.ts)） | 一条 SQL 聚合快照联查 `runs`、`sessions`、`run_leases`、`model_calls`、`run_events`、`stored_objects`，并行读取对象存储检查点（12 秒短缓存）与 Redis `tiny:run:<id>:signals` | 在 `/#flow` 一屏查看消息流、当前租约归属、沙箱绑定/关闭状态、每步 Token 与缓存命中、对象指针与 Redis 实时信号 |
-| **`GET /runs/:id/inspect`**<br/>（[`src/observability/inspection.ts`](https://github.com/iamroylim/tiny-agent/blob/cfd04bc0cc1f4be0e529c23249027e76d45e0421/src/observability/inspection.ts)） | 分页检查 **14 张每任务相关 PG 表**（`runs`、`sessions`、`run_events`、`model_calls`、`run_leases`、`child_runs`、`trace_spans`、`stored_objects`、`trace_scores`、`project_prompts`、`knowledge_docs`、`memory_evidence`、`debug_frames`、`debug_controls`）、已登记对象（`checkpoints/` 与 `model-inputs/`）、沙箱视角（`files`/`leases`/`tools`）、Redis 信号及冻结引导（`inspectGuidance`） | 精准核对任意一步实际发往模型的 `messages[]`、工具回执原文、子任务缓存账本与已冻结配置 |
-| **`GET /traces/:id`**<br/>（[`src/observability/trace.ts`](https://github.com/iamroylim/tiny-agent/blob/cfd04bc0cc1f4be0e529c23249027e76d45e0421/src/observability/trace.ts)） | 联查 `trace_spans`、`trace_scores`、`run_leases` 与 `run_events` 等待段（自动区分审批等待与人工暂停） | 在 `/#traces` 还原跨租约、跨子 Agent 的端到端耗时瀑布图 |
+| 查询接口与实现 | 数据来源 | 脱敏与截断策略 | 排查用途 |
+| :--- | :--- | :--- | :--- |
+| **`GET /runs/:id/inspect?kind=pg\|objects\|sandbox\|redis\|guidance`**<br/>（示例：`GET /runs/:id/inspect?kind=pg&table=model_calls`；缺少 `kind` 直接返回 `404`；[`src/observability/inspection.ts`](https://github.com/iamroylim/tiny-agent/blob/cfd04bc0cc1f4be0e529c23249027e76d45e0421/src/observability/inspection.ts)） | 分页检查 **14 张每任务相关 PG 表**（`runs`、`sessions`、`run_events`、`model_calls`、`run_leases`、`child_runs`、`trace_spans`、`stored_objects`、`trace_scores`、`project_prompts`、`knowledge_docs`、`memory_evidence`、`debug_frames`、`debug_controls`）、已登记对象（`checkpoints/` 与 `model-inputs/`）、沙箱视角（`files`/`leases`/`tools`）、Redis 信号及冻结引导（`inspectGuidance`） | `pg` / `objects` / `sandbox` / `guidance` 走 **`sanitizer()`** 递归脱敏（隐藏私钥、连接串、Bearer/API Token、`idempotency_key` 与 `.env`/密钥路径）；`redis` 经 `eventBus.inspectSignals()` 仅按 `signalKinds` 白名单透出信号类型 | 精准核对任意一步实际发往模型的 `messages[]`、工具回执原文、子任务缓存账本与已冻结配置 |
+| **`GET /runs/:id/flow`**<br/>（[`src/observability/flow.ts`](https://github.com/iamroylim/tiny-agent/blob/cfd04bc0cc1f4be0e529c23249027e76d45e0421/src/observability/flow.ts)） | 一条 SQL 聚合快照联查 `runs`、`sessions`、`run_leases`、`model_calls`、`run_events`、`stored_objects`，并行读取对象存储检查点（12 秒短缓存）与 Redis `tiny:run:<id>:signals` | 不使用 `sanitizer()`，而是由独立的 **`preview()`**（`flow.ts:43`）对字符串字段做私钥、连接地址、URL 凭证与常见 Token 脱敏及定长截断 | 在 `/#flow` 一屏查看消息流、当前租约归属、沙箱绑定/关闭状态、每步 Token 与缓存命中、对象指针与 Redis 实时信号 |
+| **`GET /traces/:id`**<br/>（[`src/observability/trace.ts:52-86`](https://github.com/iamroylim/tiny-agent/blob/cfd04bc0cc1f4be0e529c23249027e76d45e0421/src/observability/trace.ts#L52-L86)） | 联查 `trace_spans`、`trace_scores`、`run_leases` 与 `run_events` 等待段（自动区分审批等待与人工暂停） | 读取时不经过 `sanitizer()` 或 `preview()`，直接返回 `trace_spans` 中已落库的 `input` / `output`（写入时由 `recordSpan()` 将超过 **64 KiB** 的负载截断为 `{ truncated, bytes, preview }`） | 在 `/#traces` 还原跨租约、跨子 Agent 的端到端耗时瀑布图 |
 
 ### 3. 7 个 `LoopBreakpoint` 的在线单步调试器（`debug.ts`）
 
@@ -128,42 +128,48 @@ API Server 提供两条互补的只读巡检通道，所有输出均经过递归
 
 [`scripts/experiment.ts`](https://github.com/iamroylim/tiny-agent/blob/cfd04bc0cc1f4be0e529c23249027e76d45e0421/scripts/experiment.ts) 将 20 项核心不变量封装成一键命令，直接在真实 PGlite、真实子进程和隔离沙箱上注入故障：
 
-| 实验名 | 注入的真实故障 | 验证通过的硬指标 |
+| 命令 / 实验名 | 对应测试与注入故障 | 验证通过的硬指标 |
 | :--- | :--- | :--- |
-| `zombie-worker` | 让 Worker A 租约过期并由 Worker B 升至 `lease_version = 2`，随后让 A 携旧租约强行提交 | `withLease()` 抛出 `LeaseLostError`，A 零污染，数据库仅保留 B 的结果 |
-| `handoff` | 第 4 步等待审批时关闭 Worker A，审批后由 Worker B 接管 | B 直接重放 `pendingToolCall`，零重复模型调用、审批仅生效一次 |
-| `object-failure` | 强制让对象存储上传失败或中途取消任务 | `runs.checkpoint_path` 保持上一有效指针，残余对象在 `stored_objects` 可追踪回收 |
-| `routing` | 本地桩对主候选返回 `HTTP 503`，迫使网关切换小窗口备用模型 | 按新窗口重算上下文并在单逻辑步内成功，`model_calls.route_tries` 完整记账 |
-| `team` | 子 Agent 尝试越权调用写工具或触发租约中断重放 | 只读交集拦截写工具，`child_runs` 缓存复放避免重复计费 |
-| `docker -- redis-off` | 在真实 Docker Compose 集群中直接停止 `redis` 容器 | API Server 与双 Worker 自动退回 PG 轮询，提交/审批/取消全流程无报错收敛 |
+| `npm run experiment -- zombie-worker` | `test/cloud/cloud.test.ts`：让 Worker A 租约过期并由 Worker B 升至 `lease_version = 2`，随后让 A 携旧租约强行提交 | `withLease()` 抛出 `LeaseLostError`，A 零污染，数据库仅保留 B 的结果 |
+| `npm run experiment -- handoff` | `test/cloud/cloud.test.ts`：第 4 步等待审批时关闭 Worker A，审批后由 Worker B 接管 | B 直接重放 `pendingToolCall`，零重复模型调用、审批仅生效一次 |
+| `npm run experiment -- object-failure` | `test/cloud/cloud.test.ts`：强制让对象存储上传失败或中途取消任务 | `runs.checkpoint_path` 保持上一有效指针，取消后当前 Worker 无法再提交终态 |
+| `npm run experiment -- routing` | `test/cloud/cloud.test.ts`：本地桩对主候选返回 `HTTP 503`/`429`，或取消/停机中断在途模型请求 | 单逻辑步内切换备用候选（最多 2 次尝试）并完整记入 `model_calls.route_tries`；取消或停机及时中止在途请求（不涉及窗口收窄） |
+| `npm run experiment -- context` | `test/core/context.test.ts`（含 `L129`）：覆盖 20–240 轮上下文预算降级、超长摘要回退，以及主候选 503 后切换 128K→8K 小窗口备用模型 | 窗口从 `128000`（`full`）收窄到 `8192`（`cl100k_base`）时按新窗口重算并降级为 `summary`，输出严格不超过预算上限 |
+| `npm run experiment -- team` | `test/core/orchestration.test.ts`：子 Agent 尝试越权调用写工具、触发共享预算上限或租约中断重放 | 只读交集拦截写工具，`child_runs` 缓存复放与预算对账避免重复计费 |
+| `npm run docker -- redis-off` + `npm run docker:check` | `scripts/compose.ts` + `scripts/cloud-check.ts`：在真实 Docker Compose 集群中停止 `redis` 容器 | API Server 与双 Worker 自动退回 PG 轮询，提交/审批/取消全流程无报错收敛 |
 
 ### 2. 端到端多文件编码评测（`src/observability/agent-eval.ts` + `eval/coding-tasks.test.ts`）
 
 除 YAML 提示词矩阵评测（`eval/suite.yaml`、`npm run promptfoo`）外，`cfd04bc` 新增了面向真实代码修改任务的端到端评测引擎 [`src/observability/agent-eval.ts`](https://github.com/iamroylim/tiny-agent/blob/cfd04bc0cc1f4be0e529c23249027e76d45e0421/src/observability/agent-eval.ts)（CLI 入口 [`scripts/agent-eval.ts`](https://github.com/iamroylim/tiny-agent/blob/cfd04bc0cc1f4be0e529c23249027e76d45e0421/scripts/agent-eval.ts)）。
 
-`runAgentEvalSuite()` 启动完整的本地 `API Server + Worker + PGlite + 隔离沙箱`，运行内置的 3 个多文件 TypeScript 任务（跨文件修复 `ts-multiply-fix`、边界解析修复 `ts-parser-edge-case`、修复自身停滞检测逻辑的 `tiny-agent-self-repair`），并设置了两道反作弊真值评分防线：
+`runAgentEvalSuite()` 启动完整的本地 `API Server + Worker + PGlite + 隔离沙箱`，运行内置的 3 个多文件 TypeScript 任务（跨文件修复 `ts-multiply-fix`、边界解析修复 `ts-parser-edge-case`、修复自身停滞检测逻辑的 `tiny-agent-self-repair`），并设置了两道防绕过真值评分防线：
 1. **不可变测试夹具覆写**：评分前把评测器持有的不可变 `task.gradeFiles` 覆盖回候选最终文件（`gradedFiles = { ...finalFiles, ...task.gradeFiles }`），确保模型修改或削弱测试文件绝不能得分；
 2. **显式真值测试路径执行**：`eval/coding-tasks.test.ts` 专门构造了包含 51 个通过诱饵测试文件的 `decoy-cap-gate` 用例，验证评分器显式传递 `gradeTestPaths` 给 `runProjectCheck()`，避免被文件数量上限挤出。
 
 最终输出完整 `SuiteReport` 指标：`passAt1`（单次通过率）、`passAtK`（K 次至少 1 次通过）、`passAllK`（K 次全通过）、`verifiedRate`、`falseClaimCaught`（拦住未验证发布且 `published === false` 的次数）、`selfCorrectionRate`（首轮复核失败后依靠反馈自主修通比例），以及 `avgSteps`、`avgCalls`、`totalTokens`、`p50Ms`、`p95Ms`。
 
-```bash title="本地一键运行全套测试、20 项故障实验、Docker 集群自检与编码评测"
-# 1. 全量静态检查、浏览器脚本语法检查、189 项单元/集成测试与 6 项确定性评测
+```bash title="本地一键运行全套验证、演示、20 项故障实验、Docker 集群自检与编码评测"
+# 1. 类型检查（tsc --noEmit）、web/scripts/*.js 语法检查、test/ 全部单元与集成测试套件（test/**/*.test.ts），
+#    以及确定性评测套件 eval/{repair,coding-tasks}.test.ts（npm run eval）
 npm run check
 
-# 2. 查看并运行 20 项定向故障注入实验
+# 2. 零外部依赖运行本地端到端演示（src/entrypoints/cli.ts demo）
+npm run demo
+
+# 3. 查看并运行 scripts/experiment.ts 中的 20 项定向故障注入实验
 npm run experiment
 npm run experiment -- zombie-worker
 npm run experiment -- handoff
 npm run experiment -- object-failure
 npm run experiment -- routing
+npm run experiment -- context
 npm run experiment -- team
 
-# 3. 真实 Docker Compose 多进程集群（含 Redis 断连降级）验收
+# 4. 真实 Docker Compose 多进程集群（含 Redis 断连降级）验收
 npm run docker -- redis-off
 npm run docker:check
 
-# 4. 对真实本地/远程模型跑多文件编码评测（支持 --trials=N 测 pass@k）
+# 5. 经 scripts/agent-eval.ts 对真实本地/远程模型跑多文件编码评测（支持 --trials=N 测 pass@k）
 TINY_MODEL=qwen3:4b-instruct npm run eval:agent -- --trials=2
 ```
 
@@ -177,7 +183,7 @@ TINY_MODEL=qwen3:4b-instruct npm run eval:agent -- --trials=2
 2. **五大核心模块（第 03–07 篇）**：
    - 运行内核 `runAgentLoop()` 借助检查点提交点、零占槽审批挂起与三道循环保护稳住每一步；
    - PostgreSQL 18 张表 × 不可变 S3/OSS `checkpoints/` 实现可回溯的会话版本链与无损 Undo；
-   - 确定性上下文引擎守住 KV Cache 稳定前缀、精确 Token 预算与多级降载；
+   - 确定性上下文引擎通过固定前缀顺序、精确 Token 预算与多级降载减少不必要的前缀抖动；
    - 模型网关统一封装流式协议、`429/503` 路由降级、冷却熔断、三段式超时与思考块回放；
    - 记忆与安全层用 `knowledge_docs` / `memory_evidence` 实现可审核可撤回防复活记忆，用渐进披露与“提示词降权 + 代码门禁”隔绝间接提示词注入；
 3. **沙箱演进与全栈验证（第 08–09 篇）**：`lease-sandbox`、`tool-process`、QuickJS WASM、`bwrap`/`seatbelt` + `node --permission`、Firecracker 与 `verifyProjectState` 构成逐级递增的执行与防篡改边界；受控子 Agent 依托 `child_runs` 与共享 `RunBudget` 防止重复计费；`SAVEPOINT` 观测隔离、14 表巡检、7 断点调试、20 项故障实验与 `eval:agent` 把每一项架构声明落到可验证的代码实证。

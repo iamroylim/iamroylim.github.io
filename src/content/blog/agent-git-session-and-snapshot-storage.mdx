@@ -39,16 +39,48 @@ import GitSessionUndoDemo from '../../components/demos/GitSessionUndoDemo.astro'
 | :--- | :--- | :--- |
 | **`sessions`** | 会话版本头与只读基线 | `id='sess-1'`, `revision=2`, `head_run_id='run-2'`, `workspace_mode='project'`, `initial_files={"example/sum.js":"export const sum = (a, b) => a - b\n"}` |
 | **`runs`** | 单轮执行记录与调度主行 | `id='run-2'`, `session_id='sess-1'`, `parent_run_id='run-1'`, `base_revision=1`, `task='修复 sum.js 并验证'`, `answer='已将 a - b 改为 a + b 并通过测试'`, `status='done'`, `lease_version=1`, `lease_expires_at=NULL`, `steps_used=3`, `checkpoint_path='checkpoints/run-2/1/7c3d.json.gz'`, `published=true`, `elapsed_ms=2840` |
-| **`model_calls`** | 每步模型调用的账单与调试输入 | `run_id='run-2'`, `step=2`, `outcome='call'`, `input_tokens=1420`, `output_tokens=186`, `cached_tokens=960`, `reasoning_tokens=128`, `route_tries=[...]`, `budget_report={...}`, `model_input_gzip` 或 `model_input_path` |
+| **`model_calls`** | 每步模型调用的用量记录与调试输入 | `run_id='run-2'`, `step=2`, `outcome='call'`, `input_tokens=1420`, `output_tokens=186`, `cached_tokens=960`, `reasoning_tokens=128`, `route_tries=[...]`, `budget_report={...}`, `model_input_gzip` 或 `model_input_path` |
 | **`stored_objects`** | 对象存储登记表（供 GC 索引） | `object_path='checkpoints/run-2/1/7c3d.json.gz'`, `run_id='run-2'`, `lease_version=1`, `created_at='2026-12-30T01:02:11Z'` |
 
 此外还有三张配套表：`run_leases`（记录每次 `lease_version` 认领的 Worker 与绑定沙箱）、`run_events`（递增 `seq` 持久事件表，支撑 SSE 断点补读）与 `child_runs`（记录 `delegate_agents` 子任务结果与 Token 消耗）。
 
-### 2. 对象存储：解压一份真实的 `checkpoints/<runId>/<leaseVersion>/<uuid>.json.gz`
+### 2. 对象存储：解压两份真实的 `checkpoints/<runId>/<leaseVersion>/<uuid>.json.gz`
 
-检查点文件存的**不是**发给某个模型供应商的 `messages[]` 数组。在 `src/infra/checkpoints.ts:12` 中，无论 `'demo'` 模式还是 `'project'` 模式，检查点统一定义为 `export type Checkpoint = { loopState: LoopState, files: ProjectFiles }`（不再拆分单文件字符串与多文件对象）：
+检查点文件存的**不是**发给某个模型供应商的 `messages[]` 数组。在 `src/infra/checkpoints.ts:12` 中，无论 `'demo'` 模式还是 `'project'` 模式，检查点统一定义为 `export type Checkpoint = { loopState: LoopState, files: ProjectFiles }`（不再拆分单文件字符串与多文件对象）。
 
-```json title="对象存储真实检查点 · checkpoints/8b3c1f20-.../2/7c3d9b4e.json.gz（解压后结构）"
+注意 **`pendingToolCall` 与 `stopResult` 在真实持久化检查点中严格互斥**：在 `src/core/runtime.ts:196-200` 中，`finishToolCall()` 会先把已执行的工具结果推入 `toolHistory` 并执行 `delete loopState.pendingToolCall`，之后循环才可能进入 `stop()` 写入 `stopResult`；且恢复入口 `runtime.ts:207` 只要看到 `loopState.stopResult` 就会立刻返回终态，不再继续执行任何工具。因此真实落盘时对应两类不同阶段的检查点：
+
+```json title="（a）审批暂停前检查点 · checkpoints/8b3c1f20-.../1/4a1e8c2f.json.gz（有 pendingToolCall，无 stopResult）"
+{
+  "loopState": {
+    "id": "8b3c1f20-4d1e-4a7b-9c2a-91f0a6d4c3e2",
+    "task": "修复 example/sum.js 里的求和错误并验证",
+    "model": "route:code",
+    "sharedNote": "",
+    "stepsUsed": 2,
+    "toolHistory": [
+      {
+        "id": "8b3c1f20-.../1",
+        "call": { "name": "read_file", "args": { "path": "example/sum.js" } },
+        "result": { "status": "ok", "text": "export const sum = (a, b) => a - b\n" },
+        "reasoning": { "text": "先读取 sum.js 确认运算符错误位置", "provider": "openai", "model": "gpt-primary" }
+      }
+    ],
+    "pendingToolCall": {
+      "id": "8b3c1f20-.../2",
+      "call": { "name": "edit_file", "args": { "path": "example/sum.js", "before": "a - b", "after": "a + b" } }
+    },
+    "compaction": { "history": 0, "tools": 0, "summary": "" },
+    "budgetUsage": { "calls": 2, "inputTokens": 2140, "outputTokens": 248, "totalTokens": 2388, "elapsedMs": 3120 }
+  },
+  "files": {
+    "example/sum.js": "export const sum = (a, b) => a - b\n",
+    "README.md": "# Demo project\n"
+  }
+}
+```
+
+```json title="（b）终态完成检查点 · checkpoints/8b3c1f20-.../2/7c3d9b4e.json.gz（pendingToolCall 已清除，写入 stopResult）"
 {
   "loopState": {
     "id": "8b3c1f20-4d1e-4a7b-9c2a-91f0a6d4c3e2",
@@ -60,24 +92,31 @@ import GitSessionUndoDemo from '../../components/demos/GitSessionUndoDemo.astro'
       {
         "id": "8b3c1f20-.../1",
         "call": { "name": "read_file", "args": { "path": "example/sum.js" } },
-        "result": { "status": "ok", "text": "export const sum = (a, b) => a - b\n" },
-        "reasoning": { "text": "先读取 sum.js 确认运算符错误位置", "provider": "openai", "model": "gpt-primary" }
+        "result": { "status": "ok", "text": "export const sum = (a, b) => a - b\n" }
+      },
+      {
+        "id": "8b3c1f20-.../2",
+        "call": { "name": "edit_file", "args": { "path": "example/sum.js", "before": "a - b", "after": "a + b" } },
+        "result": { "status": "ok", "text": "Updated example/sum.js.", "editDigest": "9f2a..." }
+      },
+      {
+        "id": "8b3c1f20-.../3",
+        "call": { "name": "run_project_check", "args": { "kind": "test" } },
+        "result": { "status": "ok", "text": "{\"passed\":true,\"exitCode\":0}" }
       }
     ],
-    "pendingToolCall": {
-      "id": "8b3c1f20-.../4",
-      "call": { "name": "edit_file", "args": { "path": "example/sum.js", "before": "a - b", "after": "a + b" } }
-    },
     "compaction": { "history": 0, "tools": 0, "summary": "", "profile": "{\"window\":128000,...}" },
     "budgetUsage": { "calls": 4, "inputTokens": 4820, "outputTokens": 512, "totalTokens": 5332, "elapsedMs": 6420 },
+    "verification": { "status": "passed", "kind": "project-checks", "summary": "已通过独立验证：test、syntax。", "checks": [{ "name": "test", "passed": true }], "checkedAt": "2026-12-30T01:02:10Z" },
+    "publishable": true,
     "stopResult": {
       "reason": "done",
-      "answer": "（终态检查点才写入此处，并同步落入 PG runs.answer）",
-      "reasoning": { "text": "最终推理摘要（可选）", "provider": "openai", "model": "gpt-primary" }
+      "answer": "已将 example/sum.js 中的 a - b 修改为 a + b，并通过独立测试验证。",
+      "reasoning": { "text": "测试全部通过，可以向用户回复结果。", "provider": "openai", "model": "gpt-primary" }
     }
   },
   "files": {
-    "example/sum.js": "export const sum = (a, b) => a - b\n",
+    "example/sum.js": "export const sum = (a, b) => a + b\n",
     "README.md": "# Demo project\n"
   }
 }
@@ -87,7 +126,7 @@ import GitSessionUndoDemo from '../../components/demos/GitSessionUndoDemo.astro'
 
 1. **最终答复（双存检查点与 PG）**：任务收尾时先写入终态检查点的 `loopState.stopResult.answer`，再通过 `finishLease()` 同步写入 PG `runs.answer`。因为 `runs` 表成对存着每轮的 `task` 与 `answer`，后续多轮拼接跨轮历史只需查 PG，不必解压前几轮的检查点文件。
 2. **流式生成中的未定稿片段（不落盘）**：生成期间正文片段走 Redis `tiny:text-delta`、思考片段走独立频道 `tiny:thinking-delta`，只在 API Server 内存保留预览并通过 SSE 推送给前端，不因逐字输出反复 `UPDATE` 数据库或上传对象。
-3. **推理思考块（只存检查点，不进 `runs.answer` 与 `run_events`）**：结构化 `ReasoningBlock`（`{ text, provider, model, signature?, redacted? }`）只挂在检查点的 `ToolExecution.reasoning`、`PendingToolCall.reasoning` 和 `StopResult.reasoning` 上；`GET /runs/:id` 在顶层单独返回 `reasoning` 供页面折叠查看，避免污染跨轮对话历史和撑大数据库行。
+3. **推理思考块（只存检查点，不进 `runs.answer` 与 `run_events`）**：结构化 `ReasoningBlock`（`{ text, provider, model, signature?, redacted? }`）只挂在检查点的 `ToolExecution.reasoning`、`PendingToolCall.reasoning` 和 `StopResult.reasoning` 上；`GET /runs/:id` 在顶层单独返回 `reasoning` 供页面折叠查看，避免污染跨轮对话历史和使数据库行体积膨胀。
 
 把检查点存成协议无关的 `{ loopState, files }`，直接带来两个工程收益：
 - **解耦模型协议**：OpenAI 兼容接口和 Ollama 的 `tool_calls` 与 `tool` 消息格式不同；保存原始 `toolHistory`，切换模型或供应商时可直接重新编译。
@@ -132,7 +171,7 @@ import GitSessionUndoDemo from '../../components/demos/GitSessionUndoDemo.astro'
 1. **上传前预检租约余量（L104–L106）**：默认余量低于 `min(3000, floor(leaseMs / 4))` 毫秒时直接抛 `LeaseLostError`，避免明知租约将到期仍执行对象上传。
 2. **先登记 `stored_objects`，再在数据库事务之外上传（L110, L118）**：对象 I/O 绝不占用 PG 事务锁；即使上传完瞬间进程崩溃，登记表里已有该路径，1 小时后会被孤儿回收清理。单份未压缩上限锁死 `16 MiB`。
 3. **上传后再结算 `elapsed_ms`（L124–L130）**：把慢对象上传的耗时一并计入 `runs.elapsed_ms`（用 `GREATEST` 保证单调不减），防止反复慢上传绕过第 05 篇的 `maxWallMs` 墙钟预算。
-4. **`withLease()` 短事务核验并切换指针（L129–L140）**：核对 `id`、`lease_version`、`status='running'` 和 `lease_expires_at > clock_timestamp()` 全部成立才更新 `runs.checkpoint_path`、`steps_used` 与 `elapsed_ms`；若 `pendingToolCall` 已清空（`$4 = false`），SQL 的 `CASE WHEN` 顺手将已消费的 `approval_allowed` 与 `approval_request` 置回 `NULL`；若是新决策步，顺手插入 `model_calls(run_id, step)` 预留账单行。
+4. **`withLease()` 短事务核验并切换指针（L129–L140）**：核对 `id`、`lease_version`、`status='running'` 和 `lease_expires_at > clock_timestamp()` 全部成立才更新 `runs.checkpoint_path`、`steps_used` 与 `elapsed_ms`；若 `pendingToolCall` 已清空（`$4 = false`），SQL 的 `CASE WHEN` 同步将已消费的 `approval_allowed` 与 `approval_request` 置回 `NULL`；若是新决策步，同步插入 `model_calls(run_id, step)` 预留用量记录行。
 
 ### 三种存储后端的防覆盖与可中止实现
 
@@ -155,7 +194,7 @@ import GitSessionUndoDemo from '../../components/demos/GitSessionUndoDemo.astro'
 | **存储位置与路径** | 100% 存对象存储：`checkpoints/<runId>/<leaseVersion>/<uuid>.json.gz` | 按压缩前原始 JSON 大小分级：`≤ 32 KiB` gzip 后直存 PG `model_calls.model_input_gzip`（`bytea`）；`> 32 KiB` 卸到对象存储 `model-inputs/<runId>/<leaseVersion>/<uuid>.json.gz` 并在 PG 存 `model_input_path` |
 | **写入失败语义** | **强一致阻断**：上传失败抛 `StorageUnavailable`，绝不切 `runs.checkpoint_path` | **弱一致可降级**：大报文上传失败将 `objectPath` 置 `null`，记录 `observation_missing` 事件，保留 `budget_report`，主循环继续 |
 
-`≤ 32 KiB` 内联 PG 之所以安全，是因为 `model_calls` 这一列只写一次、不会在同一步反复 `UPDATE`，既避免了 PG MVCC 整行重写放大，又能为绝大多数短上下文步骤省去一次对象存储写往返；超过 32 KiB 则强制卸载到 `model-inputs/` 防止大报文撑爆数据库行。
+`≤ 32 KiB` 内联 PG 之所以安全，是因为 `model_calls` 这一列只写一次、不会在同一步反复 `UPDATE`，既避免了 PG MVCC 整行重写放大，又能为绝大多数短上下文步骤省去一次对象存储写往返；超过 32 KiB 则强制卸载到 `model-inputs/` 防止大报文导致数据库行体积膨胀。
 
 ## 三、版本化多轮会话：父链回溯、乐观锁推进与无损撤销
 
@@ -194,9 +233,18 @@ WITH RECURSIVE chain AS (
 - **工作区文件只读最新 1 份**：`readSessionFiles()` 在 `base.checkpointPath` 存在时只解压 `head_run_id` 对应的 1 份检查点（并校验 `loopState.id` 与 `stopResult.reason === 'done'`）；当 `head_run_id` 为 `NULL`（首轮或全部撤销回起点）时，直接回退读取 `sessions.initial_files`；
 - **撤销不污染后续上下文**：若已跑完 `run-1 → run-2`，撤销 `run-2` 后再提交 `run-3`，`run-3.parent_run_id` 指向 `run-1`。之后 `WITH RECURSIVE` 查出的主线严格是 `[run-1, run-3]`，被撤销的 `run-2` 自然退成旁支，绝不会混入后续模型输入。
 
-### 3. 仅验证通过才推进 `head_run_id`，撤销只拨回指针不删数据
+### 3. 按 `done && publishable` 推进 `head_run_id`，撤销只拨回指针不删数据
 
-任务执行失败、取消或未通过复核时，`advanceSessionHead` 为 `false`，绝不移动 `sessions.head_run_id`。只有 `status === 'done'` 且允许发布时，`finishLease()`（`src/infra/db.ts:247-258`）才在 `withLease()` 事务内用乐观锁推进版本头并置 `runs.published = true`：
+在 `src/worker/worker.ts:550-551` 中，推进会话版本头的精确条件是 `advanceSessionHead = (status === 'done' && publishable)`。需要把验证结论 `verification.status` 与发布许可 `publishable` 区分开（见 `src/domains/project/verify.ts:201-244`）：
+
+| `verification.status` | `publishable` | 适用场景 | 是否推进 `head_run_id`（前提 `status === 'done'`） |
+| :--- | :---: | :--- | :--- |
+| **`passed`** | `true` | 可执行行为测试（`test`）或 `check_js` 断言通过且无失败项 | **推进**（且允许在 project 模式下触发候选记忆捕获） |
+| **`not_required`** | `true` | 本轮未修改工作区文件，或仅修改文档/非代码文件 | **推进** |
+| **`unverified`** | `true` | 静态类型/语法检查通过，但工作区缺少可执行行为测试或断言 | **推进**（保留 `unverified` 标记供审计，不伪装成 `passed`，也不触发 project 模式的 `captureMemory()`） |
+| **`failed`** | `false` | 任一检查失败（含删改基线测试、typecheck/test/syntax 或 `check_js` 失败） | **拦截不推进** |
+
+任务因异常、取消、停滞、重复调用或预算耗尽终止时（`status !== 'done'`），无论验证状态为何都不会推进。只有 `status === 'done' && publishable` 成立时，`finishLease()`（`src/infra/db.ts:247-258`）才在 `withLease()` 事务内用乐观锁推进版本头并置 `runs.published = true`：
 
 ```sql title="src/infra/db.ts:248-251 · 乐观锁核验 revision、parent_run_id 与 checkpoint_path 后推进版本头"
 UPDATE sessions SET head_run_id=$2,revision=revision+1
@@ -242,4 +290,4 @@ npm run experiment -- zombie-worker   # 验证租约过期后 withLease() 抛 Le
 
 ---
 
-状态和工作区文件已经通过 `sessions` / `runs` 指针与不可变 `checkpoints/` 对象稳稳落地。接下来进入直接决定 Agent 推理质量、延迟与费用的核心模块：**每次准备调用模型前，怎么把 PG 爬出来的 `conversationHistory` 和检查点里的 `toolHistory` 编译成高 KV Cache 命中的 `messages[]`？超过窗口怎么确定性降载？整轮任务跨父子 Agent 怎么统一限额？** 下一篇精读 `src/core/context.ts` 与 `src/core/budget.ts`。
+状态和工作区文件已经通过 `sessions` / `runs` 指针与不可变 `checkpoints/` 对象稳稳落地。接下来进入直接决定 Agent 推理质量、延迟与费用的核心模块：**每次准备调用模型前，怎么把 PG 查询出的 `conversationHistory` 和检查点里的 `toolHistory` 编译成高稳定前缀的 `messages[]`？超过窗口怎么确定性降载？整轮任务跨父子 Agent 怎么统一限额？** 下一篇精读 `src/core/context.ts` 与 `src/core/budget.ts`。

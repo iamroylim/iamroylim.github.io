@@ -44,6 +44,7 @@ function mountTraceDeck(root: HTMLElement): void {
       tab.classList.toggle('is-active', current);
       tab.classList.toggle('is-done', done);
       tab.setAttribute('aria-selected', current ? 'true' : 'false');
+      tab.tabIndex = expanded || current ? 0 : -1;
     });
 
     if (counter) {
@@ -57,17 +58,22 @@ function mountTraceDeck(root: HTMLElement): void {
     }
   }
 
-  function show(next: number): void {
+  function show(next: number, focusTab = false): void {
+    const clamped = Math.max(0, Math.min(total - 1, next));
     if (expanded) {
-      const target = panels[Math.max(0, Math.min(total - 1, next))];
+      const target = panels[clamped];
       target?.scrollIntoView({ behavior: 'smooth', block: 'start' });
       return;
     }
-    index = Math.max(0, Math.min(total - 1, next));
+    index = clamped;
     render();
+    if (focusTab) tabs[index]?.focus();
   }
 
-  prevBtn?.addEventListener('click', () => show(index - 1));
+  prevBtn?.addEventListener('click', () => {
+    show(index - 1);
+    if (prevBtn.disabled && document.activeElement === prevBtn) nextBtn?.focus();
+  });
   nextBtn?.addEventListener('click', () => show(index >= total - 1 ? 0 : index + 1));
   tabs.forEach((tab) => {
     tab.addEventListener('click', () => show(Number(tab.dataset.tdGoto ?? 0)));
@@ -82,14 +88,40 @@ function mountTraceDeck(root: HTMLElement): void {
   });
 
   root.addEventListener('keydown', (e) => {
-    const target = e.target as HTMLElement;
-    if (expanded || target.closest('input, textarea, select, a')) return;
+    const target = e.target as HTMLElement | null;
+    if (expanded || !target) return;
+
+    const tab = target.closest<HTMLButtonElement>('[data-td-goto]');
+    if (tab) {
+      if (e.key === 'ArrowRight' || e.key === 'PageDown') {
+        e.preventDefault();
+        if (index < total - 1) show(index + 1, true);
+      } else if (e.key === 'ArrowLeft' || e.key === 'PageUp') {
+        e.preventDefault();
+        if (index > 0) show(index - 1, true);
+      } else if (e.key === 'Home') {
+        e.preventDefault();
+        show(0, true);
+      } else if (e.key === 'End') {
+        e.preventDefault();
+        show(total - 1, true);
+      }
+      return;
+    }
+
+    // Never hijack arrow/page keys when focus is inside a slide panel (e.g. wrap toggle or code links).
+    if (target.closest('[data-td-panel]')) return;
+    if (target !== root && target !== prevBtn && target !== nextBtn) return;
+
     if (e.key === 'ArrowRight' || e.key === 'PageDown') {
       e.preventDefault();
       if (index < total - 1) show(index + 1);
     } else if (e.key === 'ArrowLeft' || e.key === 'PageUp') {
       e.preventDefault();
-      if (index > 0) show(index - 1);
+      if (index > 0) {
+        show(index - 1);
+        if (target === prevBtn && prevBtn?.disabled) nextBtn?.focus();
+      }
     }
   });
 

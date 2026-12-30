@@ -29,13 +29,14 @@
   <!-- Parent Agent -->
   <rect x="32" y="60" width="246" height="196" rx="10" fill="#1a1a19" />
   <text x="50" y="88" class="mono tag" fill="#93c5fd">Parent Agent (Worker 主循环)</text>
-  <rect x="48" y="102" width="214" height="54" rx="7" fill="#ffffff" fill-opacity="0.09" />
-  <text x="60" y="122" class="mono tag" fill="#ffffff">update_plan(revision)</text>
-  <text x="60" y="142" class="sans muted" fill="#d4d4d4">≤12 项 · 同刻至多 1 项 in_progress</text>
-  <rect x="48" y="166" width="214" height="72" rx="7" fill="#ffffff" fill-opacity="0.09" />
-  <text x="60" y="186" class="mono tag" fill="#fde68a">delegate_agents(tasks)</text>
-  <text x="60" y="204" class="sans muted" fill="#d4d4d4">每批 ≤4 · 并发 ≤2 · 共享 RunBudget</text>
-  <text x="60" y="222" class="sans muted" fill="#fca5a5">仅父 Agent 持有写文件与人工审批权</text>
+  <rect x="48" y="100" width="214" height="50" rx="7" fill="#ffffff" fill-opacity="0.09" />
+  <text x="60" y="119" class="mono tag" fill="#ffffff">update_plan(revision)</text>
+  <text x="60" y="138" class="sans muted" fill="#d4d4d4">≤12 项 · 同刻至多 1 项 in_progress</text>
+  <rect x="48" y="158" width="214" height="86" rx="7" fill="#ffffff" fill-opacity="0.09" />
+  <text x="60" y="177" class="mono tag" fill="#fde68a">delegate_agents(tasks)</text>
+  <text x="60" y="195" class="sans muted" fill="#d4d4d4">每批 ≤4 · 并发 ≤2 · 共享 RunBudget</text>
+  <text x="60" y="214" class="sans muted" fill="#fca5a5">仅可提案修改，不持人工审批权</text>
+  <text x="60" y="232" class="sans muted" style="font-size:10.5px" fill="#d4d4d4">用户审批 → API 落库 → Worker 核验</text>
 
   <!-- Subagents -->
   <rect x="326" y="60" width="280" height="90" rx="10" fill="#faf9f6" stroke="#d4d4d0" />
@@ -92,14 +93,14 @@
     <rect x="318" y="422" width="130" height="32" rx="6" fill="#fefce8" stroke="#fde047" />
     <text x="383" y="442" text-anchor="middle" fill="#a16207">S3/OSS 快照</text>
   </g>
-  <text x="50" y="482" class="sans muted">sanitizer() 递归脱敏凭据与私密文件；debug_controls 120s 过期</text>
+  <text x="50" y="482" class="sans muted">inspect/debug 走 sanitizer()；flow 走 preview()；traces 直出</text>
   <text x="50" y="500" class="sans muted">支持 #flow 实时流视图、#traces 瀑布图与 #debug 单步断点</text>
 
   <!-- Fault Experiments & Coding Eval -->
   <rect x="486" y="338" width="442" height="176" rx="10" fill="#1a1a19" />
   <text x="504" y="364" class="sans h2" fill="#ffffff">20 项故障实验（experiment）+ 编码评测（eval:agent）</text>
-  <text x="504" y="392" class="mono sub" fill="#6ee7b7">✓ zombie-worker   · 过期 lease_version 写入被 withLease 拦截</text>
-  <text x="504" y="414" class="mono sub" fill="#6ee7b7">✓ handoff/routing · 跨 Worker 审批续跑 &amp; 503 路由降级</text>
+  <text x="504" y="392" class="mono sub" fill="#6ee7b7">✓ zombie / handoff · 过期租约拦截 &amp; 跨 Worker 审批续跑</text>
+  <text x="504" y="414" class="mono sub" fill="#6ee7b7">✓ routing / context· 429/503 切备 &amp; 128K→8K 窗口降载</text>
   <text x="504" y="436" class="mono sub" fill="#93c5fd">✓ docker redis-off· Redis 停服自动退回 PostgreSQL 轮询</text>
   <text x="504" y="458" class="mono sub" fill="#fde68a">✓ eval:agent      · 不可变 gradeFiles 覆写测 pass@1 / pass@k</text>
   <text x="504" y="480" class="mono sub" fill="#fde68a">✓ 自纠与防虚假    · 量化 selfCorrectionRate &amp; falseClaimCaught</text>
