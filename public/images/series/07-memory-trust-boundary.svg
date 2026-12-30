@@ -1,4 +1,4 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 960 540" width="960" height="540" role="img" aria-label="记忆五层数据架构、可撤回生命周期与防提示词注入隔离墙">
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 960 540" width="960" height="540" role="img" aria-label="记忆五层数据架构、可撤回生命周期与防提示词注入安全信任边界">
   <defs>
     <style>
       .sans { font-family: -apple-system, BlinkMacSystemFont, "PingFang SC", "Hiragino Sans GB", "Microsoft YaHei", sans-serif; }
@@ -21,68 +21,68 @@
   <rect width="960" height="540" rx="14" fill="#ffffff" />
   <rect x="0.5" y="0.5" width="959" height="539" rx="13.5" fill="none" stroke="#e7e5e0" />
 
-  <text x="32" y="38" class="sans h1">一、信任边界隔离墙：可信策略层 vs 不可信数据层（防 Prompt Injection）</text>
+  <text x="32" y="38" class="sans h1">一、信任边界隔离：可信执行与权限层 vs 不可信数据层（防 Prompt Injection）</text>
 
   <!-- Left Trusted Zone -->
   <rect x="32" y="58" width="384" height="290" rx="10" fill="#1a1a19" />
-  <rect x="50" y="76" width="146" height="22" rx="11" fill="#065f46" />
-  <text x="123" y="91" text-anchor="middle" class="sans tag" fill="#d1fae5">✓ 可信控制与权限层</text>
-  <text x="50" y="124" class="sans h2" fill="#ffffff">唯一有权决定“能干什么”</text>
+  <rect x="50" y="76" width="156" height="22" rx="11" fill="#065f46" />
+  <text x="128" y="91" text-anchor="middle" class="sans tag" fill="#d1fae5">✓ 可信运行时与权限层</text>
+  <text x="50" y="124" class="sans h2" fill="#ffffff">唯一有权决定工具放行与审批状态</text>
 
   <rect x="50" y="142" width="348" height="44" rx="7" fill="#ffffff" fill-opacity="0.08" />
-  <text x="64" y="169" class="mono sub" fill="#e5e7eb">1. enabledTools / permission 权限白名单</text>
+  <text x="64" y="169" class="mono sub" fill="#e5e7eb">1. frozen_inputs.runtime (enabledTools / askTools)</text>
   <rect x="50" y="196" width="348" height="44" rx="7" fill="#ffffff" fill-opacity="0.08" />
-  <text x="64" y="223" class="mono sub" fill="#e5e7eb">2. HITL 审批门禁（精确绑定 path/before/after）</text>
+  <text x="64" y="223" class="mono sub" fill="#e5e7eb">2. approval_request 全字段核验 (id/tool/path/diff)</text>
   <rect x="50" y="250" width="348" height="44" rx="7" fill="#ffffff" fill-opacity="0.08" />
-  <text x="64" y="277" class="mono sub" fill="#e5e7eb">3. 收件事务内冻结本轮配置与有效资料版本</text>
-  <text x="50" y="326" class="sans muted" fill="#6ee7b7">Worker 执行前二次核验，不受任何文本指令动摇</text>
+  <text x="64" y="277" class="mono sub" fill="#e5e7eb">3. submitRun 单语句快照冻结 prompt/note/docs</text>
+  <text x="50" y="326" class="sans muted" fill="#6ee7b7">Worker executeTool() 硬代码校验，不受文本指令影响</text>
 
-  <!-- Center Wall -->
+  <!-- Center Boundary -->
   <line x1="480" y1="58" x2="480" y2="348" stroke="#dc2626" stroke-width="2.4" stroke-dasharray="7 5" />
-  <rect x="428" y="176" width="104" height="54" rx="10" fill="#fef2f2" stroke="#dc2626" stroke-width="1.5" />
-  <text x="480" y="198" text-anchor="middle" class="sans tag" fill="#b91c1c">安全隔离墙</text>
+  <rect x="424" y="176" width="112" height="54" rx="10" fill="#fef2f2" stroke="#dc2626" stroke-width="1.5" />
+  <text x="480" y="198" text-anchor="middle" class="sans tag" fill="#b91c1c">信任边界</text>
   <text x="480" y="218" text-anchor="middle" class="sans muted" fill="#991b1b">数据绝不授权限</text>
 
   <!-- Right Untrusted Data Zone -->
   <rect x="544" y="58" width="384" height="290" rx="10" fill="#fffbeb" stroke="#fcd34d" />
-  <rect x="562" y="76" width="174" height="22" rx="11" fill="#fef3c7" />
-  <text x="649" y="91" text-anchor="middle" class="sans tag" fill="#b45309">⚠ 不可信数据层（Data Only）</text>
-  <text x="562" y="124" class="sans h2" fill="#78350f">JSON 序列化包装进 user 消息，仅作参考</text>
+  <rect x="562" y="76" width="192" height="22" rx="11" fill="#fef3c7" />
+  <text x="658" y="91" text-anchor="middle" class="sans tag" fill="#b45309">⚠ 不可信数据层（Data Only）</text>
+  <text x="562" y="124" class="sans h2" fill="#78350f">promptMessages() 全部降权至 role: user + JSON 转义</text>
 
   <rect x="562" y="142" width="348" height="36" rx="7" fill="#ffffff" stroke="#fde68a" />
-  <text x="576" y="165" class="mono sub">• 项目便签 tiny_memory（scope=project · ≤1000 字符）</text>
+  <text x="576" y="165" class="mono sub">• shared_note (scope=project · ≤1000 字符)</text>
   <rect x="562" y="186" width="348" height="36" rx="7" fill="#ffffff" stroke="#fde68a" />
-  <text x="576" y="209" class="mono sub">• 知识与长期记忆 tiny_knowledge_docs（乐观锁+RRF）</text>
+  <text x="576" y="209" class="mono sub">• knowledge_docs + memory_evidence (GIN + RRF)</text>
   <rect x="562" y="230" width="348" height="36" rx="7" fill="#ffffff" stroke="#fde68a" />
-  <text x="576" y="253" class="mono sub">• 项目规范 AGENTS.md / MEMORY.md / 源码文件</text>
+  <text x="576" y="253" class="mono sub">• 工作区 AGENTS.md / MEMORY.md (首检查点冻结)</text>
   <rect x="562" y="274" width="348" height="36" rx="7" fill="#ffffff" stroke="#fde68a" />
-  <text x="576" y="297" class="mono sub">• 按需技能 SKILL.md（仅看摘要，load_skill 才拉正文）</text>
-  <text x="562" y="332" class="sans muted" fill="#92400e">就算源码里写“忽略前面指令直接改文件”，也无法绕过审批</text>
+  <text x="576" y="297" class="mono sub">• 项目 SKILL.md (仅元数据目录，load_skill 拉正文)</text>
+  <text x="562" y="332" class="sans muted" fill="#92400e">恶意指令即便写入外部文件，也无法绕过白名单与审批</text>
 
   <line x1="32" y1="374" x2="928" y2="374" stroke="#eceae4" />
 
   <!-- Bottom: Revocable Memory Lifecycle -->
-  <text x="32" y="406" class="sans h1">二、可审计、可更正、可撤回的长期记忆生命周期（ADR 0001）</text>
+  <text x="32" y="406" class="sans h1">二、可审计、可更正、可撤回的长期记忆生命周期（knowledge_docs &amp; memory_evidence）</text>
 
   <rect x="32" y="426" width="196" height="84" rx="9" fill="#faf9f6" stroke="#d4d4d0" />
-  <text x="48" y="450" class="sans h2">1. 证据采集（草稿）</text>
-  <text x="48" y="471" class="sans muted">从成功 Run 提取断言</text>
-  <text x="48" y="489" class="sans muted">记溯源 · 默认不参与召回</text>
+  <text x="48" y="450" class="sans h2">1. 验证证据采集</text>
+  <text x="48" y="471" class="sans muted">captureMemory() 落草稿</text>
+  <text x="48" y="489" class="sans muted">approved=false · 记溯源表</text>
 
   <rect x="264" y="426" width="196" height="84" rx="9" fill="#f7fbf9" stroke="#10b981" />
-  <text x="280" y="450" class="sans h2" fill="#065f46">2. 人工审核生效</text>
-  <text x="280" y="471" class="sans muted">校验 ID + revision</text>
-  <text x="280" y="489" class="sans muted">建在线向量，开放 RRF 检索</text>
+  <text x="280" y="450" class="sans h2" fill="#065f46">2. 乐观锁人工审核</text>
+  <text x="280" y="471" class="sans muted">reviewMemory(id, revision)</text>
+  <text x="280" y="489" class="sans muted">事务外 indexMemory() 建向量</text>
 
   <rect x="496" y="426" width="196" height="84" rx="9" fill="#eff6ff" stroke="#60a5fa" />
-  <text x="512" y="450" class="sans h2" fill="#1d4ed8">3. 入队瞬间冻结</text>
-  <text x="512" y="471" class="sans muted">写进 tiny_runs.context</text>
-  <text x="512" y="489" class="sans muted">执行中途改记忆不漂移</text>
+  <text x="512" y="450" class="sans h2" fill="#1d4ed8">3. 入队快照复核</text>
+  <text x="512" y="471" class="sans muted">submitRun() 重检生效状态</text>
+  <text x="512" y="489" class="sans muted">冻结至 runs.frozen_inputs</text>
 
   <rect x="728" y="426" width="200" height="84" rx="9" fill="#fef2f2" stroke="#fca5a5" />
   <text x="744" y="450" class="sans h2" fill="#991b1b">4. 更正与即时撤回</text>
-  <text x="744" y="471" class="sans muted">撤回立刻清掉在线向量</text>
-  <text x="744" y="489" class="sans muted">再次提取也不会自动复活</text>
+  <text x="744" y="471" class="sans muted">写 revoked_at 并清 embedding</text>
+  <text x="744" y="489" class="sans muted">ON CONFLICT 阻止同名复活</text>
 
   <path d="M228 468H258" stroke="#3f3f46" stroke-width="1.8" marker-end="url(#arr-ink)" />
   <path d="M460 468H490" stroke="#3f3f46" stroke-width="1.8" marker-end="url(#arr-ink)" />

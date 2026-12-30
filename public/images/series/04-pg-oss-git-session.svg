@@ -1,4 +1,4 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 960 560" width="960" height="560" role="img" aria-label="PG 会话指针与递归父链、非破坏性 Undo 与 OSS 不可变压缩快照结构">
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 960 560" width="960" height="560" role="img" aria-label="PostgreSQL 会话指针与递归父链、非破坏性撤销与对象存储不可变检查点结构">
   <defs>
     <style>
       .sans { font-family: -apple-system, BlinkMacSystemFont, "PingFang SC", "Hiragino Sans GB", "Microsoft YaHei", sans-serif; }
@@ -24,51 +24,51 @@
   <rect width="960" height="560" rx="14" fill="#ffffff" />
   <rect x="0.5" y="0.5" width="959" height="559" rx="13.5" fill="none" stroke="#e7e5e0" />
 
-  <text x="32" y="38" class="sans h1">一、PostgreSQL Git 式多轮会话模型：HEAD 指针、递归父链与无损撤销</text>
+  <text x="32" y="38" class="sans h1">一、PostgreSQL 版本化多轮会话模型：head_run_id 指针、递归父链与无损撤销</text>
 
-  <!-- tiny_sessions -->
+  <!-- sessions -->
   <rect x="32" y="56" width="248" height="196" rx="10" fill="#faf9f6" stroke="#1a1a1a" stroke-width="1.4" />
-  <text x="48" y="80" class="mono h2">tiny_sessions</text>
-  <text x="160" y="80" class="sans muted">（Git 分支头）</text>
+  <text x="48" y="80" class="mono h2">sessions</text>
+  <text x="122" y="80" class="sans muted">（版本头与只读基线）</text>
   <line x1="48" y1="92" x2="264" y2="92" stroke="#e5e5e0" />
   <text x="48" y="114" class="mono sub">id:          sess-01</text>
   <text x="48" y="135" class="mono sub" fill="#0081f2" font-weight="600">head_run_id: run-3</text>
   <text x="48" y="156" class="mono sub">revision:    3  (乐观锁)</text>
   <rect x="48" y="172" width="216" height="64" rx="7" fill="#ffffff" stroke="#d4d4d0" />
-  <text x="60" y="192" class="mono tag" fill="#1a1a1a">project_files (v0 基线)</text>
-  <text x="60" y="210" class="sans muted">新建会话写一次，终身只读</text>
-  <text x="60" y="226" class="sans muted">全撤回时（HEAD=NULL）兜底</text>
+  <text x="60" y="192" class="mono tag" fill="#1a1a1a">initial_files (只读基线)</text>
+  <text x="60" y="210" class="sans muted">新建会话写入一次，终身只读</text>
+  <text x="60" y="226" class="sans muted">head_run_id=NULL 时兜底载入</text>
 
-  <!-- Commit Chain -->
+  <!-- Parent Chain -->
   <rect x="308" y="56" width="620" height="196" rx="10" fill="#f8f8f7" stroke="#e5e5e0" />
-  <text x="326" y="80" class="mono h2">tiny_runs</text>
-  <text x="406" y="80" class="sans muted">（Commit 链 · 唯一部分索引锁单会话同时最多 1 个活跃任务）</text>
+  <text x="326" y="80" class="mono h2">runs</text>
+  <text x="372" y="80" class="sans muted">（parent_run_id 父链 · runs_one_active_per_session_idx 互斥索引）</text>
 
   <!-- Nodes -->
   <rect x="324" y="130" width="160" height="72" rx="9" fill="#ffffff" stroke="#1a1a1a" stroke-width="1.5" />
   <text x="338" y="154" class="mono h2">run-1 (done)</text>
-  <text x="338" y="173" class="mono muted">parent: NULL</text>
-  <text x="338" y="190" class="mono muted" style="font-size:10.2px" fill="#047857">snap: state/r1/..gz</text>
+  <text x="338" y="173" class="mono muted">parent_run_id: NULL</text>
+  <text x="338" y="190" class="mono muted" style="font-size:10px" fill="#047857">checkpoints/r1/..gz</text>
 
   <!-- Undone branch -->
   <rect x="530" y="96" width="198" height="62" rx="9" fill="#f4f4f2" stroke="#a3a3a3" stroke-dasharray="4 3" />
-  <text x="544" y="118" class="mono tag" fill="#737373">run-2 (已 Undo 旁支)</text>
+  <text x="544" y="118" class="mono tag" fill="#737373">run-2 (已撤销旁支)</text>
   <text x="544" y="136" class="mono muted" style="font-size:10.5px">parent: run-1 · 保留审计</text>
   <text x="544" y="150" class="sans muted">不混进后续对话上下文</text>
 
   <!-- Active HEAD branch -->
   <rect x="530" y="172" width="198" height="68" rx="9" fill="#eff6ff" stroke="#0081f2" stroke-width="1.8" />
-  <text x="544" y="195" class="mono h2" style="font-size:12.6px" fill="#0081f2">run-3 (done) ◀ HEAD</text>
+  <text x="544" y="195" class="mono h2" style="font-size:12.4px" fill="#0081f2">run-3 (done) ◀ HEAD</text>
   <text x="544" y="213" class="mono muted" style="font-size:10.5px" fill="#1e40af">parent: run-1 (跳过 run-2)</text>
-  <text x="544" y="229" class="mono muted" style="font-size:10.5px" fill="#1e40af">snap: state/r3/..gz</text>
+  <text x="544" y="229" class="mono muted" style="font-size:10px" fill="#1e40af">checkpoints/r3/..gz</text>
 
   <!-- Recursive explanation -->
   <rect x="746" y="102" width="166" height="132" rx="9" fill="#1a1a19" />
   <text x="762" y="128" class="mono tag" fill="#93c5fd">WITH RECURSIVE</text>
   <text x="762" y="149" class="sans sub" fill="#ffffff">只查 PG 拼问答历史</text>
   <text x="762" y="169" class="mono muted" fill="#e5e7eb">run-1 → run-3</text>
-  <text x="762" y="192" class="sans muted" fill="#d4d4d4">不读旧轮 OSS 快照</text>
-  <text x="762" y="212" class="sans muted" fill="#6ee7b7">代码只读 HEAD 一份</text>
+  <text x="762" y="192" class="sans muted" fill="#d4d4d4">不解压旧轮检查点</text>
+  <text x="762" y="212" class="sans muted" fill="#6ee7b7">文件只读 HEAD 一份</text>
 
   <!-- Edges -->
   <path d="M484 160 C504 160 506 127 524 127" fill="none" stroke="#a3a3a3" stroke-width="1.6" stroke-dasharray="4 3" marker-end="url(#arr-ink)" />
@@ -77,48 +77,49 @@
 
   <line x1="32" y1="276" x2="928" y2="276" stroke="#eceae4" />
 
-  <!-- Bottom Section: PG Pointer -> OSS Immutable Snapshot + Claim Check -->
-  <text x="32" y="308" class="sans h1">二、两类数据分开放：业务恢复快照 100% 放 OSS，单步调试录像按 32 KiB 分级</text>
+  <!-- Bottom Section -->
+  <text x="32" y="308" class="sans h1">二、两类对象分开放：恢复检查点 100% 存 checkpoints/，模型输入按 32 KiB 分级</text>
 
   <!-- PG Row -->
-  <rect x="32" y="328" width="280" height="210" rx="10" fill="#f7fbf9" stroke="#10b981" />
-  <text x="48" y="352" class="sans h2" fill="#065f46">PG · 状态指针 + 单步调用账单</text>
+  <rect x="32" y="328" width="286" height="210" rx="10" fill="#f7fbf9" stroke="#10b981" />
+  <text x="48" y="352" class="sans h2" fill="#065f46">PG · 状态指针与 model_calls</text>
   <text x="48" y="376" class="mono sub">status:   "running" | "waiting"</text>
-  <text x="48" y="395" class="mono sub">steps:    4  ·  epoch: 2</text>
-  <text x="48" y="414" class="mono sub" fill="#0081f2" font-weight="600">snapshot: "state/r3/2/7c3d.gz"</text>
-  <line x1="48" y1="430" x2="296" y2="430" stroke="#bbf7d0" />
-  <text x="48" y="451" class="sans tag" fill="#065f46">tiny_dispatches（调试录像，非快照）</text>
-  <text x="48" y="470" class="sans muted">• 记每步 Token/路由与发给模型的报文</text>
-  <text x="48" y="488" class="sans muted">• ≤ 32 KiB → 放 PG 省一次 OSS 往返</text>
-  <text x="48" y="506" class="sans muted">• &gt; 32 KiB → 卸 OSS 仅留路径指针</text>
-  <text x="48" y="524" class="sans muted">• 仅用于回放，传失败不阻断主循环</text>
+  <text x="48" y="395" class="mono sub">steps_used: 4 · lease_version: 2</text>
+  <text x="48" y="414" class="mono sub" style="font-size:10.5px" fill="#0081f2" font-weight="600">checkpoint_path: checkpoints/r3/..</text>
+  <line x1="48" y1="430" x2="302" y2="430" stroke="#bbf7d0" />
+  <text x="48" y="451" class="sans tag" fill="#065f46">saveModelInput() · 32 KiB 分级</text>
+  <text x="48" y="470" class="sans muted">• 记每步 Token/路由与 budget_report</text>
+  <text x="48" y="488" class="sans muted">• ≤ 32 KiB → model_input_gzip (PG)</text>
+  <text x="48" y="506" class="sans muted">• &gt; 32 KiB → model-inputs/ (对象存储)</text>
+  <text x="48" y="524" class="sans muted">• 仅用于回放，上传失败不阻断主循环</text>
 
   <!-- Arrow -->
-  <path d="M312 410H382" stroke="#0081f2" stroke-width="2" marker-end="url(#arr-blue)" />
-  <text x="347" y="398" text-anchor="middle" class="sans muted" fill="#0081f2">原子切指针</text>
+  <path d="M318 410H382" stroke="#0081f2" stroke-width="2" marker-end="url(#arr-blue)" />
+  <text x="350" y="398" text-anchor="middle" class="sans muted" fill="#0081f2">核租切指针</text>
 
-  <!-- OSS Snapshot -->
+  <!-- Object Store Checkpoint -->
   <rect x="390" y="328" width="324" height="210" rx="10" fill="#1a1a19" />
-  <text x="408" y="352" class="mono tag" fill="#93c5fd">OSS · 业务恢复快照 (100% 存这里)</text>
-  <text x="408" y="372" class="sans muted" fill="#d4d4d4">禁止覆写 (IfNoneMatch: *) · 压缩后 10–50 KB</text>
+  <text x="408" y="352" class="mono tag" fill="#93c5fd">对象存储 · checkpoints/ (100% 存这里)</text>
+  <text x="408" y="372" class="sans muted" fill="#d4d4d4">wx / IfNoneMatch:* / x-oss-forbid-overwrite</text>
   <rect x="406" y="388" width="292" height="132" rx="8" fill="#ffffff" fill-opacity="0.06" />
   <text x="420" y="409" class="mono muted" fill="#e5e7eb">{</text>
-  <text x="434" y="427" class="mono muted" fill="#6ee7b7">"run": { id, task, steps, turns[],</text>
-  <text x="448" y="444" class="mono muted" fill="#93c5fd">pending?, compaction?, end? },</text>
-  <text x="434" y="464" class="mono muted" fill="#fde68a">"files": { "sum.js": "最新源码全文" }</text>
-  <text x="420" y="482" class="mono muted" fill="#e5e7eb">}</text>
-  <text x="420" y="506" class="sans muted" fill="#9ca3af">协议无关：切模型 / 缩窗口随时重编 messages</text>
+  <text x="434" y="427" class="mono muted" fill="#6ee7b7">"loopState": { id, stepsUsed,</text>
+  <text x="448" y="444" class="mono muted" fill="#93c5fd">toolHistory[], pendingToolCall?,</text>
+  <text x="448" y="461" class="mono muted" fill="#93c5fd">compaction?, budgetUsage?, stopResult? },</text>
+  <text x="434" y="481" class="mono muted" fill="#fde68a">"files": { "sum.js": "统一工作区文件" }</text>
+  <text x="420" y="498" class="mono muted" fill="#e5e7eb">}</text>
+  <text x="420" y="516" class="sans muted" fill="#9ca3af">协议无关：切模型 / 缩窗口随时重编 messages</text>
 
   <!-- GC Box -->
   <rect x="734" y="328" width="194" height="210" rx="10" fill="#faf9f6" stroke="#d4d4d0" />
-  <text x="750" y="354" class="sans h2">1 小时孤儿 GC 边界</text>
+  <text x="750" y="354" class="sans h2">deleteOrphanObjects (1h)</text>
   <text x="750" y="384" class="sans sub" fill="#047857">✓ 安全回收：</text>
   <text x="750" y="402" class="sans muted">同一 Run 内过期的中间</text>
-  <text x="750" y="418" class="sans muted">步骤快照（#1、#2）与</text>
-  <text x="750" y="434" class="sans muted">僵尸 Worker 废弃对象</text>
+  <text x="750" y="418" class="sans muted">步骤检查点，以及过期</text>
+  <text x="750" y="434" class="sans muted">lease_version 废弃对象</text>
   <line x1="750" y1="452" x2="912" y2="452" stroke="#e5e5e0" />
-  <text x="750" y="474" class="sans sub" fill="#b45309">⛨ 永久保护（不删）：</text>
-  <text x="750" y="492" class="sans muted">各轮终态快照（保 Undo）</text>
-  <text x="750" y="508" class="sans muted">+ 运行中房卡对应的快照</text>
-  <text x="750" y="524" class="sans muted">+ 调试录像引用的大报文</text>
+  <text x="750" y="474" class="sans sub" fill="#b45309">受保护（永不删）：</text>
+  <text x="750" y="492" class="sans muted">各轮 runs.checkpoint_path</text>
+  <text x="750" y="508" class="sans muted">+ 活跃租约在途上传对象</text>
+  <text x="750" y="524" class="sans muted">+ model_input_path 报文</text>
 </svg>

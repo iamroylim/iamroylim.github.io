@@ -1,0 +1,238 @@
+---
+import '../../styles/slide-deck.css';
+import {
+  TINY_AGENT_COMMIT,
+  githubBlobUrl,
+  type LayerKind,
+  type SlideDeck,
+} from '../../data/slide-decks/types';
+
+interface Props {
+  deck: SlideDeck;
+  variant?: 'series' | 'post';
+}
+
+const { deck, variant = 'post' } = Astro.props;
+const total = deck.slides.length;
+const shortSha = TINY_AGENT_COMMIT.slice(0, 7);
+
+const LAYER_BADGE: Record<LayerKind, string> = {
+  memory: '仅内存 · 崩溃会丢',
+  persisted: '已落盘 · 崩溃可见',
+  signal: '易失信号 · 可降级',
+  http: '接口请求 / 响应',
+};
+
+const escapeHtml = (s: string) =>
+  s.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
+
+const inline = (s: string) =>
+  escapeHtml(s)
+    .replace(/`([^`]+)`/g, '<code>$1</code>')
+    .replace(/\*\*([^*]+)\*\*/g, '<strong>$1</strong>');
+
+const tagTone = (tag: string): string => {
+  if (/仅内存/.test(tag)) return 'mem';
+  if (/拦截|退出|判停/.test(tag)) return 'warn';
+  if (/写库|落盘|领任务|存档/.test(tag)) return 'disk';
+  return 'info';
+};
+
+const prepareLines = (lines: SlideDeck['slides'][number]['lines']) => {
+  const realIndents = lines
+    .filter((l) => l.num !== null && l.text.trim().length > 0)
+    .map((l) => l.text.match(/^ */)?.[0].length ?? 0);
+  const commonIndent = realIndents.length ? Math.min(...realIndents) : 0;
+
+  return lines.map((l) => {
+    const leading = l.text.match(/^ */)?.[0].length ?? 0;
+    const dedented = l.text.slice(Math.min(commonIndent, leading));
+    const relIndent = dedented.trim().length ? (dedented.match(/^ */)?.[0].length ?? 0) : 0;
+    const gloss = l.gloss ? l.gloss.replace(/^←\s*/, '') : undefined;
+    return { ...l, dedented, relIndent, gloss };
+  });
+};
+---
+
+<section
+  class={`trace-deck trace-deck--${variant}`}
+  data-trace-deck
+  aria-label={deck.title}
+  tabindex="0"
+>
+  <header class="td-head">
+    <div class="td-head-left">
+      <div class="td-eyebrow-row">
+        <span class="td-dot" aria-hidden="true"></span>
+        <span class="td-label">{deck.label}</span>
+        <span class="td-sha" title={`源码基线 commit ${TINY_AGENT_COMMIT}`}>tiny-agent@{shortSha}</span>
+      </div>
+      <h2 class="td-title" set:html={inline(deck.title)} />
+      {deck.subtitle && <p class="td-subtitle" set:html={inline(deck.subtitle)} />}
+    </div>
+    <div class="td-head-right">
+      <span class="td-counter" data-td-counter>1 / {total}</span>
+      <button type="button" class="td-mini-btn" data-td-expand aria-pressed="false">
+        展开全部
+      </button>
+    </div>
+  </header>
+
+  {deck.modeNote && (
+    <div class="td-mode-note" set:html={inline(deck.modeNote)} />
+  )}
+
+  <nav class="td-strip" role="tablist" aria-label="源码讲解步骤">
+    {deck.slides.map((slide, i) => (
+      <button
+        type="button"
+        class:list={['td-step-tab', i === 0 ? 'is-active' : null]}
+        role="tab"
+        aria-selected={i === 0 ? 'true' : 'false'}
+        data-td-goto={i}
+      >
+        <span class="td-step-num">{String(i + 1).padStart(2, '0')}</span>
+        <span class="td-step-label">{slide.tab}</span>
+      </button>
+    ))}
+  </nav>
+
+  <div class="td-stage">
+    {deck.slides.map((slide, i) => {
+      const ghUrl = githubBlobUrl(slide.file, slide.lineRange);
+      const rangeLabel =
+        slide.lineRange[0] === slide.lineRange[1]
+          ? `L${slide.lineRange[0]}`
+          : `L${slide.lineRange[0]}–L${slide.lineRange[1]}`;
+      return (
+        <article
+          class:list={['td-panel', i === 0 ? 'is-active' : null]}
+          role="tabpanel"
+          aria-label={`讲解 ${i + 1}：${slide.title}`}
+          data-td-panel={i}
+        >
+          <div class="td-panel-head">
+            <span class="td-panel-badge">讲解 {String(i + 1).padStart(2, '0')} / {String(total).padStart(2, '0')}</span>
+            <h3 class="td-panel-title" set:html={inline(slide.title)} />
+          </div>
+
+          <div class="td-grid">
+            <div class="td-code-card is-wrapped" data-td-code-card>
+              <div class="td-code-bar">
+                <span class="td-code-file">{slide.file}<span class="td-code-lines">:{rangeLabel}</span></span>
+                <div class="td-code-actions">
+                  <button
+                    type="button"
+                    class="td-code-wrap is-active"
+                    data-td-wrap
+                    aria-pressed="true"
+                    aria-label="切换代码自动换行"
+                  >
+                    换行
+                  </button>
+                  <a class="td-code-link" href={ghUrl} target="_blank" rel="noopener noreferrer">
+                    GitHub 源码 ↗
+                  </a>
+                </div>
+              </div>
+              <div class="td-code-body" role="region" aria-label={`${slide.file} 源码片段`}>
+                {prepareLines(slide.lines).map((line) => (
+                  <div class:list={['td-code-row', line.highlight ? 'is-hi' : null, line.dim ? 'is-dim' : null]}>
+                    <span class="td-ln" aria-hidden="true">{line.num ?? '···'}</span>
+                    <span
+                      class="td-line-wrap"
+                      style={line.relIndent ? `--indent:${line.relIndent}` : undefined}
+                    >
+                      <code class:list={['td-src', line.gloss ? 'has-gloss' : null]}>{line.dedented}</code>
+                      {line.gloss && <span class="td-code-gloss">// {line.gloss}</span>}
+                    </span>
+                    {line.tag && (
+                      <span class={`td-code-tag td-code-tag--${tagTone(line.tag)}`}>{line.tag}</span>
+                    )}
+                  </div>
+                ))}
+              </div>
+              {slide.omitNote && (
+                <div class="td-code-omit">{slide.omitNote}</div>
+              )}
+            </div>
+
+            <div class="td-state-col">
+              {slide.states.map((group) => (
+                <section class={`td-state-card td-layer--${group.kind}`}>
+                  <header class="td-state-head">
+                    <span class="td-state-layer">{group.layer}</span>
+                    <span class={`td-state-badge td-badge--${group.kind}`}>
+                      {group.badge ?? LAYER_BADGE[group.kind]}
+                    </span>
+                  </header>
+                  <dl class="td-kv">
+                    {group.entries.map((entry) => {
+                      const tone = entry.tone ?? 'update';
+                      return (
+                        <div class:list={['td-kv-row', entry.changed ? `is-changed is-tone-${tone}` : null]}>
+                          <dt><code>{entry.key}</code></dt>
+                          <dd>
+                            {entry.from !== undefined ? (
+                              <span class="td-diff">
+                                <span class="td-diff-from">{entry.from}</span>
+                                <span class="td-diff-arrow" aria-hidden="true">→</span>
+                                <span class={`td-diff-to td-diff-to--${tone}`}>{entry.value}</span>
+                              </span>
+                            ) : (
+                              <span class:list={['td-val', entry.changed ? `td-val--${tone}` : null]}>{entry.value}</span>
+                            )}
+                            {entry.note && <span class="td-val-note">{entry.note}</span>}
+                          </dd>
+                        </div>
+                      );
+                    })}
+                  </dl>
+                </section>
+              ))}
+            </div>
+          </div>
+
+          <div class="td-notes">
+            <div class="td-explain">
+              <span class="td-note-tag">这一步在做什么</span>
+              <p set:html={inline(slide.explain)} />
+            </div>
+
+            {slide.ifRemoved && (
+              <div class="td-causal">
+                <span class="td-note-tag td-note-tag--warn">如果删掉高亮代码会怎样？</span>
+                <p set:html={inline(slide.ifRemoved)} />
+              </div>
+            )}
+
+            {slide.nextCall && (
+              <div class="td-next-call">
+                <span class="td-next-arrow" aria-hidden="true">↳</span>
+                <span set:html={inline(slide.nextCall)} />
+              </div>
+            )}
+          </div>
+        </article>
+      );
+    })}
+  </div>
+
+  <footer class="td-foot">
+    <div class="td-foot-left">
+      <button type="button" class="td-btn" data-td-prev disabled>← 上一步</button>
+      <button type="button" class="td-btn td-btn--primary" data-td-next>下一步 →</button>
+    </div>
+    <div class="td-foot-right">
+      <span class="td-kbd-hint">键盘 ← → 单步切换</span>
+      {variant === 'post' && (
+        <a class="td-skip-link" href="#article-content">跳过图解，读正文 ↓</a>
+      )}
+    </div>
+  </footer>
+</section>
+
+<script>
+  import { initTraceDecks } from '../../scripts/slide-deck';
+  initTraceDecks();
+</script>

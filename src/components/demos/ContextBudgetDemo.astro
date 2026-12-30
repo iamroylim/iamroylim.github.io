@@ -5,20 +5,20 @@ import DemoFrame from './DemoFrame.astro';
 <DemoFrame
   id="context-budget"
   kicker="INTERACTIVE LAB · CH 05"
-  title="可运行演示：KV Cache 缓存命中、Token 预算尺与四级确定性降载"
-  subtitle="点击“单步降载 →”逐级观看：每一步到底砍掉了多少 Token、哪些真实消息被删/替换成了占位符或摘要，以及如何稳住 KV Cache。"
-  badge="context.ts"
+  title="可运行演示：KV Cache 前缀、精确 Token 预算与四级确定性降载"
+  subtitle="点击“单步降载 →”逐级查看 fitContextToBudget() 如何按固定顺序收缩 projectReferences、旧步思考、retrievedDocs 与 toolHistory，并输出 model_calls.budget_report。"
+  badge="fitContextToBudget · context.ts"
 >
   <div data-lab-root="context-budget">
     <div class="lab-controls">
-      <button type="button" class="lab-btn" data-win="8192">8K 窗口</button>
+      <button type="button" class="lab-btn" data-win="8192">8K 降级</button>
       <button type="button" class="lab-btn" data-win="32768">32K 窗口</button>
-      <button type="button" class="lab-btn is-active" data-win="128000">128K 窗口</button>
+      <button type="button" class="lab-btn is-active" data-win="128000">128K 默认</button>
       <button type="button" class="lab-btn is-primary" data-act="step-compact">单步降载 →</button>
       <button type="button" class="lab-btn" data-act="compact">▶ 自动四级降载</button>
       <label class="lab-toggle">
         <input type="checkbox" data-opt="break-kv" />
-        <span>冷前缀塞动态时间戳</span>
+        <span>冷前缀插入动态时间戳</span>
       </label>
       <span class="lab-spacer"></span>
       <button type="button" class="lab-btn" data-act="reset">↺ 重置</button>
@@ -27,9 +27,9 @@ import DemoFrame from './DemoFrame.astro';
     <div class="lab-stage" style="background-image:none; background-color:#fbfbfa; padding:18px;">
       <div class="lab-meter-wrap">
         <div class="lab-slider-row">
-          <span>累计对话与工具历史：<strong data-turns-label>240 轮</strong></span>
+          <span>累计对话历史（conversationHistory）：<strong data-turns-label>240 轮</strong></span>
           <input type="range" min="10" max="240" step="5" value="240" data-slider />
-          <span class="lab-pane-tag" data-budget-formula>B = 109,568 · 触发线 98,611</span>
+          <span class="lab-pane-tag" data-budget-formula>limit = 109,568 · trigger = 98,611</span>
         </div>
 
         <div class="lab-meter-track" aria-label="Token 窗口占比条">
@@ -47,7 +47,7 @@ import DemoFrame from './DemoFrame.astro';
             <span class="lab-metric-val" data-m="tokens">103,043</span>
           </div>
           <div class="lab-metric-box">
-            <span class="lab-metric-label">本步 / 累计瘦身</span>
+            <span class="lab-metric-label">本步 / 累计缩减</span>
             <span class="lab-metric-val" data-m="saved">0 tok</span>
           </div>
           <div class="lab-metric-box">
@@ -64,12 +64,12 @@ import DemoFrame from './DemoFrame.astro';
 
     <div class="lab-status-bar">
       <span class="lab-step-pill is-warn" data-pill>超 90% 触发线</span>
-      <span data-caption>当前 240 轮估算 <strong>103,043 tok</strong>，已跨过 128K 的 90% 触发点（<code>98,611</code>）。点击 <strong>单步降载 →</strong> 逐级看真实上下文怎么瘦身。</span>
+      <span data-caption>当前 240 轮估算 <strong>103,043 tok</strong>，已跨过 128K 默认策略的 90% 触发点（<code>98,611</code>）。点击 <strong>单步降载 →</strong> 逐级查看上下文变化。</span>
     </div>
 
     <div class="lab-pane" style="margin-bottom: 12px;">
       <div class="lab-pane-head">
-        <span class="lab-pane-title">实际发给模型的 messages[] 实时变化（真实瘦身数据对照）</span>
+        <span class="lab-pane-title">实际发给模型的 messages[] 变化（与 context.ts 四级顺序一致）</span>
         <span class="lab-pane-tag" data-diff-tag>压缩前 · 原始状态</span>
       </div>
       <pre class="lab-code" data-diff style="max-height: 230px; white-space: pre-wrap; word-break: break-word; line-height: 1.62;"></pre>
@@ -78,7 +78,7 @@ import DemoFrame from './DemoFrame.astro';
     <div class="lab-inspectors">
       <div class="lab-pane">
         <div class="lab-pane-head">
-          <span class="lab-pane-title">PG · tiny_dispatches.context_report</span>
+          <span class="lab-pane-title">PG · model_calls.budget_report</span>
           <span class="lab-pane-tag" data-strat-tag>strategy: pending</span>
         </div>
         <pre class="lab-code" data-report></pre>
@@ -87,10 +87,10 @@ import DemoFrame from './DemoFrame.astro';
       <div class="lab-pane">
         <div class="lab-pane-head">
           <span class="lab-pane-title">四级降载执行日志</span>
-          <span class="lab-pane-tag">绝不破坏 call+result 成对</span>
+          <span class="lab-pane-tag">保证 call+result 成对</span>
         </div>
         <ul class="lab-log" data-log>
-          <li><span class="log-t">READY</span>点击「单步降载 →」逐步查看每一级到底砍了哪些数据、少了多少 Token。</li>
+          <li><span class="log-t">READY</span>点击「单步降载 →」按 context.ts 源码顺序查看每一级裁剪动作。</li>
         </ul>
       </div>
     </div>
@@ -99,7 +99,7 @@ import DemoFrame from './DemoFrame.astro';
 
 <script>
   const PRESETS: Record<number, { W: number; O: number; S: number; keep: number; sum: number; tok: string }> = {
-    8192: { W: 8192, O: 2048, S: 512, keep: 3072, sum: 768, tok: 'cl100k_base' },
+    8192: { W: 8192, O: 1024, S: 682, keep: 3243, sum: 1081, tok: 'cl100k_base' },
     32768: { W: 32768, O: 4096, S: 1024, keep: 12000, sum: 2048, tok: 'o200k_base' },
     128000: { W: 128000, O: 16384, S: 2048, keep: 20000, sum: 4096, tok: 'o200k_base' },
   };
@@ -150,54 +150,52 @@ import DemoFrame from './DemoFrame.astro';
       const cutTurns = Math.max(0, turns - keptTurns);
       if (stage === 0) {
         return [
-          `[0] system (冷前缀 · 永不裁剪): "You help with small coding tasks..." (1,800 tok)`,
-          `[1] projectRefs + RAG sources: 6 份项目参考 + 8 条检索切片 (14,800 tok)`,
-          `[2..${Math.max(3, turns - keptTurns + 1)}] history (早期历史): 第 1~${Math.max(1, cutTurns || Math.round(turns * 0.8))} 轮完整问答全文`,
-          `[tool_1] read_file(src/infra/db.ts)  → ok: 4,200 tok 完整源码全文`,
-          `[tool_2] read_file(src/infra/bus.ts) → ok: 3,800 tok 完整源码全文`,
-          `[tool_3] edit_file(example/sum.js)   → ok: a - b → a + b  (高优先级修改)`,
-          `[tool_4] run_shell(npm test)         → error: sum(2,3) expected 5 got -1 (高优先级错误)`,
-          `[tail]   最近对话与当前任务原文 → 总计 ${totalBefore.toLocaleString()} tok`,
+          `[0] system + tools Schema (固定冷前缀 · fixed = 563 tok, schemaTokens = 467 tok)`,
+          `[1] projectReferences + retrievedDocs + 旧工具步回传思考（可选外围输入）`,
+          `[2..${Math.max(3, turns - keptTurns + 1)}] conversationHistory: 第 1~${Math.max(1, cutTurns || Math.round(turns * 0.8))} 轮问答`,
+          `[tool_1] read_file(src/infra/db.ts)        → ok: 4,200 tok 原文 + reasoning`,
+          `[tool_2] read_file(src/infra/checkpoints.ts) → ok: 3,800 tok 原文 + reasoning`,
+          `[tool_3] edit_file(example/sum.js)         → ok: a - b → a + b  (priority = 1)`,
+          `[tool_4] run_shell(npm test)               → error: sum(2,3) expected 5 got -1 (priority = 1)`,
+          `[tail]   近期对话与当前任务 → 总计 ${totalBefore.toLocaleString()} tok`,
         ].join('\n');
       }
       if (stage === 1) {
         return [
-          `【TIER 1 优化方式：先收窄可选参考与低排名 RAG 切片，核心对话一字不动】`,
-          `- 删掉 4 份低相关 projectReferences（防参考资料挤占实时对话）`,
-          `- 截断 5 条低排名 RAG sources（按相关性保留前 3 条，上限 ≤ limit/5）`,
-          `✓ 保留：system 约束、全部 ${turns} 轮历史原文、全部工具回执与当前任务`,
+          `【TIER 1 · projectReferences 封顶 + 优先剥离旧步思考（reasoningPruned）】`,
+          `- 按上限 limit/5 收窄可选 projectReferences（项目说明与 Skill 元数据）`,
+          `- 先于裁剪检索和工具回执，从最早工具步删除旧回传思考（reasoningPruned = 2）`,
+          `✓ 保留：system、tools Schema、retrievedDocs、全部 conversationHistory 与 toolHistory`,
           `→ 本步减少 -${(totalBefore - usedTokens).toLocaleString()} tok（剩余 ${usedTokens.toLocaleString()} tok）`,
         ].join('\n');
       }
       if (stage === 2) {
         return [
-          `【TIER 2 优化方式：微压缩早期大体积只读工具输出 → 换成带 callId 的指针占位符】`,
-          `- [tool_1] read_file(src/infra/db.ts): 4,200 tok 源码原文`,
-          `+ [tool_1] "[archived result 8b3c.../1; read again if needed]" (仅 14 tok！完整原文仍在 OSS)`,
-          `- [tool_2] read_file(src/infra/bus.ts): 3,800 tok 源码原文`,
-          `+ [tool_2] "[archived result 8b3c.../2; read again if needed]" (仅 14 tok！保留 call+result 成对)`,
-          `✓ 豁免保留原文：[tool_3] edit_file 与 [tool_4] run_shell (error) 优先级高，绝不微压缩！`,
+          `【TIER 2 · 按相关性排名截断 retrievedDocs（strategy: "retrieval"）】`,
+          `- 截断低排名检索切片，确保 retrievedDocs 不超过 min(limit/5, limit - fixed - keepRecent - summary)`,
+          `✓ 保护实时对话与工具回执不被检索资料挤出窗口`,
           `→ 累计已减少 -${(totalBefore - usedTokens).toLocaleString()} tok（剩余 ${usedTokens.toLocaleString()} tok）`,
         ].join('\n');
       }
       if (stage === 3) {
         return [
-          `【TIER 3 优化方式：从末尾倒推保留近期原文区，早期前缀严格“成对”移出主消息列】`,
-          `✂ 移出前 ${cutTurns} 轮历史 (history[0..${Math.max(0, cutTurns - 1)}])：严格按 user+assistant 成对移出`,
-          `✂ 移出早期只读工具对：严格按 assistant(tool_call)+tool(result) 成对移出，绝不留孤立 tool 触发 400`,
-          `✓ 完整保留最近 ${keptTurns} 轮原始对话 (≤ keepRecentTokens) + 当前用户指令`,
-          `→ 累计已减少 -${(totalBefore - usedTokens).toLocaleString()} tok（剩余 ${usedTokens.toLocaleString()} tok，移出的记录送入 Tier 4 摘要）`,
+          `【TIER 3 · toolHistory 微压缩：旧成功只读输出 > 256 tok → 紧凑占位符】`,
+          `- [tool_1] read_file(src/infra/db.ts): 4,200 tok 原文`,
+          `+ [tool_1] "[archived result 8b3c.../1; read again if needed]" (完整原文保留在 checkpoints/)`,
+          `- [tool_2] read_file(src/infra/checkpoints.ts): 3,800 tok 原文`,
+          `+ [tool_2] "[archived result 8b3c.../2; read again if needed]" (保留 call+result 成对)`,
+          `✓ 豁免保留原文：[tool_3] edit_file 与 [tool_4] run_shell (error) 的 priority(t) === 1`,
+          `→ 累计已减少 -${(totalBefore - usedTokens).toLocaleString()} tok（剩余 ${usedTokens.toLocaleString()} tok）`,
         ].join('\n');
       }
       return [
-        `【TIER 4 优化方式：synopsis() 从不可变原文锚定首轮目标生成摘要，写入 run.compaction 复用】`,
-        `+ 插入 summary (${sumTok.toLocaleString()} tok · 绝不对“摘要的摘要”二次压缩):`,
-        `  "Extracts only · ${cutTurns} earlier exchanges, 2 tool results. Verify before reuse."`,
-        `  "Original goal: 修复 example/sum.js 里的求和 Bug 并验证"   ← 铁律：永远锚定第 1 轮目标`,
-        `  "[8b3c.../4] run_shell (error): sum(2,3) expected 5 got -1" ← 错误证据优先保留`,
-        `  "[8b3c.../3] edit_file example/sum.js (ok): a - b → a + b"  ← 改码记录优先保留`,
-        `  "[r-${cutTurns}] Request: 补边界用例… [… omitted …] Answer: 已加负数测试" ← 二分截断留首尾`,
-        `✓ 定稿：${totalBefore.toLocaleString()} → ${usedTokens.toLocaleString()} tok（净减 -${(totalBefore - usedTokens).toLocaleString()} tok，留出宽裕缓冲带稳住后续 KV Cache！）`,
+        `【TIER 4 · 成对切出早期前缀 + extractSummary() 写入 loopState.compaction】`,
+        `✂ 成对移出前 ${cutTurns} 轮 conversationHistory，保留最近 ${keptTurns} 轮原文（≤ keepRecentTokens）`,
+        `+ 从未微压缩原始记录生成摘要（${sumTok.toLocaleString()} tok · summarySource: "extract"）:`,
+        `  "Extracts only · ${cutTurns} earlier exchanges, 0 tool results. Verify before reuse."`,
+        `  "Original goal: 第0轮 Constraints: preserve session ownership..."  ← 锚定第 1 轮原始目标`,
+        `  "[turn-${Math.max(1, cutTurns - 1)}] Request: ... [… omitted …] Answer: ..."  ← 二分截断保留首尾`,
+        `✓ 定稿：${totalBefore.toLocaleString()} → ${usedTokens.toLocaleString()} tok（写入 compaction 游标，后续步骤前缀复用命中 KV Cache）`,
       ].join('\n');
     };
 
@@ -208,14 +206,16 @@ import DemoFrame from './DemoFrame.astro';
       stage?: number;
       stepDelta?: number;
       prunedCount?: number;
+      reasoningPruned?: number;
       keptOverride?: number;
     }) => {
       const p = PRESETS[win];
-      const B = p.W - p.O - p.S;
-      const trigger = Math.floor(B * 0.9);
+      const limit = p.W - p.O - p.S;
+      const trigger = Math.floor(limit * 0.9);
       const turns = Number(slider.value);
-      const coldTokens = Math.min(1800, Math.floor(B * 0.16));
-      // Calibrated so 240 turns on 128K hits exact real benchmark 103,043!
+      const fixedTokens = 563;
+      const coldTokens = Math.min(1800, Math.floor(limit * 0.16));
+      // Calibrated so 240 turns on 128K matches previewBudget() exact 103,043
       const rawHistory = Math.round(turns * 421.845);
       const estimatedBefore = coldTokens + rawHistory;
 
@@ -224,6 +224,7 @@ import DemoFrame from './DemoFrame.astro';
       let usedTokens = opts?.overrideTokens ?? estimatedBefore;
       let keptTurns = opts?.keptOverride ?? turns;
       let pruned = opts?.prunedCount ?? 0;
+      let reasoningPruned = opts?.reasoningPruned ?? (stage >= 1 ? 2 : 0);
       let strategy = opts?.strategyOverride ?? (estimatedBefore > trigger ? 'pending' : 'full');
 
       if (compacted && opts?.overrideTokens === undefined) {
@@ -233,17 +234,17 @@ import DemoFrame from './DemoFrame.astro';
           keptTurns = 46;
         } else {
           summaryTokens = Math.min(p.sum, Math.round(rawHistory * 0.08 + 320));
-          usedTokens = Math.min(B - 200, coldTokens + summaryTokens + Math.min(rawHistory, p.keep));
+          usedTokens = Math.min(limit - 200, coldTokens + summaryTokens + Math.min(rawHistory, p.keep));
           keptTurns = Math.max(4, Math.round((p.keep / Math.max(1, rawHistory)) * turns));
         }
         pruned = 2;
+        reasoningPruned = 2;
         strategy = 'summary';
       }
 
       turnsLabel.textContent = `${turns} 轮`;
-      formulaEl.textContent = `B = ${B.toLocaleString()} · 触发线 ${trigger.toLocaleString()}`;
+      formulaEl.textContent = `limit = ${limit.toLocaleString()} · trigger = ${trigger.toLocaleString()}`;
 
-      // Bar percentages out of total window W
       const reservePct = ((p.O + p.S) / p.W) * 100;
       const coldPct = Math.min(100 - reservePct, (coldTokens / p.W) * 100);
       const sumPct = Math.min(100 - reservePct - coldPct, (summaryTokens / p.W) * 100);
@@ -259,13 +260,12 @@ import DemoFrame from './DemoFrame.astro';
       segHistory.style.width = `${histPct.toFixed(2)}%`;
       segHistory.style.background = usedTokens > trigger ? '#fecaca' : '#dbeafe';
       segHistory.style.color = usedTokens > trigger ? '#991b1b' : '#1e40af';
-      segHistory.textContent = histPct > 12 ? (usedTokens > B ? '溢出!' : '历史 + 工具') : '';
+      segHistory.textContent = histPct > 12 ? (usedTokens > limit ? '溢出!' : '历史 + 工具') : '';
       segFree.style.width = `${freePct.toFixed(2)}%`;
-      segFree.textContent = freePct > 16 ? '安全缓冲带' : '';
+      segFree.textContent = freePct > 16 ? '只追加缓冲带' : '';
       segReserve.style.width = `${reservePct.toFixed(2)}%`;
       triggerEl.style.left = `${((trigger / p.W) * 100).toFixed(2)}%`;
 
-      // Metrics
       mTokens.textContent = usedTokens.toLocaleString();
       mTokens.className = 'lab-metric-val ' + (usedTokens > trigger ? 'is-bad' : 'is-blue');
 
@@ -287,16 +287,16 @@ import DemoFrame from './DemoFrame.astro';
       mKv.textContent = `${kvHit}%`;
       mKv.className = 'lab-metric-val ' + (brokenKv ? 'is-bad' : 'is-good');
 
-      const costMult = brokenKv ? (usedTokens > 50000 ? '5.4× (缓存击穿!)' : '4.2× (缓存击穿!)') : compacted ? '0.28×' : '1.0×';
+      const costMult = brokenKv ? (usedTokens > 50000 ? '5.4× (缓存失效)' : '4.2× (缓存失效)') : compacted ? '0.28×' : '1.0×';
       mCost.textContent = costMult;
       mCost.className = 'lab-metric-val ' + (brokenKv ? 'is-bad' : compacted ? 'is-good' : '');
 
       const diffLabels = [
-        '压缩前 · 原始 messages[]',
-        'TIER 1 · 裁减参考与检索',
-        'TIER 2 · 微压缩旧工具输出',
-        'TIER 3 · 成对移出早期历史',
-        'TIER 4 · 锚定首轮目标生成摘要 ✓',
+        '压缩前 · 原始状态',
+        'TIER 1 · 参考封顶 + 剥离旧思考',
+        'TIER 2 · 截断低排名 retrievedDocs',
+        'TIER 3 · toolHistory 微压缩',
+        'TIER 4 · 成对切片 + extractSummary ✓',
       ];
       diffTag.textContent = diffLabels[stage] ?? diffLabels[0];
       diffEl.textContent = buildSnapshotPreview(stage, estimatedBefore, usedTokens, keptTurns, summaryTokens, turns);
@@ -305,41 +305,46 @@ import DemoFrame from './DemoFrame.astro';
       reportEl.textContent = JSON.stringify(
         {
           tokenizer: p.tok,
+          protocol: 'openai',
           window: p.W,
-          limit: B,
+          limit,
           trigger,
           before: estimatedBefore,
           after: usedTokens,
+          fixed: fixedTokens,
+          schemaTokens: 467,
           strategy,
+          pruned,
+          ...(reasoningPruned ? { reasoningPruned } : {}),
+          summarySource: summaryTokens > 0 ? 'extract' : 'none',
+          summaryTokensUsed: summaryTokens,
           historyKept: keptTurns,
           historyCut: Math.max(0, turns - keptTurns),
-          toolsKept: stage >= 3 ? 2 : 4,
-          toolCut: stage >= 3 ? 2 : 0,
-          summaryTokensUsed: summaryTokens,
-          pruned,
+          toolResultsKept: stage >= 4 ? 2 : 4,
+          toolCut: stage >= 4 ? 2 : 0,
         },
         null,
         2
       );
 
       if (brokenKv) {
-        pill.textContent = 'KV Cache 击穿警报';
+        pill.textContent = 'KV Cache 失效警告';
         pill.className = 'lab-step-pill is-error';
-        caption.innerHTML = '<strong>反面教材！</strong>冷前缀里塞入每秒变化的动态时间戳，导致每一步 Prefix Cache 命中率归零（<code>0%</code>），输入计费和首字延迟暴涨 4–5 倍！';
+        caption.innerHTML = '<strong>前缀不稳定后果：</strong>在 System Prompt 头部插入每秒变化的时间戳，导致服务端 Prefix Cache 命中率跌至 <code>0%</code>，每步输入都需要重新预填充。';
       } else if (opts?.overrideTokens !== undefined) {
         // controlled by step / auto animation
       } else if (compacted) {
         pill.textContent = '四级降载完成 ✓';
         pill.className = 'lab-step-pill is-ok';
-        caption.innerHTML = `<strong>滞回降载生效！</strong>从 <code>${estimatedBefore.toLocaleString()}</code> 压到 <code>${usedTokens.toLocaleString()}</code> tok（保留最近 ${keptTurns} 轮 + ${summaryTokens.toLocaleString()} tok 摘要），净减 <strong>${totalSaved.toLocaleString()} tok（-${pctSaved}%）</strong>。`;
+        caption.innerHTML = `<strong>滞回降载生效：</strong>从 <code>${estimatedBefore.toLocaleString()}</code> 压至 <code>${usedTokens.toLocaleString()}</code> tok（保留最近 ${keptTurns} 轮 + ${summaryTokens.toLocaleString()} tok 摘要），净减 <strong>${totalSaved.toLocaleString()} tok（-${pctSaved}%）</strong>，留出宽裕的只追加缓冲带。`;
       } else if (usedTokens > trigger) {
         pill.textContent = '超 90% 触发线';
         pill.className = 'lab-step-pill is-warn';
-        caption.innerHTML = `当前估算 <strong>${usedTokens.toLocaleString()} tok</strong> 已跨过 90% 触发点（<code>${trigger.toLocaleString()}</code>）。点击 <strong>单步降载 →</strong> 逐级看真实消息如何被裁减和摘要。`;
+        caption.innerHTML = `当前估算 <strong>${usedTokens.toLocaleString()} tok</strong> 已跨过 90% 触发点（<code>${trigger.toLocaleString()}</code>）。点击 <strong>单步降载 →</strong> 逐级查看裁剪过程。`;
       } else {
         pill.textContent = '原样保留 (full)';
         pill.className = 'lab-step-pill is-ok';
-        caption.innerHTML = `低于 90% 触发点（<code>${trigger.toLocaleString()}</code>），<strong>零裁剪原样保留全部历史</strong>，向右拖动滑块测试超限触发。`;
+        caption.innerHTML = `低于 90% 触发点（<code>${trigger.toLocaleString()}</code>），零裁剪原样保留全部历史；向右拖动滑块测试超限触发。`;
       }
     };
 
@@ -365,32 +370,32 @@ import DemoFrame from './DemoFrame.astro';
     });
 
     chkBreakKv.addEventListener('change', () => {
-      if (chkBreakKv.checked) addLog('KV MISS', 'System Prompt 首行插入动态时间 → Prefix Cache 命中率跌至 0%！', 'log-err');
+      if (chkBreakKv.checked) addLog('KV MISS', 'System Prompt 头部插入动态时间戳 → Prefix Cache 命中率跌至 0%。', 'log-err');
       else addLog('KV HIT', '恢复稳定冷前缀 → Prefix Cache 恢复高命中。', 'log-ok');
       render();
     });
 
     const getStages = () => {
       const p = PRESETS[win];
-      const B = p.W - p.O - p.S;
-      const trigger = Math.floor(B * 0.9);
+      const limit = p.W - p.O - p.S;
+      const trigger = Math.floor(limit * 0.9);
       const turns = Number(slider.value);
-      const cold = Math.min(1800, Math.floor(B * 0.16));
+      const cold = Math.min(1800, Math.floor(limit * 0.16));
       if (cold + Math.round(turns * 421.845) <= trigger) slider.value = '240';
       const turnsNow = Number(slider.value);
       const totalBefore = cold + Math.round(turnsNow * 421.845);
-      const targetFinal = win === 128000 && turnsNow === 240 ? 24531 : Math.min(B - 200, cold + Math.min(p.sum, 3863) + p.keep);
+      const targetFinal = win === 128000 && turnsNow === 240 ? 24531 : Math.min(limit - 200, cold + Math.min(p.sum, 3863) + p.keep);
       const targetSum = win === 128000 && turnsNow === 240 ? 3863 : Math.min(p.sum, Math.round(totalBefore * 0.08 + 320));
       const keptTarget = win === 128000 && turnsNow === 240 ? 46 : Math.max(4, Math.round((p.keep / Math.max(1, totalBefore - cold)) * turnsNow));
 
-      const t1 = Math.round(totalBefore * 0.88);
-      const t2 = Math.round(totalBefore * 0.68);
-      const t3 = Math.round(targetFinal * 1.18);
+      const t1 = Math.round(totalBefore * 0.90);
+      const t2 = Math.round(totalBefore * 0.80);
+      const t3 = Math.round(totalBefore * 0.68);
       return [
-        { stage: 1, tag: 'TIER 1', tok: t1, delta: totalBefore - t1, sum: 0, pruned: 0, kept: turnsNow, strat: 'retrieval', msg: `删低相关参考与 RAG 切片（-${(totalBefore - t1).toLocaleString()} tok）`, cls: 'log-blue' },
-        { stage: 2, tag: 'TIER 2', tok: t2, delta: t1 - t2, sum: 0, pruned: 2, kept: turnsNow, strat: 'prune', msg: `旧只读工具输出换 [archived result] 指针（再减 -${(t1 - t2).toLocaleString()} tok）`, cls: 'log-blue' },
-        { stage: 3, tag: 'TIER 3', tok: t3, delta: Math.max(0, t2 - t3), sum: Math.round(targetSum * 0.5), pruned: 2, kept: keptTarget, strat: 'prune', msg: `成对移出前 ${turnsNow - keptTarget} 轮历史，留最近 ${keptTarget} 轮原文（再减 -${Math.max(0, t2 - t3).toLocaleString()} tok）`, cls: 'log-warn' },
-        { stage: 4, tag: 'TIER 4', tok: targetFinal, delta: Math.max(0, t3 - targetFinal), sum: targetSum, pruned: 2, kept: keptTarget, strat: 'summary', msg: `锚定首轮目标生成 ${targetSum.toLocaleString()} tok 摘要落盘（最终 ${targetFinal.toLocaleString()} tok ✓）`, cls: 'log-ok' },
+        { stage: 1, tag: 'TIER 1', tok: t1, delta: totalBefore - t1, sum: 0, pruned: 0, rp: 2, kept: turnsNow, strat: 'prune', msg: `收窄 projectReferences 并优先剥离 2 条旧步思考（-${(totalBefore - t1).toLocaleString()} tok）`, cls: 'log-blue' },
+        { stage: 2, tag: 'TIER 2', tok: t2, delta: t1 - t2, sum: 0, pruned: 0, rp: 2, kept: turnsNow, strat: 'retrieval', msg: `按排名截断低相关 retrievedDocs（再减 -${(t1 - t2).toLocaleString()} tok）`, cls: 'log-blue' },
+        { stage: 3, tag: 'TIER 3', tok: t3, delta: t2 - t3, sum: 0, pruned: 2, rp: 2, kept: turnsNow, strat: 'prune', msg: `旧成功只读工具替换 [archived result]，豁免报错与 edit_file（再减 -${(t2 - t3).toLocaleString()} tok）`, cls: 'log-warn' },
+        { stage: 4, tag: 'TIER 4', tok: targetFinal, delta: Math.max(0, t3 - targetFinal), sum: targetSum, pruned: 2, rp: 2, kept: keptTarget, strat: 'summary', msg: `成对切出前 ${turnsNow - keptTarget} 轮历史并调用 extractSummary() 生成 ${targetSum.toLocaleString()} tok 摘要（最终 ${targetFinal.toLocaleString()} tok ✓）`, cls: 'log-ok' },
       ];
     };
 
@@ -414,9 +419,9 @@ import DemoFrame from './DemoFrame.astro';
       if (tierIdx === stages.length) {
         compacted = true;
         btnStepCompact.textContent = '重置再试 ↺';
-        render({ stage: 4, stepDelta: st.delta, prunedCount: st.pruned, keptOverride: st.kept });
+        render({ stage: 4, stepDelta: st.delta, prunedCount: st.pruned, reasoningPruned: st.rp, keptOverride: st.kept });
       } else {
-        render({ overrideTokens: st.tok, overrideSummary: st.sum, strategyOverride: st.strat, stage: st.stage, stepDelta: st.delta, prunedCount: st.pruned, keptOverride: st.kept });
+        render({ overrideTokens: st.tok, overrideSummary: st.sum, strategyOverride: st.strat, stage: st.stage, stepDelta: st.delta, prunedCount: st.pruned, reasoningPruned: st.rp, keptOverride: st.kept });
       }
     });
 
@@ -435,7 +440,7 @@ import DemoFrame from './DemoFrame.astro';
         pill.className = st.stage === 4 ? 'lab-step-pill is-ok' : 'lab-step-pill';
         caption.innerHTML = `<strong>${st.tag}</strong>：${st.msg}`;
         addLog(st.tag, st.msg, st.cls);
-        render({ overrideTokens: st.tok, overrideSummary: st.sum, strategyOverride: st.strat, stage: st.stage, stepDelta: st.delta, prunedCount: st.pruned, keptOverride: st.kept });
+        render({ overrideTokens: st.tok, overrideSummary: st.sum, strategyOverride: st.strat, stage: st.stage, stepDelta: st.delta, prunedCount: st.pruned, reasoningPruned: st.rp, keptOverride: st.kept });
         await new Promise((r) => setTimeout(r, 700));
       }
       if (t !== runToken) return;
@@ -444,7 +449,7 @@ import DemoFrame from './DemoFrame.astro';
       btnStepCompact.textContent = '重置再试 ↺';
       btnCompact.disabled = false;
       btnStepCompact.disabled = false;
-      render({ stage: 4, prunedCount: 2 });
+      render({ stage: 4, prunedCount: 2, reasoningPruned: 2 });
     });
 
     btnReset.addEventListener('click', () => {
@@ -458,7 +463,7 @@ import DemoFrame from './DemoFrame.astro';
       chkBreakKv.checked = false;
       slider.value = '240';
       winBtns.forEach((x) => x.classList.toggle('is-active', Number(x.dataset.win) === 128000));
-      logList.innerHTML = '<li><span class="log-t">READY</span>点击「单步降载 →」逐步查看每一级到底砍了哪些数据、少了多少 Token。</li>';
+      logList.innerHTML = '<li><span class="log-t">READY</span>点击「单步降载 →」按 context.ts 源码顺序查看每一级裁剪动作。</li>';
       render();
     });
 

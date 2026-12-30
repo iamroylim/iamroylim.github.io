@@ -1,9 +1,9 @@
 ---
-title: 04｜状态与存储：像 Git 一样管理多轮会话、不可变快照与无损撤销
-description: 「从零搭建工业级 Agent Runtime」第 04 篇：把 PG 核心表行与 OSS 解压后的 .json.gz 真实数据结构全摊开——看清协议无关快照、Claim Check 32 KiB 分级归档、不可变上传 + 孤儿 GC，以及如何用 Git 父链实现非破坏性 Undo。
+title: 04｜状态与存储：版本化会话、不可变检查点与无损撤销
+description: 「从零搭建工业级 Agent Runtime」第 04 篇：精读 tiny-agent@cfd04bc 的 src/infra/{schema.sql,sessions.ts,checkpoints.ts,object-store.ts,oss.ts,db.ts}——直接摊开 PostgreSQL 四张核心表行与 checkpoints/<runId>/<leaseVersion>/<uuid>.json.gz 真实 JSON，拆解两阶段不可变提交、32 KiB 模型输入分级、递归父链无损撤销与 1 小时孤儿回收。
 pubDate: 2026-12-30T01:06:00+08:00
 category: Agent
-tags: [tiny-agent, PostgreSQL, OSS, 状态建模, Git]
+tags: [tiny-agent, PostgreSQL, 对象存储, 版本化会话, 不可变检查点]
 coverTheme: git-session
 series: industrial-agent
 seriesOrder: 4
@@ -12,53 +12,69 @@ seriesStage: 卷二 · 状态与存储
 
 import GitSessionUndoDemo from '../../components/demos/GitSessionUndoDemo.astro';
 
+单轮问答只需要保存一次 `prompt` 和 `response`。一旦 Agent 需要连续多轮修改项目文件、在任意步骤崩溃后恢复、在故障时切换不同窗口的模型重编上下文，并且支持用户一键撤销上一轮改动而不丢审计记录，存储层就必须同时解决**强一致指针切换**与**大体积运行态隔离**两个问题。
 
-做单轮问答时，存一下 `prompt` 和 `response` 就够了。但一旦 Agent 要支持**多轮连续改代码、随时中途崩溃恢复、跨模型降级重试，还要支持用户一键 Undo 撤销上一轮改动**，数据建模就会立刻变成核心难点。
+这篇直接精读 [`tiny-agent@cfd04bc`](https://github.com/iamroylim/tiny-agent/tree/cfd04bc0cc1f4be0e529c23249027e76d45e0421) 的 6 个真实存储文件：
 
-在 [tiny-agent](https://github.com/iamroylim/tiny-agent) 里，我们没有把所有消息、工具日志和代码文件全塞进几张巨型关系表，而是设计了一套类似 **Git 分支 + 不可变快照** 的 PG × OSS 混合存储模型。这篇直接拿出真实的表行、真实的 OSS 文件结构与核心代码，把存储层彻底拆透。
+| 顺序 | 真实文件 | 代码量 | 核心职责 |
+| :--- | :--- | ---: | :--- |
+| **1** | [`src/infra/schema.sql`](https://github.com/iamroylim/tiny-agent/blob/cfd04bc0cc1f4be0e529c23249027e76d45e0421/src/infra/schema.sql) | 188 行 | 定义 `runs`、`sessions`、`stored_objects`、`model_calls` 等表结构与单会话互斥索引 |
+| **2** | [`src/infra/sessions.ts`](https://github.com/iamroylim/tiny-agent/blob/cfd04bc0cc1f4be0e529c23249027e76d45e0421/src/infra/sessions.ts) | 62 行 | `loadConversationHistory()` 递归父链查询、`sessionView()` 视图组装、`lockSessionForSubmission()` 行锁建会话 |
+| **3** | [`src/infra/checkpoints.ts`](https://github.com/iamroylim/tiny-agent/blob/cfd04bc0cc1f4be0e529c23249027e76d45e0421/src/infra/checkpoints.ts) | 202 行 | `Checkpoint = { loopState, files }`、`commitCheckpoint()` 两阶段提交、`saveModelInput()` 32 KiB 分级、`deleteOrphanObjects()` 回收 |
+| **4** | [`src/infra/object-store.ts`](https://github.com/iamroylim/tiny-agent/blob/cfd04bc0cc1f4be0e529c23249027e76d45e0421/src/infra/object-store.ts) | 71 行 | 本地目录（`flag: 'wx'`）与 S3（`IfNoneMatch: '*'`）防覆盖适配器及 `withAbort()` |
+| **5** | [`src/infra/oss.ts`](https://github.com/iamroylim/tiny-agent/blob/cfd04bc0cc1f4be0e529c23249027e76d45e0421/src/infra/oss.ts) | 145 行 | 阿里云 OSS 禁覆写头（`x-oss-forbid-overwrite: true`）、无版本桶校验与 `createAbortableOssTransport()` |
+| **6** | [`src/infra/db.ts`](https://github.com/iamroylim/tiny-agent/blob/cfd04bc0cc1f4be0e529c23249027e76d45e0421/src/infra/db.ts) | 319 行 | `finishLease()` 乐观锁推进会话头与 `published` 标记、`undoSessionHead()` 无损回退 |
 
-![PostgreSQL 与 OSS 协同实现 Git 式多轮会话、不可变快照与无损 Undo](/images/series/04-pg-oss-git-session.svg)
+*(上方封面下的 6 步步进器已经拆出了 6 段关键契约源码的逐行状态变化；正文按“先看真实落盘数据 → 再拆写入、读取、撤销与回收代码”的顺序讲透。)*
 
-## 一、真实数据拆解：PG 里到底存了什么？OSS 里到底存了什么？
+![PostgreSQL 与对象存储协同实现版本化多轮会话、不可变检查点与无损撤销](/images/series/04-pg-oss-git-session.svg)
 
-先别谈抽象原则，直接看同一个修 Bug 会话跑完两轮后，PostgreSQL 与 OSS 里**真实躺着的数据**。
+## 一、先看落盘后的真实数据：PG 4 张核心表与 `checkpoints/` 压缩文件
 
-### 1. PostgreSQL：只存“小体积、强一致、要索引”的四张核心表
+不讲抽象原则，先看一个多轮修 Bug 会话完成两轮之后，PostgreSQL 和对象存储里真实保存的数据结构。
 
-| 表名 | 这一行代表什么 | 真实示例行关键字段 |
+### 1. PostgreSQL：只存“小体积、强一致、需索引”的四张核心表
+
+| 表名 | 这一行代表什么 | 真实关键字段与示例值 |
 | :--- | :--- | :--- |
-| **`tiny_sessions`** | Git 分支头 | `id='sess-1'`, `head_run_id='run-2'`, `revision=2`, `project_files={"example/sum.js":"...v0基线"}` |
-| **`tiny_runs`** | 单个 Commit（订单主表） | `id='run-2'`, `parent_run_id='run-1'`, `task='修复 sum.js Bug'`, `answer='已将 a - b 改为 a + b 并验证通过'`, `status='done'`, `epoch=1`, `steps=3`, `snapshot='state/run-2/1/7c3d.json.gz'` |
-| **`tiny_dispatches`** | 每步调用模型的账单与调试录像 | `run_id='run-2'`, `step=2`, `outcome='call'`, `input_tokens=1420`, `output_tokens=186`, `cached_tokens=960`, `reasoning_tokens=128`, `routes=[...]`, `context_payload` 或 `context_key` |
-| **`tiny_objects`** | OSS 对象登记簿 | `key='state/run-2/1/7c3d.json.gz'`, `run_id='run-2'`, `epoch=1`, `created_at='2026-12-30T01:02:11Z'` |
+| **`sessions`** | 会话版本头与只读基线 | `id='sess-1'`, `revision=2`, `head_run_id='run-2'`, `workspace_mode='project'`, `initial_files={"example/sum.js":"export const sum = (a, b) => a - b\n"}` |
+| **`runs`** | 单轮执行记录与调度主行 | `id='run-2'`, `session_id='sess-1'`, `parent_run_id='run-1'`, `base_revision=1`, `task='修复 sum.js 并验证'`, `answer='已将 a - b 改为 a + b 并通过测试'`, `status='done'`, `lease_version=1`, `lease_expires_at=NULL`, `steps_used=3`, `checkpoint_path='checkpoints/run-2/1/7c3d.json.gz'`, `published=true`, `elapsed_ms=2840` |
+| **`model_calls`** | 每步模型调用的账单与调试输入 | `run_id='run-2'`, `step=2`, `outcome='call'`, `input_tokens=1420`, `output_tokens=186`, `cached_tokens=960`, `reasoning_tokens=128`, `route_tries=[...]`, `budget_report={...}`, `model_input_gzip` 或 `model_input_path` |
+| **`stored_objects`** | 对象存储登记表（供 GC 索引） | `object_path='checkpoints/run-2/1/7c3d.json.gz'`, `run_id='run-2'`, `lease_version=1`, `created_at='2026-12-30T01:02:11Z'` |
 
-此外还有审计与控制辅助表：`tiny_events`（递增 `seq` 持久事件流，支撑 SSE 断点续传）与 `tiny_attempts`（记录每次认领 `epoch` 的 Worker 与绑定沙箱）。
+此外还有三张配套表：`run_leases`（记录每次 `lease_version` 认领的 Worker 与绑定沙箱）、`run_events`（递增 `seq` 持久事件表，支撑 SSE 断点补读）与 `child_runs`（记录 `delegate_agents` 子任务结果与 Token 消耗）。
 
-### 2. S3 / OSS：解压一份真实的 `.json.gz` 检查点长什么样？
+### 2. 对象存储：解压一份真实的 `checkpoints/<runId>/<leaseVersion>/<uuid>.json.gz`
 
-很多人第一反应以为 OSS 快照存的是发给 OpenAI 的 `messages` 数组——**其实不是**。把 `state/8b3c1f20-.../2/7c3d9b4e.json.gz` 解压打开，它是一份**协议无关的完整运行态世界观**：
+检查点文件存的**不是**发给某个模型供应商的 `messages[]` 数组。在 `src/infra/checkpoints.ts:12` 中，无论 `'demo'` 模式还是 `'project'` 模式，检查点统一定义为 `export type Checkpoint = { loopState: LoopState, files: ProjectFiles }`（不再拆分单文件字符串与多文件对象）：
 
-```json title="OSS 真实检查点 · state/8b3c1f20-.../2/7c3d9b4e.json.gz（解压后，gzip 压缩前 ~42 KB → 压缩后 ~12 KB）"
+```json title="对象存储真实检查点 · checkpoints/8b3c1f20-.../2/7c3d9b4e.json.gz（解压后结构）"
 {
-  "run": {
+  "loopState": {
     "id": "8b3c1f20-4d1e-4a7b-9c2a-91f0a6d4c3e2",
-    "task": "修复 example/sum.js 里的求和 Bug 并验证",
+    "task": "修复 example/sum.js 里的求和错误并验证",
     "model": "route:code",
-    "steps": 4,
-    "turns": [
+    "sharedNote": "",
+    "stepsUsed": 4,
+    "toolHistory": [
       {
         "id": "8b3c1f20-.../1",
         "call": { "name": "read_file", "args": { "path": "example/sum.js" } },
         "result": { "status": "ok", "text": "export const sum = (a, b) => a - b\n" },
-        "reasoning": { "text": "先读 sum.js 确认运算符写反的位置", "provider": "openai", "model": "gpt-primary" }
+        "reasoning": { "text": "先读取 sum.js 确认运算符错误位置", "provider": "openai", "model": "gpt-primary" }
       }
     ],
-    "pending": {
+    "pendingToolCall": {
       "id": "8b3c1f20-.../4",
       "call": { "name": "edit_file", "args": { "path": "example/sum.js", "before": "a - b", "after": "a + b" } }
     },
     "compaction": { "history": 0, "tools": 0, "summary": "", "profile": "{\"window\":128000,...}" },
-    "end": { "reason": "done", "answer": "（跑完后的终态快照才会写入这里，同时同步落进 PG tiny_runs.answer）", "reasoning": { "text": "最终思考摘要（可选）", "provider": "openai", "model": "gpt-primary" } }
+    "budgetUsage": { "calls": 4, "inputTokens": 4820, "outputTokens": 512, "totalTokens": 5332, "elapsedMs": 6420 },
+    "stopResult": {
+      "reason": "done",
+      "answer": "（终态检查点才写入此处，并同步落入 PG runs.answer）",
+      "reasoning": { "text": "最终推理摘要（可选）", "provider": "openai", "model": "gpt-primary" }
+    }
   },
   "files": {
     "example/sum.js": "export const sum = (a, b) => a - b\n",
@@ -67,127 +83,163 @@ import GitSessionUndoDemo from '../../components/demos/GitSessionUndoDemo.astro'
 }
 ```
 
-### 3. 模型回复的文字到底存在哪？
+### 3. 模型输出按阶段落在哪三个位置？
 
-顺手答掉一个读到这里最容易产生的疑问——大模型给用户回复的文字，按时间阶段落在三个位置：
+1. **最终答复（双存检查点与 PG）**：任务收尾时先写入终态检查点的 `loopState.stopResult.answer`，再通过 `finishLease()` 同步写入 PG `runs.answer`。因为 `runs` 表成对存着每轮的 `task` 与 `answer`，后续多轮拼接跨轮历史只需查 PG，不必解压前几轮的检查点文件。
+2. **流式生成中的未定稿片段（不落盘）**：生成期间正文片段走 Redis `tiny:text-delta`、思考片段走独立频道 `tiny:thinking-delta`，只在 API Server 内存保留预览并通过 SSE 推送给前端，不因逐字输出反复 `UPDATE` 数据库或上传对象。
+3. **推理思考块（只存检查点，不进 `runs.answer` 与 `run_events`）**：结构化 `ReasoningBlock`（`{ text, provider, model, signature?, redacted? }`）只挂在检查点的 `ToolExecution.reasoning`、`PendingToolCall.reasoning` 和 `StopResult.reasoning` 上；`GET /runs/:id` 在顶层单独返回 `reasoning` 供页面折叠查看，避免污染跨轮对话历史和撑大数据库行。
 
-1. **最终回复定稿（双存两处）**：任务收尾时先写入最后一份 OSS 终态快照的 **`run.end.answer`**（防写库前崩溃丢答案），随后同步写进 PG 订单主表的 **`tiny_runs.answer`**。正因 `tiny_runs` 里天然成对存着 **`task`（用户提问）+ `answer`（模型最终回答）**，后面多轮拼历史聊天记录只需查 PG，完全不用去解压前几轮的 OSS 快照。
-2. **正在逐字吐出的半成品（不落盘）**：吐字期间正文走 Redis `tiny:delta`、思考草稿走独立频道 `tiny:thinking`，仅在 Control 内存暂存推给浏览器做打字机效果，绝不因为多吐一个字就反复 `UPDATE` 数据库或传 OSS。
-3. **推理思考块（仅落 OSS 快照，绝不混入正文与事件表）**：推理模型生成的思考过程会以结构化 `ReasoningBlock`（`{ text, provider, model, signature?, redacted? }`）挂在 OSS 快照的 `Turn.reasoning`、`Pending.reasoning` 与 `Run.end.reasoning` 上，`GET /runs/:id` 单独暴露顶层 `reasoning` 供前端折叠复盘——**绝不写进 `tiny_runs.answer`、`tiny_events` 或死循环检测证据**，防止跨轮污染 `history[]` 与撑爆数据库行。
+把检查点存成协议无关的 `{ loopState, files }`，直接带来两个工程收益：
+- **解耦模型协议**：OpenAI 兼容接口和 Ollama 的 `tool_calls` 与 `tool` 消息格式不同；保存原始 `toolHistory`，切换模型或供应商时可直接重新编译。
+- **支持跨窗口重算**：128K 主模型返回 `429/503` 切换到 8K 备用模型时，上下文编译器直接从完整的原始 `toolHistory` 重新裁剪和生成摘要（第 05、06 篇展开）。
 
-为什么要刻意存成协议无关的 `turns[]` + `files`，而不是直接存 `messages[]`？
+## 二、两阶段不可变检查点提交：`commitCheckpoint()` 与防覆盖机制
 
-1. **隔离供应商协议差异**：Ollama、OpenAI、Anthropic 的 `tool_calls` 结构和角色字段各不相同；存原始 `turns[]`，切模型或路由降级时可以重新按目标协议编译。
-2. **支撑跨窗口重算**：主模型 128K 返回 `503` 切到 8K 备用模型时，上下文引擎需要从完整原始 `turns[]` 重新裁剪和生成摘要（下一篇和第 06 篇会展开）。
+把大体积状态放进对象存储后，核心难点在于数据库与对象存储之间的双写一致性：如果对象上传后进程崩溃怎么办？如果上传耗时过长导致租约过期被另一台 Worker 接管怎么办？
 
-## 二、先登记、再上传、最后短事务切指针：`publish()` 源码拆解
+看 `src/infra/checkpoints.ts:92-144` 的 `commitCheckpoint()`，核心逻辑分 4 步：
 
-把大快照放进 OSS 后，最棘手的工程问题就是分布式双写：**万一 OSS 传成功了但进程崩了怎么办？万一传 OSS 时慢了 5 秒、租约刚好过期被别人接管了怎么办？**
-
-看看 `src/infra/objects.ts` 里短短 20 行的 `publish()`，每一行都在精准堵漏：
-
-```ts title="src/infra/objects.ts · publish() 先登记、防覆盖上传、短事务核租约切指针"
-export async function publish(db: Pool, objects: Objects, job: Job, value: Snapshot) {
-  // 1. 上传前先查本地租约余量（默认至少留 3000ms），避免明知快过期还白传对象
-  if (job.leaseDeadline !== undefined && job.leaseDeadline - Date.now() < (job.leaseGuardMs ?? 3000)) {
-    throw new LostLease()
+```ts title="src/infra/checkpoints.ts:104-143 · 先登记、库外防覆盖上传、后算耗时、短事务切指针"
+  if (run.leaseDeadlineMs !== undefined && run.leaseDeadlineMs - Date.now() < (run.leaseGuardMs ?? 3000)) {
+    throw new LeaseLostError()
   }
-  // 2. 生成不可变随机键，先在 PG tiny_objects 登记（哪怕上传后崩溃也能被 1 小时 GC 回收）
-  const key = `state/${job.id}/${job.epoch}/${randomUUID()}.json.gz`
-  await db.query('INSERT INTO tiny_objects(key, run_id, epoch) VALUES ($1, $2, $3)', [key, job.id, job.epoch])
-
-  // 3. 在数据库事务外执行重 I/O，S3 用 IfNoneMatch:'*' / OSS 用 x-oss-forbid-overwrite 防覆盖
-  await objects.put(key, gzipSync(Buffer.from(JSON.stringify(value))))
-
-  // 4. 2ms 短事务核验 (id, epoch, running, lease_until > now)，原子切换指针并登记步骤预算
-  await owned(db, job, async tx => {
-    await tx.query('UPDATE tiny_runs SET snapshot = $2, steps = $3 WHERE id = $1', [job.id, key, value.run.steps])
-    if (value.run.steps > job.steps) {
-      await tx.query('INSERT INTO tiny_dispatches(run_id, step) VALUES ($1, $2)', [job.id, value.run.steps])
+  const putStarted = Date.now()
+  const objectPath = 'checkpoints/' + run.id + '/' + run.lease_version + '/' + randomUUID() + '.json.gz'
+  const { stepsUsed, pendingToolCall } = value.loopState
+  await db.query('INSERT INTO stored_objects(object_path,run_id,lease_version) VALUES ($1,$2,$3)', [objectPath, run.id, run.lease_version])
+  const content = Buffer.from(JSON.stringify(value))
+  if (content.byteLength > 16 * 1024 * 1024) throw new Error('Checkpoint too large.')
+  // ... 省略超时与 AbortSignal 组合，在 PG 事务外执行 objectStore.put(objectPath, gzipSync(content), active)（L114–L123）
+  const baseElapsed = Math.max(0, Math.round(value.loopState.budgetUsage?.elapsedMs ?? 0))
+  const persistedElapsedMs = measureElapsedMs
+    ? Math.max(baseElapsed, Math.round(measureElapsedMs()))
+    : baseElapsed + Math.max(0, Date.now() - putStarted)
+  await withLease(db, run, async tx => {
+    await tx.query(`UPDATE runs SET checkpoint_path=$2,steps_used=$3,elapsed_ms=GREATEST(elapsed_ms,$5),
+      approval_allowed=CASE WHEN $4 THEN approval_allowed END,
+      approval_request=CASE WHEN $4 THEN approval_request END WHERE id=$1`,
+      [run.id, objectPath, stepsUsed, !!pendingToolCall, persistedElapsedMs])
+    await appendRunEvent(tx, run.id, 'flow.worker.objects.write', '已上传检查点并切换版本指针')
+    await committed?.(tx)
+    if (stepsUsed > run.steps_used) {
+      await tx.query('INSERT INTO model_calls(run_id,step) VALUES ($1,$2)', [run.id, stepsUsed])
+      await appendRunEvent(tx, run.id, 'step_reserved', '第 ' + stepsUsed + ' 次决策步已计入预算')
     }
   })
-}
 ```
 
-这套写法同时回答了两个高频追问：
-- **为什么不把 `turns` 和 `files` 拆表存 PG？** 一来避免 PG MVCC 对大 JSONB 字段的反复整行重写放大；二来整帧状态打包成不可变对象后，**切状态只需在 PG 更新一个 50 字节的字符串指针**，天然原子，绝不会出现“多张表只更新一半”的脏态。
-- **每步传 1–3 次快照，OSS 会爆吗、会慢吗？** 1 小时后后台孤儿 GC 会扫描 `tiny_objects`，把不再被 `tiny_runs.snapshot` 或 `tiny_dispatches.context_key` 引用的过期中间快照全删掉——**一次 Run 最终只保留最新那 1 份**；并且每轮快照只存本轮自己的 `turns`，绝不滚雪球复制前几轮的历史。实测 10–50 KB 的 `.json.gz` 内网读写只需 **5–20 ms**，相比 3,000–10,000 ms 的模型推理耗时占比不到 **0.5%**。
+逐行核对 4 个关键设计点：
+1. **上传前预检租约余量（L104–L106）**：默认余量低于 `min(3000, floor(leaseMs / 4))` 毫秒时直接抛 `LeaseLostError`，避免明知租约将到期仍执行对象上传。
+2. **先登记 `stored_objects`，再在数据库事务之外上传（L110, L118）**：对象 I/O 绝不占用 PG 事务锁；即使上传完瞬间进程崩溃，登记表里已有该路径，1 小时后会被孤儿回收清理。单份未压缩上限锁死 `16 MiB`。
+3. **上传后再结算 `elapsed_ms`（L124–L130）**：把慢对象上传的耗时一并计入 `runs.elapsed_ms`（用 `GREATEST` 保证单调不减），防止反复慢上传绕过第 05 篇的 `maxWallMs` 墙钟预算。
+4. **`withLease()` 短事务核验并切换指针（L129–L140）**：核对 `id`、`lease_version`、`status='running'` 和 `lease_expires_at > clock_timestamp()` 全部成立才更新 `runs.checkpoint_path`、`steps_used` 与 `elapsed_ms`；若 `pendingToolCall` 已清空（`$4 = false`），SQL 的 `CASE WHEN` 顺手将已消费的 `approval_allowed` 与 `approval_request` 置回 `NULL`；若是新决策步，顺手插入 `model_calls(run_id, step)` 预留账单行。
 
-### 容易混淆的一点：`tiny_dispatches` 是什么？不是说快照全放 OSS 了吗，怎么这里又存 PG？
+### 三种存储后端的防覆盖与可中止实现
 
-看到架构图下半部分的 `tiny_dispatches` 时，很多读者会立刻冒出一个好问题：**“前面不是说所有 `snapshot` 都存 OSS、PG 只存指针吗？怎么 `tiny_dispatches` 里又说 `≤ 32 KiB` 存 PG 了？”**
+路径中带有随机 UUID 且三种后端都在写入层禁止覆盖同名路径，确保任何历史检查点写完即不可变：
 
-关键在于**系统里存的是两种完全不同的东西**——千万别把**“业务恢复快照”**和**“单步模型调试录像”**混为一谈：
+| 存储后端 | 源码位置 | 防覆盖机制 | 中止与超时控制 |
+| :--- | :--- | :--- | :--- |
+| **本地目录（`dev` 模式）** | `src/infra/object-store.ts:27-38` | `writeFile(path, data, { flag: 'wx', mode: 0o600, signal })` | 原生 `signal` + `withAbort()` |
+| **S3 / SeaweedFS** | `src/infra/object-store.ts:40-71` | `PutObjectCommand({ Bucket, Key, Body, IfNoneMatch: '*' })` | AWS SDK `abortSignal` + `withAbort()` |
+| **阿里云 OSS** | `src/infra/oss.ts:25-145` | 请求头 `x-oss-forbid-overwrite: true`；启动前调用 `getBucketVersioning()` 确认必须为未开启版本控制的桶（OSS 在版本控制桶上会忽略禁覆写头） | `createAbortableOssTransport()` 借助 `AsyncLocalStorage` 把 `AbortSignal` 穿透进自定义 `urllib` 与 `http/https` 套接字，取消或关停时立刻断开在途连接 |
 
-| 对比维度 | `tiny_runs.snapshot`（业务恢复快照） | `tiny_dispatches`（每步模型账单 & 调试录像） |
+### 容易混淆的两类对象：恢复检查点 vs 单步模型输入（32 KiB 分级）
+
+`src/infra/checkpoints.ts` 里还有第二个写入函数 `saveModelInput()`（L148–L179），它保存的是每步实际发给模型的 `{ messages, tools }` 报文，和 `commitCheckpoint()` 承担完全不同的职责：
+
+| 对比维度 | `runs.checkpoint_path`（业务恢复检查点） | `model_calls` 模型输入（单步调试报文） |
 | :--- | :--- | :--- |
-| **存的到底是什么？** | Agent 的**完整运行态世界观**（协议无关的 `turns[]`、待审批提案 `pending`、项目全部源码 `files`） | **每一次问大模型的调用明细**（主键 `(run_id, step)`）：消耗了多少 `input/output_tokens`、路由降级流水 `routes[]`、裁剪统计 `context_report`，以及**这一步真正发给大模型的 `{ messages, tools }` 原始请求体** |
-| **干什么用？** | **生死攸关的主流程恢复**：崩溃续跑、跨机审批接力、无损 Undo、切模型重算 | **纯粹用于计费与事后调试回放**（在调试台回看“第 4 步到底给模型喂了啥提示词”），**绝不参与崩溃恢复** |
-| **放哪里？** | **100% 全部存 OSS**，PG 里永远只留 50 字节路径指针 | 结构化账单列直接存 PG；而 `{ messages, tools }` 这份“调试录像”走 **Claim Check 32 KiB 分级** |
-| **写失败怎么办？** | **强一致阻断**：OSS 上传失败绝不切 PG 指针，防止状态损坏 | **弱一致可降级**：传 OSS 失败只记一条 `observation_missing`，绝不阻断主循环 |
+| **保存内容** | `{ loopState, files }`：协议无关的 `toolHistory`、`pendingToolCall`、工作区完整 `files` | 单步序列化后发给大模型的 `{ messages, tools }` 与裁剪报告 `budget_report` |
+| **用途** | **主流程恢复**：崩溃续跑、跨机审批恢复、会话回退、切模型重编译 | **事后观测与复盘**（`GET /runs/:id/context/:step`），**不参与任何恢复逻辑** |
+| **存储位置与路径** | 100% 存对象存储：`checkpoints/<runId>/<leaseVersion>/<uuid>.json.gz` | 按压缩前原始 JSON 大小分级：`≤ 32 KiB` gzip 后直存 PG `model_calls.model_input_gzip`（`bytea`）；`> 32 KiB` 卸到对象存储 `model-inputs/<runId>/<leaseVersion>/<uuid>.json.gz` 并在 PG 存 `model_input_path` |
+| **写入失败语义** | **强一致阻断**：上传失败抛 `StorageUnavailable`，绝不切 `runs.checkpoint_path` | **弱一致可降级**：大报文上传失败将 `objectPath` 置 `null`，记录 `observation_missing` 事件，保留 `budget_report`，主循环继续 |
 
-理解了这个分工，**Claim Check（寄存票）32 KiB 分级规则**就立刻顺理成章了：
-- 为什么 `≤ 32 KiB` 直接 gzip 塞进 `tiny_dispatches.context_payload`（PG `bytea`）？因为大多数短对话步骤的 `{ messages, tools }` 压缩后只有 **2–8 KB**，而且它只写一次、从不反复 UPDATE（不会引发 PG MVCC 膨胀），顺手塞进 PG 能**省掉一次 OSS 网络往返**；
-- 为什么 `> 32 KiB` 就必须卸载到 OSS（`state/<runId>/<epoch>/context-<uuid>.json.gz`，PG 只留 `context_key`）？因为长会话塞了大文件或几十轮工具输出后，原始请求体动辄上百 KB，必须甩给对象存储避免撑爆数据库行。
+`≤ 32 KiB` 内联 PG 之所以安全，是因为 `model_calls` 这一列只写一次、不会在同一步反复 `UPDATE`，既避免了 PG MVCC 整行重写放大，又能为绝大多数短上下文步骤省去一次对象存储写往返；超过 32 KiB 则强制卸载到 `model-inputs/` 防止大报文撑爆数据库行。
 
-一句话记住：**主流程靠 `snapshot`（100% 在 OSS）活命；控制台靠 `tiny_dispatches`（账单在 PG，调试录像按 32 KiB 分级）复盘。**
+## 三、版本化多轮会话：父链回溯、乐观锁推进与无损撤销
 
-## 三、多个 `Run` 怎么拼成一个连续的 `Session`？
+多轮会话由 `sessions` 与 `runs` 两张表配合完成：
+- **`sessions`**：保存当前最新已发布指针 `head_run_id`、乐观锁版本号 `revision`、`workspace_mode`（`'demo' | 'project'`），以及新建会话时导入的只读基线 `initial_files`；
+- **`runs`**：每轮任务是一条独立行，通过 `parent_run_id` 指向上一轮已发布任务。
 
-理解多轮会话，直接类比 **Git 分支与 Commit 链表**就能一秒记住：
+### 1. 提交与单会话并发互斥（`schema.sql:59-60` + `sessions.ts:49-62`）
 
-- **`tiny_sessions`（= Git 分支头）**：存当前最新指针 `head_run_id`、乐观锁版本号 `revision`，以及建会话时导入的“出厂初始代码” **`project_files`（v0 基线，终身只读永不修改）**；
-- **`tiny_runs`（= Git Commit）**：每一轮用户提问都是一条独立记录，通过 **`parent_run_id`** 指向上一轮。
+前端在提交新一轮时携带 `{ session: { id, revision } }`。事务内的 `lockSessionForSubmission()` 会按需用 `ON CONFLICT DO NOTHING` 初始化 `sessions` 行，接着执行 `SELECT id FROM sessions WHERE id=$1 FOR UPDATE` 锁行并校验 `workspaceMode`、`revision` 与 `active`。同时，PostgreSQL 用一条部分唯一索引在表层兜底并发安全：
 
-当你发第 2 轮追问（`run-2`）时，全链路严丝合缝走 3 步：
-
-1. **入队冻结上下文**：前端提交时带上 `(session.id, session.revision)`；Control 校验版本号后插入 `run-2`（`parent_run_id = 'run-1'`），并在这一刻把当前生效的步数上限、允许工具、Prompt 版本与检索结果拍快照冻结，防止运行中途全局配置变化导致同一轮前后分裂。
-2. **Worker 从两处无缝续接**：
-   - **历史聊天气泡（纯查 PG，不读老 OSS）**：用 PostgreSQL `WITH RECURSIVE` 顺着 `parent_run_id` 往回爬，把已完成轮次的 `(task, answer)` 拼成历史对话；
-   - **最新代码工作区（只读上一轮 1 份 OSS）**：若 `head_run_id` 非空，解压上一轮快照里的 `files`；若为首轮或全部撤回原点，直接回退读取 PG 的 `project_files`（v0）。
-3. **成功才推进 `HEAD`**：执行中途失败或取消绝不污染主线；只有最终完成，Worker 才在 `release()` 里用乐观锁原子推进分支头：
-
-```sql title="src/infra/db.ts · release() 乐观锁原子推进 Session HEAD"
-UPDATE tiny_sessions
-   SET head_run_id = $2,
-       revision = revision + 1
- WHERE id = $1
-   AND revision = $3
-   AND head_run_id IS NOT DISTINCT FROM $4
-   AND EXISTS (
-     SELECT 1 FROM tiny_runs
-      WHERE id = $2 AND session_id = $1 AND snapshot = $5
-   );
+```sql title="src/infra/schema.sql:59-60 · 数据库层保证同一会话最多只有 1 条活跃任务"
+CREATE UNIQUE INDEX IF NOT EXISTS runs_one_active_per_session_idx ON runs(session_id)
+  WHERE session_id IS NOT NULL AND status IN ('queued','running','waiting','paused');
 ```
+
+同一会话在已有 `queued` / `running` / `waiting` / `paused` 任务时，第二次并发提交会直接触发冲突返回 `409 Conflict`。
+
+### 2. 续接历史与工作区：为什么用 `WITH RECURSIVE` 而不是 `ORDER BY created_at`？
+
+Worker 认领任务时（`src/infra/db.ts:189`），调用 `loadConversationHistory()`（`src/infra/sessions.ts:16-27`）从 `parent_run_id` 递归回溯历史对话，同时调用 `readSessionFiles()`（`src/infra/checkpoints.ts:74-90`）恢复最新工作区文件：
+
+```sql title="src/infra/sessions.ts:17-24 · 沿 parent_run_id 递归构造主线历史，自动跳过已撤销旁支"
+WITH RECURSIVE chain AS (
+  SELECT id,task,answer,parent_run_id,0 AS depth FROM runs
+    WHERE id=$1 AND session_id=$2 AND status='done'
+  UNION ALL
+  SELECT r.id,r.task,r.answer,r.parent_run_id,c.depth+1
+    FROM runs r JOIN chain c ON r.id=c.parent_run_id
+    WHERE r.session_id=$2 AND r.status='done'
+) SELECT id,task,answer FROM chain ORDER BY depth DESC
+```
+
+这套拆分的效率与正确性一目了然：
+- **跨轮对话只查 PG**：递归查询只读每轮终态的 `(id, task, answer)`，完全不解压前几轮的对象存储检查点；
+- **工作区文件只读最新 1 份**：`readSessionFiles()` 在 `base.checkpointPath` 存在时只解压 `head_run_id` 对应的 1 份检查点（并校验 `loopState.id` 与 `stopResult.reason === 'done'`）；当 `head_run_id` 为 `NULL`（首轮或全部撤销回起点）时，直接回退读取 `sessions.initial_files`；
+- **撤销不污染后续上下文**：若已跑完 `run-1 → run-2`，撤销 `run-2` 后再提交 `run-3`，`run-3.parent_run_id` 指向 `run-1`。之后 `WITH RECURSIVE` 查出的主线严格是 `[run-1, run-3]`，被撤销的 `run-2` 自然退成旁支，绝不会混入后续模型输入。
+
+### 3. 仅验证通过才推进 `head_run_id`，撤销只拨回指针不删数据
+
+任务执行失败、取消或未通过复核时，`advanceSessionHead` 为 `false`，绝不移动 `sessions.head_run_id`。只有 `status === 'done'` 且允许发布时，`finishLease()`（`src/infra/db.ts:247-258`）才在 `withLease()` 事务内用乐观锁推进版本头并置 `runs.published = true`：
+
+```sql title="src/infra/db.ts:248-251 · 乐观锁核验 revision、parent_run_id 与 checkpoint_path 后推进版本头"
+UPDATE sessions SET head_run_id=$2,revision=revision+1
+WHERE id=$1 AND revision=$3 AND head_run_id IS NOT DISTINCT FROM $4
+  AND EXISTS (SELECT 1 FROM runs WHERE id=$2 AND session_id=$1 AND checkpoint_path=$5)
+```
+
+执行撤销时，`undoSessionHead()`（`src/infra/db.ts:308-319`）锁住当前 `sessions` 行，确认该会话没有活跃任务，然后把 `head_run_id` 改回 `r.parent_run_id`、将 `revision` 加 1，并追加 `undone` 事件——**全程不执行任何 `DELETE`**，被撤销的 `runs` 行、事件流与终态检查点全部完整保留用于审计。
+
+下面的交互演示可以手动模拟多轮提交、撤销分叉与 1 小时孤儿回收的完整状态变化：
 
 <GitSessionUndoDemo />
 
-## 四、为什么用递归父链，而不是简单的 `ORDER BY created_at`？
+## 四、1 小时孤儿回收：`deleteOrphanObjects()` 的四重保护边界
 
-维护 `parent_run_id` 链表换来了两项极其干净的生产能力：
+每步落盘都会产生一份新的 `.json.gz`，如果不清理，中间步骤的检查点会在对象桶里持续堆积。API Server 在 `src/api/server.ts:388` 启动了一个每 60 秒执行一次的后台定时器，调用 `deleteOrphanObjects()`（`src/infra/checkpoints.ts:192-202`）：
 
-### 1. 非破坏性 Undo（无损撤销，保留审计旁支）
-
-假设你跑完了 `run-1 → run-2`，觉得第 2 轮改坏了，点击 **Undo**：
-- 系统**绝不删除 `run-2` 记录或它的 OSS 快照**，只把 `tiny_sessions.head_run_id` 像 `git reset` 一样拨回 `run-1`、`revision + 1`。
-- 接着你发新指令 `run-3`，它的 `parent_run_id` 指向 `run-1`。
-- 之后 `WITH RECURSIVE` 查出来的历史链是 **`run-1 → run-3`**——被撤销的 `run-2` 自动退成可审计的旁支，既保留了完整日志和 Trace，又绝不会污染后续大模型的上下文。
-
-*(同样地，每一轮 `tiny_runs` 行都持有自己终态快照的指针，所以之前轮次的终态快照不会被孤儿 GC 误删，随时都能回滚。)*
-
-### 2. 数据库层的单会话并发互斥锁
-
-为了防止用户手抖连点两次发送、导致两个 Worker 同时修改同一份项目代码打架，`schema.sql` 直接在存储层焊死了一条部分唯一索引：
-
-```sql title="src/infra/schema.sql · 单会话同时只允许一个活跃 Run"
-CREATE UNIQUE INDEX one_active_run_per_session
-  ON tiny_runs (session_id)
-  WHERE session_id IS NOT NULL
-    AND status IN ('queued', 'running', 'waiting', 'paused');
+```sql title="src/infra/checkpoints.ts:193-196 · 同时满足四重条件才允许回收"
+SELECT o.object_path FROM stored_objects o JOIN runs r ON r.id=o.run_id
+WHERE o.object_path IS DISTINCT FROM r.checkpoint_path
+  AND (r.status<>'running' OR o.lease_version<>r.lease_version)
+  AND NOT EXISTS (SELECT 1 FROM model_calls m WHERE m.model_input_path=o.object_path)
+  AND o.created_at<now()-interval '1 hour'
+LIMIT 32
 ```
 
-同一个会话下，第二次并发提交会直接撞上唯一索引约束返回 `409 Conflict`，把并发安全彻底交给数据库保证，不依赖脆弱的应用层内存锁。
+四条 `WHERE` 条件精确划清了回收与保护的边界：
+1. **`o.object_path IS DISTINCT FROM r.checkpoint_path`**：任何轮次当前已提交的检查点（包括已撤销旁支的终态检查点）永远不删，保证随时可以回退和审计；
+2. **`r.status<>'running' OR o.lease_version<>r.lease_version`**：如果某个 Worker 持有当前活跃 `lease_version` 正在上传新对象、还没来得及切 `checkpoint_path`，绝不提前误删在途对象；
+3. **`NOT EXISTS (... model_calls.model_input_path=o.object_path)`**：所有仍被 `model_calls` 引用的 `> 32 KiB` 模型输入报文受保护；
+4. **`o.created_at < now() - interval '1 hour'` + 先删对象再删登记行**：只清理 1 小时前遗留的中间步骤或失租废对象；每条先调用 `objectStore.remove()` 再 `DELETE FROM stored_objects`，即使删完对象后崩溃，下轮扫描仍会幂等补删登记行。
+
+## 五、本地实跑与故障注入验证
+
+在 `tiny-agent@cfd04bc` 下，无需外接云端数据库或模型密钥，即可直接运行三条确定性实验验证本篇的全部存储不变式：
+
+```bash title="验证多轮撤销、对象上传故障与过期租约写入拦截"
+git checkout cfd04bc0cc1f4be0e529c23249027e76d45e0421
+npm run experiment -- conversation    # 验证打断、撤销、取消、拒绝修改对会话指针与旁支的影响
+npm run experiment -- object-failure  # 验证对象存储上传失败时不切 runs.checkpoint_path
+npm run experiment -- zombie-worker   # 验证租约过期后 withLease() 抛 LeaseLostError 拒绝旧写入
+```
 
 ---
 
-状态已经用 Git 式的清晰结构稳稳存进了 PG 与 OSS。接下来面临最直接影响 Agent 智商、速度与账单的核心问题：**每一轮真正要把这些历史对话、工具回执、项目文档和技能说明塞进大模型窗口时，怎么排布才能吃满 KV Cache？超长了怎么精准裁剪又不破坏工具成对协议？** 下一篇我们专门用一整篇深度拆解**上下文工程**。
+状态和工作区文件已经通过 `sessions` / `runs` 指针与不可变 `checkpoints/` 对象稳稳落地。接下来进入直接决定 Agent 推理质量、延迟与费用的核心模块：**每次准备调用模型前，怎么把 PG 爬出来的 `conversationHistory` 和检查点里的 `toolHistory` 编译成高 KV Cache 命中的 `messages[]`？超过窗口怎么确定性降载？整轮任务跨父子 Agent 怎么统一限额？** 下一篇精读 `src/core/context.ts` 与 `src/core/budget.ts`。

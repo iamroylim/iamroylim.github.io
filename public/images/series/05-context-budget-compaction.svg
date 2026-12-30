@@ -1,4 +1,4 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 960 560" width="960" height="560" role="img" aria-label="上下文工程：KV Cache 分区、精确 Token 预算与四级确定性裁剪压缩流水线">
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 960 560" width="960" height="560" role="img" aria-label="上下文工程：KV Cache 分区、精确 Token 预算、四级确定性降载流水线与统一 RunBudget">
   <defs>
     <style>
       .sans { font-family: -apple-system, BlinkMacSystemFont, "PingFang SC", "Hiragino Sans GB", "Microsoft YaHei", sans-serif; }
@@ -22,90 +22,91 @@
   <rect x="0.5" y="0.5" width="959" height="559" rx="13.5" fill="none" stroke="#e7e5e0" />
 
   <!-- Top: Token Budget & KV Cache Bar -->
-  <text x="32" y="38" class="sans h1">一、精确 Token 预算（B = W − O − S）与 KV Cache 三区分布（以 128K 窗口为例）</text>
+  <text x="32" y="38" class="sans h1">一、精确 Token 预算（limit = window − outputReserve − safetyMargin）与 KV Cache 三区</text>
 
   <!-- Main segmented bar -->
   <rect x="32" y="64" width="896" height="66" rx="10" fill="#f4f3ef" stroke="#d4d4d0" />
   <!-- Cold prefix -->
   <rect x="34" y="66" width="218" height="62" rx="8" fill="#1a1a19" />
   <text x="143" y="92" text-anchor="middle" class="sans tag" fill="#ffffff">冷前缀（高 KV 命中）</text>
-  <text x="143" y="112" text-anchor="middle" class="mono muted" fill="#a3a3a3">System + 固定 Tools Schema</text>
+  <text x="143" y="112" text-anchor="middle" class="mono muted" fill="#a3a3a3">systemPrompt + tools Schema</text>
   <!-- Append only -->
   <rect x="256" y="66" width="328" height="62" rx="6" fill="#eff6ff" stroke="#93c5fd" />
-  <text x="420" y="92" text-anchor="middle" class="sans tag" fill="#1d4ed8">只追加事件流 + 近期原文（目标 20K）</text>
-  <text x="420" y="112" text-anchor="middle" class="mono muted" fill="#1e40af">摘要 (≤4K) + 成对 history &amp; turns[]</text>
+  <text x="420" y="92" text-anchor="middle" class="sans tag" fill="#1d4ed8">只追加历史 + 近期原文（目标 20K）</text>
+  <text x="420" y="112" text-anchor="middle" class="mono muted" fill="#1e40af">summary (≤4K) + conversationHistory &amp; toolHistory</text>
   <!-- Volatile tail -->
   <rect x="588" y="66" width="124" height="62" rx="6" fill="#fefce8" stroke="#fde047" />
   <text x="650" y="92" text-anchor="middle" class="sans tag" fill="#a16207">热尾部</text>
-  <text x="650" y="112" text-anchor="middle" class="mono muted" fill="#854d0e">当前任务/状态</text>
+  <text x="650" y="112" text-anchor="middle" class="mono muted" fill="#854d0e">当前任务 / feedback</text>
   <!-- Output reserve O -->
   <rect x="748" y="66" width="124" height="62" rx="6" fill="#f1f5f9" stroke="#cbd5e1" />
-  <text x="810" y="92" text-anchor="middle" class="sans tag" fill="#334155">输出预留 O</text>
+  <text x="810" y="92" text-anchor="middle" class="sans tag" fill="#334155">outputReserve</text>
   <text x="810" y="112" text-anchor="middle" class="mono muted" fill="#475569">16,384 tok</text>
   <!-- Safety margin S -->
   <rect x="876" y="66" width="50" height="62" rx="6" fill="#fee2e2" stroke="#fca5a5" />
   <text x="901" y="92" text-anchor="middle" class="mono tag" fill="#b91c1c">S</text>
   <text x="901" y="112" text-anchor="middle" class="mono muted" fill="#b91c1c">2K</text>
 
-  <!-- Trigger marker at 90% of B -->
+  <!-- Trigger marker at 90% -->
   <line x1="680" y1="54" x2="680" y2="152" stroke="#dc2626" stroke-width="1.8" stroke-dasharray="4 3" />
   <rect x="572" y="146" width="216" height="24" rx="12" fill="#fef2f2" stroke="#fca5a5" />
-  <text x="680" y="162" text-anchor="middle" class="mono tag" fill="#b91c1c">90% 提前压缩点：98,611 tok</text>
+  <text x="680" y="162" text-anchor="middle" class="mono tag" fill="#b91c1c">90% 触发线 trigger：98,611 tok</text>
 
-  <text x="32" y="162" class="sans sub">输入硬上限 B = 109,568 · 切勿把动态时间戳塞进冷前缀，否则每轮击穿 KV Cache</text>
+  <text x="32" y="162" class="sans sub">contextDefaults (128K)：limit = 109,568 · 整轮冻结冷前缀，避免每步击穿 KV Cache</text>
 
   <line x1="32" y1="194" x2="928" y2="194" stroke="#eceae4" />
 
   <!-- Bottom: 4-Stage Deterministic Compaction Pipeline -->
-  <text x="32" y="226" class="sans h1">二、超限时启动四级确定性降载（src/core/context.ts · 绝不破坏工具调用成对结构）</text>
+  <text x="32" y="226" class="sans h1">二、超限时启动四级确定性降载（src/core/context.ts · fitContextToBudget + buildModelInput）</text>
 
   <!-- Tier 1 -->
   <rect x="32" y="248" width="204" height="172" rx="10" fill="#faf9f6" stroke="#d4d4d0" />
   <rect x="46" y="262" width="64" height="22" rx="11" fill="#e5e5e0" />
   <text x="78" y="277" text-anchor="middle" class="mono tag" fill="#1a1a1a">TIER 1</text>
-  <text x="46" y="306" class="sans h2">收窄参考与 RAG</text>
-  <text x="46" y="328" class="sans sub">优先裁减非必选项目参</text>
-  <text x="46" y="346" class="sans sub">考和检索片段；</text>
-  <text x="46" y="370" class="sans muted">系统约束、当前任务与</text>
-  <text x="46" y="386" class="sans muted">审批状态绝不裁剪。</text>
+  <text x="46" y="306" class="sans h2">参考封顶 + 剥旧思考</text>
+  <text x="46" y="328" class="sans sub">先将 projectReferences</text>
+  <text x="46" y="346" class="sans sub">封顶于 limit/5；再优先</text>
+  <text x="46" y="364" class="sans sub">删旧工具步回传思考</text>
+  <text x="46" y="388" class="mono muted">report.reasoningPruned</text>
 
   <!-- Tier 2 -->
   <rect x="262" y="248" width="204" height="172" rx="10" fill="#faf9f6" stroke="#d4d4d0" />
   <rect x="276" y="262" width="64" height="22" rx="11" fill="#dbeafe" />
   <text x="308" y="277" text-anchor="middle" class="mono tag" fill="#1d4ed8">TIER 2</text>
-  <text x="276" y="306" class="sans h2">旧大工具输出微压缩</text>
-  <text x="276" y="328" class="sans sub">早期过大的成功只读输出</text>
-  <text x="276" y="346" class="sans sub">→ 替换为含 callId 占位符</text>
-  <text x="276" y="370" class="sans muted" fill="#047857">✓ 优先保留错误输出、</text>
-  <text x="276" y="386" class="sans muted" fill="#047857">文件编辑与计划变更原文</text>
+  <text x="276" y="306" class="sans h2">截断低排名检索资料</text>
+  <text x="276" y="328" class="sans sub">按相关性排名截断</text>
+  <text x="276" y="346" class="sans sub">retrievedDocs，上限不超</text>
+  <text x="276" y="364" class="sans sub">limit/5 与剩余空间；</text>
+  <text x="276" y="388" class="mono muted">strategy: "retrieval"</text>
 
   <!-- Tier 3 -->
   <rect x="492" y="248" width="204" height="172" rx="10" fill="#faf9f6" stroke="#d4d4d0" />
   <rect x="506" y="262" width="64" height="22" rx="11" fill="#fef3c7" />
   <text x="538" y="277" text-anchor="middle" class="mono tag" fill="#b45309">TIER 3</text>
-  <text x="506" y="306" class="sans h2">严格成对裁剪前缀</text>
-  <text x="506" y="328" class="sans sub">问答按 user+assistant 切，</text>
-  <text x="506" y="346" class="sans sub">工具按 call+result 切；</text>
-  <text x="506" y="370" class="sans muted">杜绝留下孤立 tool 回执</text>
-  <text x="506" y="386" class="sans muted">导致接口报 HTTP 400。</text>
+  <text x="506" y="306" class="sans h2">旧工具输出微压缩</text>
+  <text x="506" y="328" class="sans sub">旧成功只读 &gt; 256 tok</text>
+  <text x="506" y="346" class="sans sub">→ [archived result id]</text>
+  <text x="506" y="370" class="sans muted" fill="#047857">✓ 豁免错误回执与写/</text>
+  <text x="506" y="386" class="sans muted" fill="#047857">检工具，保留 call 成对</text>
 
   <!-- Tier 4 -->
   <rect x="722" y="248" width="206" height="172" rx="10" fill="#1a1a19" />
   <rect x="736" y="262" width="64" height="22" rx="11" fill="#0081f2" />
   <text x="768" y="277" text-anchor="middle" class="mono tag" fill="#ffffff">TIER 4</text>
-  <text x="736" y="306" class="sans h2" fill="#ffffff">摘录 / 模型摘要 + 复用</text>
-  <text x="736" y="328" class="sans sub" fill="#d4d4d4">默认本地有界摘录；可选</text>
-  <text x="736" y="346" class="sans sub" fill="#d4d4d4">30s 无工具模型摘要，超时</text>
-  <text x="736" y="364" class="sans sub" fill="#d4d4d4">自动回退本地摘录。</text>
-  <text x="736" y="392" class="mono muted" fill="#6ee7b7">✓ 存入检查点，换 Worker 复用</text>
+  <text x="736" y="306" class="sans h2" fill="#ffffff">成对切片 + 摘要复用</text>
+  <text x="736" y="328" class="sans sub" fill="#d4d4d4">extractSummary() 从原文</text>
+  <text x="736" y="346" class="sans sub" fill="#d4d4d4">生成摘要（可选 30s 无</text>
+  <text x="736" y="364" class="sans sub" fill="#d4d4d4">工具模型摘要带回退）</text>
+  <text x="736" y="392" class="mono muted" fill="#6ee7b7">✓ loopState.compaction</text>
 
   <!-- Pipeline arrows -->
   <path d="M236 334H256" stroke="#3f3f46" stroke-width="1.8" marker-end="url(#arr-ink)" />
   <path d="M466 334H486" stroke="#3f3f46" stroke-width="1.8" marker-end="url(#arr-ink)" />
   <path d="M696 334H716" stroke="#3f3f46" stroke-width="1.8" marker-end="url(#arr-ink)" />
 
-  <!-- Real benchmark result banner -->
+  <!-- Real previewBudget + RunBudget banner -->
   <rect x="32" y="446" width="896" height="84" rx="10" fill="#f7fbf9" stroke="#bbf7d0" />
-  <text x="52" y="474" class="sans h2" fill="#065f46">真实 240 轮中英混合长对话压测（npm run experiment -- context · o200k_base）</text>
-  <text x="52" y="504" class="mono sub" fill="#1a1a1a">压缩前估算：103,043 tok（跨过 98,611 触发点）  ━━▶  压缩后：24,531 tok（保留最近 46 轮原文 + 3,863 tok 摘要，节省 76%）</text>
+  <text x="52" y="473" class="sans h2" fill="#065f46">previewBudget() 240 轮实测 + 跨父子统一 RunBudget（src/core/budget.ts）</text>
+  <text x="52" y="497" class="mono sub" fill="#1a1a1a">240 轮压测：103,043 → 24,531 tok（historyKept=46, historyCut=194, summaryTokensUsed=3,863）</text>
+  <text x="52" y="517" class="mono muted" fill="#065f46">budgetDefaults：maxTotalCalls=24 · maxTotalTokens=200,000 · maxWallMs=300,000 ms（含子任务与慢上传）</text>
 </svg>

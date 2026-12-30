@@ -1,253 +1,326 @@
 ---
-title: 02｜跨模块连接协议：Redis 门铃、打字机 Delta 转发与 SSE 断点续传
-description: 「从零搭建工业级 Agent Runtime」第 02 篇：用真实 Redis 键值与 tiny-agent 源码讲透 Control ↔ PG ↔ Redis ↔ Worker ↔ 浏览器五方连接——破除“Redis 推消息就直接消费”的误区，拆解跨进程打字机校验与 SSE 断点续传。
+title: 02｜Redis 通知与 SSE 断线恢复，哪些进度能从数据库补回？
+description: 跟着一次提交和一次断线，看 Worker 怎样轮询 PostgreSQL，API 怎样按 Last-Event-ID 补发事件，以及文字预览缺少一个片段时为什么必须停止拼接。
 pubDate: 2026-12-30T01:08:00+08:00
 category: 工程
 tags: [tiny-agent, Redis, PostgreSQL, SSE, 分布式架构]
 coverTheme: stream
 series: industrial-agent
 seriesOrder: 2
-seriesStage: 卷一 · 跨模块连接
+seriesStage: 卷一 · 跨进程通信
 ---
 
 import RedisBellringerDemo from '../../components/demos/RedisBellringerDemo.astro';
 
+[上一篇](/posts/tiny-agent-architecture/) 的练习运行到第 4 步，浏览器收到了下面这段数据。最后一行空行表示一条事件已经结束。时间和编号取示例值。
 
-上一篇立住了全局架构：Control 和 Worker 之间没有任何直连 RPC，完全通过中间的 PG、Redis 和 OSS 协作。紧接着几乎每个开发者都会问出一连串极真实的后端问题：
+```text title="GET /runs/R/events · 一条完整的 SSE 事件"
+id: 26
+data: {"seq":26,"kind":"waiting","detail":"等待确认 sum.js","at":"2026-12-30T08:00:00.000Z"}
 
-- **Redis 里到底存了什么 key 和 value？**
-- 我一开始以为“Redis 发消息过来，Worker 就直接消费这条消息跑一次”——结果发现完全不是这样，那它到底怎么和 PostgreSQL 配合？
-- 都说 Redis 挂了还能靠 PG 轮询兜底，怎么保证同一个任务不会被两个 Worker 重复领走？
-- 浏览器连着 Control，真正调大模型吐字的是 Worker，跨进程打字机流（`delta`）怎么转发才不串台、断网重连怎么补齐？
+```
 
-这篇文章直接对照 `tiny-agent` 的真实代码（`src/infra/bus.ts` 与 `src/infra/db.ts`），把模块间这条实时动脉彻底画清楚。
+此时断网。另一处页面批准了编辑，Worker 继续执行。原页面恢复网络时，怎样知道断线期间发生了什么？
 
-![Control、PostgreSQL、Redis 与 Worker 实时连接及 SSE 断点续传全流程](/images/series/02-redis-bellringer-sse.svg)
+浏览器内置的 `EventSource` 会在同一条订阅自动重连时带回最近收到的事件 ID。这里是 `Last-Event-ID: 26`。API 可以从数据库中查询这个任务后续的事件。**如果断线时模型正在生成文字，尚未保存的预览片段能不能补回，则取决于 API 进程的内存。**
 
-## 一、先破除一个最常见的误解：Redis 不是消息队列，只是“加急门铃”
+## 一、同一次提交涉及两条通信路径
 
-很多人（包括我自己刚设计时）容易先入为主地把 Redis Pub/Sub 当成 RabbitMQ 或 Kafka：以为 Control 把任务正文发进 Redis，Worker 收到消息就直接把消息里的任务拿去消费。
+后文用 `R` 缩写任务 UUID。假设 API Server 和 Worker 分别运行在两个进程里，连接相同的 PostgreSQL 和 Redis。先看数据往哪个方向流动。
 
-**在 `tiny-agent` 里，事实恰恰相反：Redis 里根本不存任务正文，Worker 也永远不会“消费 Redis 里的任务”。**
+| 路径 | 从哪里开始 | 经过哪些数据 | 谁使用 |
+| :--- | :--- | :--- | :--- |
+| 发现任务 | 浏览器提交 `POST /runs` | 数据库保存任务，Redis 广播 `tiny:wake` | Worker 查询 `runs`，尝试认领一行 |
+| 显示进度 | 任务状态改变或模型输出文字 | `run_events` 保存事件，Redis 可转发实时片段 | API 通过 SSE 向浏览器推送 |
 
-真实的数据流转永远只有一条路——**Redis 只负责“按门铃提醒加急”，Worker 听到铃声后，永远转身去 PostgreSQL 里读并抢占真正的任务行**：
+SSE 是 Server-Sent Events。浏览器发出一个普通的 HTTP GET 请求，服务端返回 `Content-Type: text/event-stream` 并保持连接，之后可以反复写入文本帧。审批和取消仍由浏览器另外发 POST 请求。
 
-1. **Control 先把完整任务写进 PG**（`tiny_runs.status = 'queued'`），提交事务落盘；
-2. **Control 再顺手往 Redis 发一条 36 字节的门铃**（仅包含 `runId`）；
-3. **Worker 收到门铃后，并不信任也不解析任务内容**，而是立刻调用统一的 `claim()` 函数去 PostgreSQL 执行 `FOR UPDATE SKIP LOCKED` 抢单；
-4. **兜底闹钟走同一条路**：就算 Redis 丢包或彻底宕机，Worker 内部每 1–1.5 秒带随机抖动（Jitter）的兜底定时器也会调用**同一个 `claim()` 函数**去查 PG。
+![任务认领与 SSE 两条通信路径，分别标出数据库事件、实时预览和断线补读](/images/series/02-redis-bellringer-sse.svg)
 
-看看时间线就能彻底明白为什么它**既能毫秒级响应，又绝不可能重复消费**：
-
-- **正常情况（Redis 在线）**：
-  - `0.001s`：Control 写 PG `status = 'queued'`，发 `PUBLISH tiny:wake "<runId>"`。
-  - `0.002s`：空闲 Worker 听到门铃，调 `claim()` 将 PG 行状态原子改为 `running` 领走。
-  - `1.200s`：兜底闹钟响起，调 `claim()` 再查 PG——行状态早就不是 `queued` 了，返回空行，零副作用退回。
-- **故障情况（Redis 断连或丢包）**：
-  - `0.001s`：Control 写 PG `status = 'queued'`，Redis 发布失败被静默忽略。
-  - `1.200s`：兜底闹钟调 `claim()`，看到躺着的 `queued` 行，照样原子改成 `running` 接走。
-
-> 一句话记住这条连接法则：**Redis 只管“早点叫醒你”（压低延迟），PG 靠原子状态流转 `queued → running` 管“只领一次”（保唯一）。就算门铃响 100 声，或者闹钟跟门铃同一毫秒撞车，货架上的包裹被领走一次后，剩下 99 次全是空跑。**
+先在下面的演示里观察正常运行，再让 Redis 断开，最后试一次 SSE 重连。为了同时观察文字片段，演示使用**能流式输出的项目模型**和示例事件编号。上一章的固定 mock 练习只产生持久事件。
 
 <RedisBellringerDemo />
 
-## 二、真实数据解剖：Redis 里到底有哪些 Key 和 Value？
+## 二、路径一，Worker 怎么知道有任务可执行？
 
-为了不留任何黑盒，我们直接把 `tiny-agent` 在整个运行周期里用到的**全部 6 类 Redis Key / Channel 和真实 Value**摊在桌面上：
+### 1. 先等数据库提交，再发出通知
 
-| Redis 通道 / Key | 类型 | 真实 Value 示例 | 用途与生命周期 |
-| :--- | :--- | :--- | :--- |
-| **`tiny:wake`** | Pub/Sub | `"8b3c1f20-4d1e-4a7b-9c2a-91f0a6d4c3e2"` | **唤醒门铃**：仅 36 字节裸 UUID，不含任务数据，发完即逝 |
-| **`tiny:cancel`** | Pub/Sub | `"8b3c1f20-4d1e-4a7b-9c2a-91f0a6d4c3e2"` | **取消/暂停急电**：先改 PG 清租约，再通知持锁 Worker 掐断下游流 |
-| **`tiny:stop`** | Pub/Sub | `{"sender":"f19a...","id":"8b3c...","epoch":1}` | **跨进程预览失效与停租拒帧**：`pause`/`cancel` 广播停机 `epoch`，让各 Control 清空旧预览并拒收该旧租约的迟到字块（显式 `epoch === 0` 不误清有效 `epoch >= 1`） |
-| **`tiny:delta`** | Pub/Sub | `{"sender":"f19a...","id":"8b3c...","epoch":1,"step":4,"attempt":1,"offset":4,"chunk":"修一下"}` | **跨进程正文打字机分片**：亚毫秒级透传给 Control，不落盘 |
-| **`tiny:thinking`** | Pub/Sub | `{"sender":"f19a...","id":"8b3c...","epoch":1,"step":4,"attempt":1,"offset":0,"chunk":"先检查边界用例..."}` | **独立思考流预览分片**：与 `tiny:delta` 彻底隔离，绝不污染正文预览 |
-| **`tiny:live:<runId>`** | Stream | `1735521004210-0  kind="tool"` | **短期活跃监控流**：只存事件类型标签，`MAXLEN ~ 64`，`TTL 300s` 自动过期 |
+```ts title="src/api/server.ts:216-219 · 源码节选"
+const id = await submitRun(db, key, input.task, workspaceMode === 'project' ? model : 'mock', input.session,
+  input.permission, input.runtimeRevision, input.debug, { workspaceMode, files: input.files })
+eventBus.publishSignal(id, 'submit')
+return json(201, { id })
+```
 
-对照 `src/infra/bus.ts` 里的真实 `emit()` 代码，你会发现一次事件广播只有短短十几行，且用单次 `pipeline` 把短期监控流、过期时间和唤醒门铃原子打包发给 Redis：
+新任务在 [`submitRun`](https://github.com/iamroylim/tiny-agent/blob/cfd04bc0cc1f4be0e529c23249027e76d45e0421/src/infra/db.ts#L149-L180) 内写入 `runs`，并在同一事务中调用 `appendRunEvent` 写入 `queued` 事件。`await` 返回时，这两项写入已经提交。即使进程恰好在第 218 行之前退出，记录仍在数据库中。
 
-```ts title="src/infra/bus.ts · emit() 门铃广播与短期活跃流"
-emit(id: string, kind: string) {
-  if (kind === 'pause' || kind === 'cancel') previews.delete(id)
-  events.emit('wake', id) // 同进程本地直通（单机 lab 模式无需 Redis）
+接着读 [`src/infra/event-bus.ts`](https://github.com/iamroylim/tiny-agent/blob/cfd04bc0cc1f4be0e529c23249027e76d45e0421/src/infra/event-bus.ts#L194-L215)。`createEventBus` 创建了 Node.js 自带的 `EventEmitter`，它只能通知同一个进程里注册的函数。要让另一个进程也收到信号，就要通过网络传递消息。
 
-  if (kind === 'cancel' || kind === 'pause') {
-    events.emit('cancel:' + id)
-    if (client?.status === 'ready') void client.publish('tiny:cancel', id).catch(() => {})
+```ts title="src/infra/event-bus.ts:7-9,112,194,197,211-215 · 源码节选"
+const signalKey = (id: string) => 'tiny:run:' + id + ':signals'
+const signalLimit = 64
+const signalTtlSeconds = 300
+// ...
+  const wakeTopic = 'tiny:wake'
+// ...
+    publishSignal(id: string, kind: string, leaseVersion?: number) {
+// ...
+      events.emit('wake', id)
+// ...
+      if (client?.status !== 'ready') return
+      const key = signalKey(id)
+      void client.pipeline().xadd(key, 'MAXLEN', '~', signalLimit, '*', 'kind', kind)
+        .expire(key, signalTtlSeconds).publish(wakeTopic, id).exec().catch(() => {})
+    },
+```
+
+按 `kind = 'submit'` 跟踪这一段。
+
+- 第 197 行先在当前进程触发 `wake`。本地 `dev` 里 API 和 Worker 使用同一个 EventBus，这一步已经能唤醒 Worker。
+- 第 211 行检查 Redis 客户端。没有配置或当前尚未连好时，函数在这里返回。
+- 连接就绪时，`pipeline()` 把三条命令一次发出。`void` 表示调用方不等待这组异步操作完成。因此 `201` 只能说明提交已经成功，不能证明某个订阅者收到了信号。
+
+```text title="展开 Redis 命令的参数 · R 表示实际 UUID"
+XADD tiny:run:R:signals MAXLEN ~ 64 * kind submit
+EXPIRE tiny:run:R:signals 300
+PUBLISH tiny:wake R
+```
+
+这里有两个名字很容易混淆。
+
+| 名字 | 类型 | 实际用途 |
+| :--- | :--- | :--- |
+| `tiny:run:<id>:signals` | Redis Stream，按任务保存的短期记录 | 每条只写 `kind`，便于查看最近的通知。`~ 64` 表示近似裁剪，每次写入刷新 300 秒有效期 |
+| `tiny:wake` | Redis Pub/Sub 发布订阅频道 | 在线订阅者收到任务 ID。这里没有任务正文，离线期间也不会自动补发广播 |
+
+[`readSignals` 和 `inspectSignals`](https://github.com/iamroylim/tiny-agent/blob/cfd04bc0cc1f4be0e529c23249027e76d45e0421/src/infra/event-bus.ts#L151-L193) 可以读取 Stream。想看实际内容，可以请求 `GET /runs/R/inspect?kind=redis`。默认本地开发环境未启用 Redis，看到 `not-configured` 是预期结果。Worker 是否可以执行任务，取决于下一段 SQL 查询的结果。
+
+### 2. 收到 R 的通知，就一定执行 R 吗？
+
+```ts title="src/worker/worker.ts:591-592,653-655,660-662,668-676 · 源码节选"
+const pollMs = Math.max(50, Math.floor(options.pollMs ?? 1000))
+const jitterMs = Math.max(0, Math.floor(options.jitterMs ?? Math.floor(pollMs / 2)))
+// ...
+async function tick() {
+  const run = await claimNextRun(db, workerName, leaseMs)
+  if (!run) return
+// ...
+function wake() {
+  if (stopped || inflight.size >= concurrency) return
+  const slot = tick()
+// ...
+function schedule() {
+  if (stopped) return
+  const delay = pollMs + (jitterMs > 0 ? Math.floor(Math.random() * jitterMs) : 0)
+  timer = setTimeout(() => { wake(); schedule() }, delay)
+}
+
+const remove = eventBus.onWake(wake)
+wake()
+schedule()
+```
+
+注意第 660 行，`wake()` 没有参数。即使通知里带着 R，它也只检查进程是否已经停止、有没有空余的并发名额，然后调用 `tick()`。第 654 行传给 `claimNextRun` 的只有数据库、Worker 名称和租约时长。
+
+假设数据库里有两条任务，A 先提交，R 后提交。收到 R 的信号时，如果 A 仍在排队且没有被锁定，Worker 完全可能先取得 A。两个 Worker 同时收到通知也没关系，[`FOR UPDATE SKIP LOCKED`](https://github.com/iamroylim/tiny-agent/blob/cfd04bc0cc1f4be0e529c23249027e76d45e0421/src/infra/db.ts#L183-L193) 会让后来者跳过已锁定的候选行。
+
+再算一下轮询间隔。默认 `pollMs = 1000`，`jitterMs = 500`。`Math.random()` 小于 1，乘 500 再向下取整，得到 0 到 499。所以下一次定时查询会安排在 **1000 到 1499 毫秒后**。这段随机延迟减少多个 Worker 同时查库的机会。进程繁忙或并发已满时，实际开始执行可能更晚。
+
+## 三、路径二，浏览器怎样一边收进度，一边显示文字？
+
+### 1. 先分清数据库里的两种记录
+
+`runs` 每个任务一行，记录**现在的状态**。`run_events` 每次追加一行，记录**发生过什么**。以本文开头的等待审批为例，`runs.status` 以后还会从 `waiting` 变成 `queued`，但之前的 waiting 事件仍可查询。
+
+[`schema.sql:80–87`](https://github.com/iamroylim/tiny-agent/blob/cfd04bc0cc1f4be0e529c23249027e76d45e0421/src/infra/schema.sql#L80-L87) 将 `seq` 声明为 `serial PRIMARY KEY`。这个序号在整张表上生成，其他任务也会使用序号。R 的事件编号从 26 跳到 29 很正常，客户端无需等待 27 和 28。
+
+模型生成中的文字有另一种来源。先看 Worker 如何提供片段。
+
+```ts title="src/worker/worker.ts:247-248 · 源码节选"
+delta: chunk => eventBus.publishTextDelta(run.id, run.lease_version, chunk, loopState.stepsUsed, routeTries.length || 1),
+thinking: chunk => eventBus.publishThinkingDelta(run.id, run.lease_version, chunk, loopState.stepsUsed, routeTries.length || 1),
+```
+
+`delta` 表示回答的新增文字，`thinking` 表示模型单独提供的思考片段。分别通过 `tiny:text-delta` 和 `tiny:thinking-delta` 广播。以普通文本为例，发送端先在本进程拼接，再发布带位置信息的消息。
+
+```ts title="src/infra/event-bus.ts:220-225 · 源码节选"
+publishTextDelta(id: string, leaseVersion: number, chunk: string, step: number, routeTry: number) {
+  const offset = receive('text', id, leaseVersion, chunk, step, routeTry)
+  if (offset !== undefined && client?.status === 'ready') {
+    void client.publish('tiny:text-delta', JSON.stringify({ sender, id, leaseVersion, chunk, step, routeTry, offset })).catch(() => {})
   }
-  if (client?.status !== 'ready') return // Redis 断连直接静默跳过，绝不阻断业务
+},
+```
 
-  const key = 'tiny:live:' + id
-  void client.pipeline()
-    .xadd(key, 'MAXLEN', '~', 64, '*', 'kind', kind) // 仅记事件名，防泄露敏感载荷
-    .expire(key, 300)                                // 5 分钟自动清理，零运维成本
-    .publish('tiny:wake', id)                        // 敲响门铃：仅传 runId
-    .exec().catch(() => {})
+```json title="tiny:text-delta 的消息示例 · sender 和 id 已缩写"
+{"sender":"W","id":"R","leaseVersion":2,"step":5,"routeTry":1,"offset":2,"chunk":"通过"}
+```
+
+`sender` 标识发送进程，订阅端用它忽略自己发出的消息。`leaseVersion` 是本次认领的版本，`step` 是主循环的决策步数，`routeTry` 是这一步内第几次尝试模型路由。三个数一起确定这段文字属于哪次生成。
+
+### 2. 少了中间一片，为什么不能继续追加？
+
+```ts title="src/infra/event-bus.ts:45-47,75-82,98-104,107-110 · 源码节选"
+function compareOrder(a: StreamOrder, b: StreamOrder) {
+  return a.leaseVersion - b.leaseVersion || a.step - b.step || a.routeTry - b.routeTry
 }
-```
-
-而在另一端，无论是 Redis 门铃叫醒，还是 1 秒兜底闹钟唤醒，Worker 最终执行的都是 `src/infra/db.ts` 里的同一段 PG 认领 SQL：
-
-```ts title="src/infra/db.ts · claim() 原子抢单与防重复核心 SQL"
-const job = (await tx.query<Job>(`
-  UPDATE tiny_runs
-     SET status = 'running',
-         epoch = epoch + 1,
-         lease_until = clock_timestamp() + $1 * interval '1 millisecond'
-   WHERE id = (
-     SELECT id FROM tiny_runs
-      WHERE status = 'queued'
-         OR (status = 'running' AND lease_until <= clock_timestamp())
-      ORDER BY created_at
-      FOR UPDATE SKIP LOCKED
-      LIMIT 1
-   )
-  RETURNING *
-`, [leaseMs])).rows[0]
-```
-
-这段 SQL 极其克制地同时解决了三件事：**多 Worker 并发不撞车**（`SKIP LOCKED` 跳过别人正在锁的行）、**崩溃任务自动接管**（`lease_until <= clock_timestamp()`）、**递增租约代次防脑裂**（`epoch = epoch + 1`）。
-
-## 三、为什么不用 Kafka / RabbitMQ，而是 PG 队列 + Redis 门铃？
-
-很多后端工程师第一反应是“异步任务不该上 MQ 吗？”在中小规模的有状态 Agent 场景下，**PG 队列 + Redis 门铃**（LangGraph Platform、Go 的 River、Node 的 Graphile Worker 均采用同类模式）有三项明显优势：
-
-1. **零双写一致性负担**：任务的创建、幂等键、单会话互斥和状态流转本来就必须在 PG 事务里完成。额外引入 Kafka / RabbitMQ 会立刻多出“PG 写成了但 MQ 没发出去”的双写裂口，逼着你再补一套 Transactional Outbox。
-2. **MQ 干不了打字机广播**：大模型每秒吐出几十个字符碎片，需要亚毫秒级纯内存 Pub/Sub 扇出给订阅该任务的 Control 实例——这是 Redis 的主场，绝不该灌进持久化队列。
-3. **演进边界清晰**：在几十到百级 Worker 节点规模下，PG 部分索引（`WHERE status = 'queued'`）+ `SKIP LOCKED` + Redis 门铃非常轻松；只有扩到数百上千 Worker 节点时，才把“任务派发”迁到 MQ + Outbox，而**流式字块转发依然留给 Redis**。
-
-## 四、租约清空与事务边界：绝不在数据库事务里等大模型
-
-理解了“先落库再干活”，再看两个最容易写错的连接边界：
-
-### 1. 租约（`lease_until`）什么时候清空为 `NULL`？
-
-PG 表里有一条数据库级硬约束 `CHECK ((status = 'running') = (lease_until IS NOT NULL))`——只要任务不是运行中，租约必须为 `NULL`，且清空只有 3 条明确路径：
-
-| 场景 | 谁清空租约 | 机制 |
-| :--- | :--- | :--- |
-| **正常退房**（完成、等审批切 `waiting`、优雅停机 `requeue`） | Worker 自己 | 在短事务 `owned()` 里把 `lease_until` 置 `NULL` 主动交钥匙 |
-| **人工强制干预**（网页点暂停 / 取消） | Control | 直接改 PG 状态并置 `lease_until = NULL`，再广播 `tiny:cancel` |
-| **极端暴毙**（Worker 断电 / OOM） | 15 秒 TTL 自动过期 | 没人来得及清空，15 秒后其他 Worker 在 `claim()` 扫描到过期租约直接接管 |
-
-*(同理，就算取消广播 `tiny:cancel` 恰好在网络抖动时丢了，旧 Worker 最多 5 秒后在下一次心跳续租 `renew()` 时查 PG 发现失租，同样会抛出 `LostLease` 自我终止。)*
-
-### 2. 重 I/O 绝不进数据库事务
-
-Worker 每推进一个步骤，只开一条约 **2 毫秒** 的短事务 `owned()` 原子完成「核对 `epoch` 未失租 + 切快照指针 + 记预算」，**立刻 `COMMIT` 释放行锁和连接**，之后才去 `await` 大模型推理、沙箱命令或 OSS 上传。如果把 10 秒的 LLM 等待放进事务里，行锁会被死卡 10 秒，连用户点“取消”都会被堵死。
-
-## 五、跨进程打字机 `delta`、PG 持久事件与 SSE 断点续传
-
-浏览器只和 Control 维持一条 SSE 长连接，而真正连大模型收字的是远端 Worker。看到这里，几乎所有读者都会自然冒出三个最关键的追问：
-
-1. **Worker 干活时，到底往 PG 写了什么、往 Redis 发了什么？**
-2. **模型一个字一个字吐出来的文字，是怎么用 PG 表示的？**
-3. **万一 Redis 挂掉了，前端要怎么拿到模型吐出的文字？**
-
-把真实源码（`src/infra/schema.sql` 与 `src/control/server.ts`）里的**一慢一快双通道**拆开看，这三个问题瞬间全通：
-
-| 对比维度 | 慢通道 · PostgreSQL（持久里程碑） | 快通道 · Redis Pub/Sub（实时打字机） |
-| :--- | :--- | :--- |
-| **触发频率** | 每完成一个阶段（几秒 1 次） | 大模型每吐几个字（每秒几十次） |
-| **Worker 写入什么** | `INSERT INTO tiny_events(run_id, kind, detail)` 生成自增 `seq`；顺手敲一声 `tiny:wake` 叫 Control 来查 | `PUBLISH tiny:delta '{"id":"8b3c...","epoch":1,"step":4,"attempt":1,"offset":4,"chunk":"修一下"}'`（**绝不落 PG**） |
-| **Control 如何接收** | 听到 `tiny:wake`（或每 1.5s 兜底轮询），主动执行 `SELECT ... FROM tiny_events WHERE seq > cursor` | 已订阅 `tiny:delta`，直接从内存收到字块，校验 `offset` 后拼进内存 `previews` Map |
-| **推给浏览器的 SSE 帧** | **带标准 `id: <seq>`**（更新浏览器断网游标） | `event: delta` 且**故意不带 `id:`**（仅作实时预览，绝不污染游标） |
-
-### 1. 先分清两张表：`tiny_runs` 和 `tiny_events` 分别管什么？
-
-看到这里经常有读者把两张 PG 表看混，用**快递系统**一秒记住它们的分工：
-
-| 表名 | 快递类比 | 写法与行数 | 存什么 & 干什么用 |
-| :--- | :--- | :--- | :--- |
-| **`tiny_runs`** | **订单主表**（此刻最新状态） | 1 个任务永远 **1 行**，状态变了就原地 `UPDATE` | 存 `status`（进行中/等审批/已完成）、房卡 `epoch`、租约 `lease_until`、最新 OSS 快照指针 `snapshot`，以及用户问的 `task` 和**模型最终回答 `answer`**。查“现在啥状态 / 最终答了啥”只查这张表。 |
-| **`tiny_events`** | **物流轨迹表**（一路发生了什么） | 1 个任务 **N 行**，每步大事只追加 `INSERT`，带自增主键 `seq` | 存一条条几十字节的轻量事件：比如 `seq=1 queued` → `seq=2 claim` → `seq=3 dispatch` → `seq=4 tool` → `seq=5 done`。用来驱动前端进度条，以及支撑 **SSE `Last-Event-ID` 断网补齐**。 |
-
-Control 推送轨迹表里的某一行时，会直接把数据库主键 `seq` 填进 SSE 协议的标准 `id:` 字段（也就是截图里看到的 `id: 4`）：
-
-- **`seq = 1`**：`kind = 'queued'`，`detail = '已接收任务'`（Control 入队时写入）
-- **`seq = 2`**：`kind = 'claim'`，`detail = 'worker-a · epoch 1'`（Worker A 抢单时写入）
-- **`seq = 3`**：`kind = 'dispatch'`，`detail = '第 1 次模型决策已计入预算'`（存档点 ① 扣步时写入）
-- **`seq = 4`**：`kind = 'tool'`，`detail = 'read_file · ok · 12 ms'`（本步工具跑完时写入）
-
-至于**“模型一个字一个字吐出来的文字怎么存 PG”**——答案是：**吐字期间一次 PG 都不写！** 逐字碎片只走 Redis 内存预览；等模型把整段回答吐完（收到 `[DONE]`）之后，Worker 才一次性把**完整的最终回答正文**写入订单主表 `tiny_runs.answer`（并同步归档到 OSS 终态快照 `run.end.answer`），同时往轨迹表 `tiny_events` 插一行轻量的 `kind = 'done'`。哪怕三天后再打开历史对话，前端读的也是 PG 里那段完整定稿，完全不需要重放打字机碎片。
-
-### 2. 如果 Redis 挂了，前端具体是怎么拿到模型吐出的文字的？
-
-这是这套架构特意做出的**优雅降级取舍**：吐字那几秒内前端暂时看不到“逐字蹦出来”的打字机动画，**但一个字都不会丢**。背后并不是把几万字正文塞进 `tiny_events` 推送，而是**“SSE 轻量通知 + 前端顺手拉一次订单主表”**的四步接力（见 `src/control/server.ts` 与 `web/scripts/runs.js`）：
-
-1. **Worker 收尾原子写 PG 两张表**：在一个短事务里同时执行 `UPDATE tiny_runs SET status='done', answer='已修复 sum.js...'`（正文落订单主表）与 `INSERT INTO tiny_events (kind, detail) VALUES ('done', '本轮已结束')`（几十字节事件落轨迹表，假设拿到 `seq=5`）；
-2. **Control 的 1.5 秒兜底定时器扫轨迹表**：哪怕 Redis 挂了没人敲门铃，Control 对着这条 SSE 连接也有一个 `setInterval(flush, 1500)`，定时执行 `SELECT ... FROM tiny_events WHERE run_id=$1 AND seq > cursor`，扫到 `seq=5 (done)` 后立刻通过 SSE 推给浏览器一条轻量帧：
-   ```text
-   id: 5
-   data: {"seq":5,"kind":"done","detail":"本轮已结束"}
-   ```
-3. **浏览器收到通知，80ms 防抖拉一次订单主表**：浏览器 `EventSource.onmessage` 收到任意带 `id:` 的事件后，自动发一次 **`GET /runs/:id`**；Control 从 PG 查出 `tiny_runs` 整行（里面就有完整的 `status: 'done'` 和 `answer` 正文）返回 JSON；
-4. **前端渲染定稿并关闭 SSE**：前端把 `run.answer` 完整渲染到对话区，看到终态 `done` 后主动关闭 `EventSource`。
-
-这样做有两个极大好处：`tiny_events` 永远只有几十字节轻消息、不重复存大段正文；且无论前面 Redis 断没断、页面刷新没刷新，前端最终显示的正文 **100% 收敛到同一个 `GET /runs/:id` 真相源**，绝不会出现“预览半句和最终定稿对不上”的脏界面。
-
-### 3. 进一步追问：那要是 Worker 也挂了咋办？
-
-Redis 挂了靠 PG 轮询兜底，那如果**干活的 Worker 进程自己直接 `kill -9` / OOM 崩了**呢？答案靠下一篇要详拆的三件套：**租约超时 + 递增房卡 `epoch` + OSS 存档点**。
-
-- **单台 Worker A 崩在半路**：
-  1. **最多 15 秒租约过期**：Worker A 活着时每 5 秒给 `tiny_runs.lease_until` 续期；它一挂心跳停了，最多 15 秒后 `now() > lease_until`。
-  2. **Worker B（或 K8s 拉起的新进程）自动接管**：`claim()` 的抢单条件本来就包含 `status='running' AND lease_until <= clock_timestamp()`，Worker B 抢单后拿到**新房卡 `epoch=2`** 和新租约。
-  3. **从 OSS 最后一个存档点无缝续跑**：如果 A 死在“正在问模型、还没吐完”，Worker B 从存档点 ① 重问一次模型（新字块带上 `epoch=2 > 1`，前端自动清空 A 之前吐的半截残字，绝不串台）；如果 A 已经把工具提案落成存档点 ② 才死，Worker B 连模型都不重问，直接接手执行工具；如果 A 只是假死后来又活过来，它手里旧房卡 `epoch=1` 会被 PG 栅栏一脚拦下，绝不覆盖 B 的新进度。
-- **全集群所有 Worker 全挂了**：状态稳稳躺在 PG 和 OSS 里，Control 照常活着（能查历史、能取消）；等哪怕 10 分钟后任意一台新 Worker 启动，扫到过期租约立刻接着跑完。
-- **唯一需要正视的工程代价**：如果 A 死在“已经调了大模型但还没收到完整回复落盘”的窗口里，B 接管重问时，前一次未落盘的推理 Token 费用无法退还；但因为存档点 ① **先扣步数预算再调模型**，即使反复崩溃也绝不会无限重试打爆账单。
-
-### 4. Control 如何防双通道串台、残缺拼接与背压饿死？
-
-因为 Redis Pub/Sub 在网络闪断时可能丢帧或收到僵尸 Worker 的迟到字块，且推理模型同时存在 `tiny:thinking` 与 `tiny:delta` 两条实时流，Control 在 `src/infra/bus.ts` 与 `src/control/server.ts` 里设了四道防线：
-
-1. **停机租约拒帧（`stopped` + `tiny:stop`）**：暂停/取消广播停机 `epoch` 后，凡 `epoch <= stoppedEpoch` 的迟到预览帧一律丢弃；
-2. **跨通道单调水位线（`latest`）**：按 `(epoch, step, attempt)` 维护跨 `thinking` / `delta` 共享的最高水位线，一旦新尝试到来立刻清掉另一通道的旧预览，防止旧尝试回魂；
-3. **字节偏移核验与 UTF-8 限流**：`offset !== prefix.length` 时绝不拼出残缺错句，改发 `gap` 信号；正文与思考各自按 UTF-8 字节（`utf8Delta()` 兼容跨帧 UTF-16 代理对）独立限流 **256 KiB**；
-4. **背压公平追赶（`behindThinking` / `behindDelta`）**：SSE `follow()` 对两条通道分别记账；当弱网触发 `res.write() === false` 背压后，**在 `drain` 恢复时交替两条通道的优先权**，防止大段思考预览反复重发饿死正文！
-
-```ts title="src/infra/bus.ts · receive() 双通道跨水位线、停租拒帧与偏移校验"
-function receive(channel: 'text' | 'thinking', id: string, epoch: number, chunk: string, step: number, attempt: number, offset?: number) {
-  if (epoch <= (stopped.get(id)?.epoch ?? 0)) return            // 1. 拒收已停机旧租约的迟到帧
-  const incoming = { epoch, step, attempt }
-  if (latest.get(id) && compareOrder(incoming, latest.get(id)!) < 0) return // 2. 跨通道单调水位线防旧尝试回魂
-
-  const store = channel === 'thinking' ? thinkingPreviews : previews
-  const other = channel === 'thinking' ? previews : thinkingPreviews
-  if (other.get(id) && compareOrder(incoming, other.get(id)!) > 0) other.delete(id)
-  latest.set(id, { ...incoming, updated: Date.now() })
-
-  const prefix = store.get(id) && compareOrder(incoming, store.get(id)!) === 0 ? store.get(id)!.chunk : ''
-  if (offset !== undefined && offset !== prefix.length) return  // 3. 核对偏移防残缺拼接
+// ...
+function receive(channel: StreamChannel, id: string, leaseVersion: number, chunk: string, step: number, routeTry: number, offset?: number) {
+  if (!chunk || typeof chunk !== 'string' || ![leaseVersion, step, routeTry].every(n => Number.isSafeInteger(n) && n > 0)) return
+  const stoppedVersion = stoppedLeaseVersions.get(id)?.leaseVersion ?? 0
+  if (leaseVersion <= stoppedVersion) return
+  const incoming: StreamOrder = { leaseVersion, step, routeTry }
+  const newest = latestStreamOrder.get(id)
+  if (newest && compareOrder(incoming, newest) < 0) return
+  const store = channel === 'thinking' ? thinkingPreviewByRun : textPreviewByRun
+// ...
+  const prefix = order === 0 ? previous!.chunk : ''
+  // Redis Pub/Sub may drop frames across a disconnect. Never present a suffix as a full reply.
+  if (offset !== undefined && offset !== prefix.length) {
+    if (offset > prefix.length) events.emit(eventPrefix + id, leaseVersion, chunk, step, routeTry, true)
+    return
+  }
   if (Buffer.byteLength(prefix, 'utf8') + utf8Delta(prefix, chunk) > limit) return
-  store.set(id, { ...incoming, chunk: prefix + chunk, updated: Date.now() })
-  events.emit((channel === 'thinking' ? 'thinking:' : 'delta:') + id, epoch, chunk, step, attempt)
+// ...
+  store.set(id, { leaseVersion, step, routeTry, chunk: prefix + chunk, updated: now })
+  events.emit(eventPrefix + id, leaseVersion, chunk, step, routeTry)
+  return prefix.length
 }
 ```
 
-### 5. 一条 SSE 混推三类帧与 `Last-Event-ID` 断网续传
+`compareOrder` 中的 `||` 会返回第一个非零差值。先比较租约版本，再比较步数，最后比较尝试次数。因此 `(2, 5, 1)` 总比 `(1, 6, 2)` 新。两个频道各有自己的前缀缓存，同时共享最新的顺序记录，避免先收到新一轮思考、随后又显示旧一轮回答。
 
-浏览器打开 `GET /runs/{runId}/events` 后，Control 在同一条长连接里交错下发**持久事件帧（带 `id`）**与**双通道易失预览帧（不带 `id`）**：
+同一轮内再检查 `offset`。它是发送端**追加前**的 JavaScript 字符串 `.length`，按 UTF-16 代码单元计数。第 104 行单独按 UTF-8 字节数限制内容大小。
 
-```text title="SSE 真实报文帧 · 持久里程碑（带 id）与 thinking / delta 双通道实时预览（不带 id）"
-# 1. PG 持久里程碑事件：严格递增 id（对应 tiny_events.seq），支持断点补发
-id: 4
-data: {"seq":4,"kind":"tool","detail":"read_file · ok · 12 ms"}
+| 发出的片段 | offset | 接收端已有前缀 | 结果 |
+| :--- | ---: | :--- | :--- |
+| `检查` | 0 | 空 | 从头接收，前缀变成「检查」 |
+| `通过` | 2 | 检查 | 假设 Redis 订阅此时断开，这片没有到达 |
+| `。` | 4 | 检查 | 预期位置为 2，实际为 4，标记 `gap`，保留「检查」 |
 
-# 2. Redis 独立思考预览帧：前端在回答上方独立折叠展示，不污染正文与游标
-event: thinking
-data: {"epoch":1,"step":4,"attempt":1,"chunk":"先检查边界用例...","replace":false}
+若 `offset` 比已有长度小，代码同样不追加，避免重复内容。若大于已有长度，接收端会通知监听器存在缺口，`followEvents` 跳过这片。**缺失的文字不能通过查询 `run_events` 找回来。** 等任务完成后，浏览器重新读取 `runs.answer` 对应的最终回答。
 
-# 3. Redis 正文打字机分片：同样不带 id，仅做实时预览
-event: delta
-data: {"epoch":1,"step":4,"attempt":1,"chunk":"我来帮你修一下","replace":false}
+两个缓存 `textPreviewByRun` 和 `thinkingPreviewByRun` 都在进程内存。每个最多保留 24 项，定时清理超过 120 秒没有更新的记录。进程重启、切换到其他实例或缓存淘汰，都可能让预览消失。
+
+## 四、同一条 SSE 连接怎样断线恢复？
+
+### 1. 持久事件用 Last-Event-ID 继续查询
+
+```ts title="src/api/server.ts:317-320 · 源码节选"
+if (match[2] === 'events') {
+  const cursor = z.coerce.number().int().min(0).max(2147483647).parse(req.headers['last-event-id'] ?? 0)
+  return followEvents(storage, res, { id, status: run.status, lease_version: run.lease_version, steps_used: run.steps_used }, cursor)
+}
 ```
 
-当用户手机切网断线 5 秒再连回时，浏览器原生 `EventSource` 会自动带上 HTTP 请求头 **`Last-Event-ID: 4`**。Control 拿到 `cursor = 4` 只做两件事：
+请求头是字符串。`z.coerce.number()` 尝试把它转为数字，后面的规则要求非负整数。首次连接没有这个请求头，就从 0 开始。
 
-1. **查 PG 补齐全部持久事件**：执行 `SELECT * FROM tiny_events WHERE run_id = $1 AND seq > 4 ORDER BY seq`，把断网期间漏掉的 `5、6、7` 号事件一条不漏、一条不重地补推下来；
-2. **查内存双通道补齐正在吐的半截话**：分别从 `thinkingPreviews` 和 `previews` 取出已暂存的前半段，下发 **`replace: true`** 帧帮前端把思考折叠区与正文气泡对齐，随后恢复 `replace: false` 逐字追加。
+```ts title="src/api/server.ts:78-89,125-130 · 源码节选"
+async function flush() {
+  if (busy || res.destroyed) return
+  busy = true
+  try {
+    const { rows } = await db.query('SELECT seq,kind,detail,at FROM run_events WHERE run_id=$1 AND seq>$2 ORDER BY seq', [id, cursor])
+    for (const row of rows) {
+      cursor = row.seq
+      if (!res.write('id: ' + cursor + '\ndata: ' + JSON.stringify(row) + '\n\n')) break
+    }
+  } catch { res.end() } finally { busy = false }
+}
+const offWake = eventBus.onWake(runId => { if (runId === id) void flush() })
+// ...
+res.on('drain', () => { if (behindThinking || behindDelta) catchUp(behindThinking, behindDelta) })
+catchUp(true, true)
+const timer = setInterval(flush, 1500)
+const ping = setInterval(() => res.write(': alive\n\n'), 15000)
+res.once('close', () => { offWake(); offDelta(); offThinking(); clearInterval(timer); clearInterval(ping) })
+void flush()
+```
 
----
+`flush` 是定义在 `followEvents` 内部的函数。它通过 JavaScript 闭包记住本次连接的 `id` 和 `cursor`。每写出一条事件，游标就向前移动。`busy` 避免一次查询还没完成时又启动第二次查询。
 
-到这里，卷一的**宏观地图**与**跨模块连接协议**已经全部打通。接下来进入卷二，我们先钻进 Worker 的心脏——看看第 03 篇里的 `runLoop` 状态机是如何靠 4 个身份 ID、3 个提交点和 3 层死循环护栏稳健推进每一步决策的。
+三处代码会触发读取。连接建立时立即执行，收到相同任务的 `wake` 时执行，此外每隔 1500 毫秒也执行。这个 1500 毫秒是 **API 查询进度的间隔**，与 Worker 查找任务的随机延迟互相独立。
+
+`res.write()` 返回 `false` 表示数据已进入发送缓冲区，暂时不宜继续写。代码先退出本轮遍历，下次查询从已经写入的序号继续。连接彻底中断时，新请求以浏览器带回的 `Last-Event-ID` 重新开始。
+
+### 2. 临时预览用 replace 更新
+
+```text title="同一连接中的文字事件 · 没有新的 id 行"
+event: delta
+data: {"leaseVersion":2,"step":5,"routeTry":1,"chunk":"检查通过","replace":true}
+
+```
+
+```ts title="src/api/server.ts:104-114,119-127 · 源码节选"
+function flushChannel(eventName: 'delta' | 'thinking') {
+  if (eventName === 'thinking') {
+    behindThinking = false
+    const thought = eventBus.getThinkingPreview(id)
+    if (thought) send('thinking', thought, true)
+  } else {
+    behindDelta = false
+    const prefix = eventBus.getTextPreview(id)
+    if (prefix) send('delta', prefix, true)
+  }
+}
+// ...
+const offDelta = eventBus.onTextDelta(id, (leaseVersion, chunk, step, routeTry, gap) => {
+  if (!gap && !behindDelta) send('delta', { leaseVersion, chunk, step, routeTry })
+})
+const offThinking = eventBus.onThinkingDelta(id, (leaseVersion, chunk, step, routeTry, gap) => {
+  if (!gap && !behindThinking) send('thinking', { leaseVersion, chunk, step, routeTry })
+})
+res.on('drain', () => { if (behindThinking || behindDelta) catchUp(behindThinking, behindDelta) })
+catchUp(true, true)
+const timer = setInterval(flush, 1500)
+```
+
+新连接会执行 `catchUp(true, true)`，分别尝试 `getThinkingPreview` 和 `getTextPreview`。若当前 API 进程还保留着有效前缀，`replace: true` 提醒页面用它替换旧文字。之后正常到达的片段再逐段追加。
+
+如果浏览器接收太慢，服务端会给受影响的频道做标记。等缓冲区可以继续写入，Node 发出 `drain` 事件，服务端再尝试发送那个频道的完整前缀。这个方法只能恢复当前进程实际收到的内容。
+
+[浏览器端 `web/scripts/runs.js`](https://github.com/iamroylim/tiny-agent/blob/cfd04bc0cc1f4be0e529c23249027e76d45e0421/web/scripts/runs.js#L333-L375) 分别处理普通事件、`delta` 和 `thinking`。普通事件触发详情刷新，文字事件更新预览，连接出错时还会安排轮询。最终显示的状态和答案来自详情接口。
+
+## 五、暂停或取消时，旧文字为什么不会一直出现？
+
+假设版本 2 仍在生成。用户向 `POST /runs/R/pause` 发送 `{"leaseVersion":2}`，或者向 `POST /runs/R/cancel` 发送 `{}`。[API 先提交状态变更](https://github.com/iamroylim/tiny-agent/blob/cfd04bc0cc1f4be0e529c23249027e76d45e0421/src/api/server.ts#L271-L308)，再调用 `publishSignal`。
+
+```ts title="src/infra/event-bus.ts:194-210 · 源码节选"
+publishSignal(id: string, kind: string, leaseVersion?: number) {
+  let stoppedVersion = 0
+  if (kind === 'pause' || kind === 'cancel') stoppedVersion = invalidate(id, leaseVersion)
+  events.emit('wake', id)
+  if (kind === 'cancel' || kind === 'pause') {
+    events.emit('lease-check:' + id)
+    if (client?.status === 'ready') {
+      const pipe = client.pipeline()
+      if (leaseVersion !== 0) {
+        pipe.publish('tiny:stream-stop', JSON.stringify(
+          stoppedVersion > 0 ? { sender, id, leaseVersion: stoppedVersion } : { sender, id },
+        ))
+      }
+      pipe.publish('tiny:lease-check', id)
+      void pipe.exec().catch(() => {})
+    }
+  }
+```
+
+- **`tiny:lease-check`** 发送任务 ID。运行中的 Worker 通过 `onLeaseCheckRequested` 提前调用 `renewLease`。任务已经暂停或取消，更新条件不成立，Worker 中止本次执行。
+- **`tiny:stream-stop`** 在这里发送任务 ID 和版本 2。接收端清除不高于该版本的两个预览，记下已停止的版本，拒绝随后到达的旧片段。如果版本 3 已经开始，迟到的版本 2 停止通知不会清除新预览。尚未认领的版本 0 不发这条广播。
+
+Redis 断开时，远端可能暂时收不到这两条消息。Worker 仍会定时续租，提交检查点前也要重新核验数据库。因此要分别考虑「界面多久停止显示旧文字」和「旧执行还能否提交结果」。
+
+## 六、在本地验证一次断线补读
+
+沿用第 01 篇的本地服务，把下面的 `R` 替换成真实任务 UUID。第一个请求持续输出，请记下最后一个 `id:` 后的数字，再按 Ctrl+C 关闭连接。
+
+```bash title="第一次订阅，再从刚收到的编号之后重新订阅"
+R='替换成任务 UUID'
+curl -N "http://127.0.0.1:4317/runs/$R/events"
+# 在页面批准本次编辑，随后把示例 26 改成自己收到的编号
+curl -N -H 'Last-Event-ID: 26' "http://127.0.0.1:4317/runs/$R/events"
+```
+
+重新订阅后，核对每个 `id` 是否都大于原编号。服务端也会发送以 `:` 开头的注释保持连接，它们没有事件 ID。默认 mock 练习适合验证这个过程。需要观察跨进程文字缺口时，使用上方演示，或使用已配置 Redis 和流式模型的项目环境。
+
+接下来回到第 4 步。事件里已经记录了 `waiting`，这时 Worker 到底留下了什么？[第 03 篇 · 审批、恢复与循环停止条件](/posts/durable-agent-runtime-notes/) 从三处保存逐行读起。

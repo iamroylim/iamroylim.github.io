@@ -1,153 +1,55 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 960 590" width="960" height="590" role="img" aria-label="Redis 门铃机制误解与真相，以及 PG 持久事件与 Redis Delta 合并的 SSE 断点续传架构">
+<svg xmlns="http://www.w3.org/2000/svg" width="920" height="609" viewBox="0 0 920 609" role="img" aria-labelledby="title desc">
+  <title id="title">跨进程通知与 SSE 重连</title>
+  <desc id="desc">API 先写数据库再发 Redis 信号，Worker 也会轮询。浏览器按事件编号续读，流式预览由 API 内存补充。</desc>
   <defs>
     <style>
-      .sans { font-family: -apple-system, BlinkMacSystemFont, "PingFang SC", "Hiragino Sans GB", "Microsoft YaHei", sans-serif; }
-      .mono { font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; }
-      .h1:not([fill]) { fill: #1a1a1a; }
-      .h1 { font-size: 16px; font-weight: 700; }
-      .h2:not([fill]) { fill: #1a1a1a; }
-      .h2 { font-size: 13.5px; font-weight: 600; }
-      .sub:not([fill]) { fill: #525252; }
-      .sub { font-size: 11.5px; }
-      .muted:not([fill]) { fill: #737373; }
-      .muted { font-size: 11px; }
-      .tag { font-size: 11px; font-weight: 600; }
+      text { font-family: -apple-system, BlinkMacSystemFont, "PingFang SC", "Microsoft YaHei", sans-serif }
+      .code { font-family: "SFMono-Regular", Menlo, Consolas, monospace }
     </style>
-    <marker id="arr-ink" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6.5" markerHeight="6.5" orient="auto">
-      <path d="M0 1L9 5L0 9Z" fill="#3f3f46" />
-    </marker>
-    <marker id="arr-blue" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6.5" markerHeight="6.5" orient="auto">
-      <path d="M0 1L9 5L0 9Z" fill="#0081f2" />
-    </marker>
-    <marker id="arr-green" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6.5" markerHeight="6.5" orient="auto">
-      <path d="M0 1L9 5L0 9Z" fill="#047857" />
-    </marker>
-    <marker id="arr-red" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6.5" markerHeight="6.5" orient="auto">
-      <path d="M0 1L9 5L0 9Z" fill="#dc2626" />
+    <marker id="arrow" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse">
+      <path d="M0 0L10 5L0 10Z" fill="#98a9bd"/>
     </marker>
   </defs>
-
-  <rect width="960" height="590" rx="14" fill="#ffffff" />
-  <rect x="0.5" y="0.5" width="959" height="589" rx="13.5" fill="none" stroke="#e7e5e0" />
-
-  <!-- Top Section: Misconception vs Reality -->
-  <text x="32" y="38" class="sans h1">一、最常见误解澄清：Redis 不是任务队列，只是“按门铃”</text>
-
-  <!-- Left Wrong Box -->
-  <rect x="32" y="54" width="308" height="210" rx="10" fill="#fef2f2" stroke="#fecaca" />
-  <rect x="48" y="68" width="106" height="22" rx="11" fill="#fee2e2" />
-  <text x="101" y="83" text-anchor="middle" class="sans tag" fill="#b91c1c">✕ 常见误解</text>
-  <text x="48" y="114" class="sans h2" fill="#991b1b">以为 Redis 发消息就直接消费</text>
-  <rect x="48" y="130" width="96" height="44" rx="8" fill="#ffffff" stroke="#fca5a5" />
-  <text x="96" y="149" text-anchor="middle" class="sans tag" fill="#1a1a1a">Control</text>
-  <text x="96" y="165" text-anchor="middle" class="mono muted">塞完整任务</text>
-  <path d="M144 152H172" stroke="#dc2626" stroke-width="1.6" marker-end="url(#arr-red)" />
-  <rect x="176" y="130" width="148" height="44" rx="8" fill="#ffffff" stroke="#fca5a5" />
-  <text x="250" y="149" text-anchor="middle" class="sans tag" fill="#b91c1c">Redis 存任务体？</text>
-  <text x="250" y="165" text-anchor="middle" class="sans muted">Worker 收到就干活？</text>
-  <text x="48" y="200" class="sans sub" fill="#7f1d1d">后果：Redis 丢消息 = 任务直接丢；</text>
-  <text x="48" y="220" class="sans sub" fill="#7f1d1d">或闹钟与广播同时触发 = 重复执行！</text>
-  <text x="48" y="246" class="mono muted" fill="#b91c1c">✗ Pub/Sub 无法保证至少一次与唯一性</text>
-
-  <!-- Right Truth Box -->
-  <rect x="356" y="54" width="572" height="210" rx="10" fill="#f7fbf9" stroke="#bbf7d0" />
-  <rect x="372" y="68" width="142" height="22" rx="11" fill="#d1fae5" />
-  <text x="443" y="83" text-anchor="middle" class="sans tag" fill="#065f46">✓ 真实架构（响铃+拉取）</text>
-  <text x="526" y="83" class="sans muted">Worker 永远 100% 只从 PostgreSQL 领任务</text>
-
-  <!-- Control -->
-  <rect x="372" y="106" width="118" height="66" rx="8" fill="#ffffff" stroke="#d4d4d0" />
-  <text x="431" y="128" text-anchor="middle" class="sans h2">Control</text>
-  <text x="431" y="146" text-anchor="middle" class="sans muted">① 先写 PG 入队</text>
-  <text x="431" y="162" text-anchor="middle" class="sans muted">② 再发 Redis 门铃</text>
-
-  <!-- PG -->
-  <rect x="546" y="102" width="166" height="72" rx="8" fill="#ecfdf5" stroke="#10b981" stroke-width="1.5" />
-  <text x="629" y="124" text-anchor="middle" class="sans h2" fill="#065f46">PostgreSQL (真相源)</text>
-  <text x="629" y="142" text-anchor="middle" class="mono muted" fill="#065f46">status: queued → running</text>
-  <text x="629" y="159" text-anchor="middle" class="mono muted" fill="#065f46">FOR UPDATE SKIP LOCKED</text>
-
-  <!-- Redis -->
-  <rect x="546" y="188" width="166" height="60" rx="8" fill="#eff6ff" stroke="#60a5fa" stroke-dasharray="4 3" />
-  <text x="629" y="209" text-anchor="middle" class="sans h2" fill="#1d4ed8">Redis (纯门铃)</text>
-  <text x="629" y="226" text-anchor="middle" class="mono muted" fill="#1e40af">PUBLISH tiny:wake "runId"</text>
-  <text x="629" y="241" text-anchor="middle" class="sans muted">只有 36 字节 ID，无任务体</text>
-
-  <!-- Worker -->
-  <rect x="768" y="114" width="144" height="122" rx="8" fill="#1a1a19" />
-  <text x="840" y="138" text-anchor="middle" class="sans tag" fill="#ffffff">Worker</text>
-  <text x="840" y="160" text-anchor="middle" class="sans muted" fill="#93c5fd">听到门铃 / 1s 闹钟</text>
-  <text x="840" y="178" text-anchor="middle" class="sans muted" fill="#d4d4d4">都触发同一“查账”动作</text>
-  <line x1="784" y1="192" x2="896" y2="192" stroke="#ffffff" stroke-opacity="0.16" />
-  <text x="840" y="211" text-anchor="middle" class="sans muted" fill="#6ee7b7">→ 去 PG 原子抢单</text>
-  <text x="840" y="227" text-anchor="middle" class="sans muted" fill="#a3a3a3">已被领走则空跑退出</text>
-
-  <!-- Arrows top panel -->
-  <path d="M490 132H540" stroke="#047857" stroke-width="1.8" marker-end="url(#arr-green)" />
-  <path d="M490 156C514 156 516 218 540 218" fill="none" stroke="#0081f2" stroke-width="1.6" stroke-dasharray="4 3" marker-end="url(#arr-blue)" />
-  <path d="M712 218H762" stroke="#0081f2" stroke-width="1.6" stroke-dasharray="4 3" marker-end="url(#arr-blue)" />
-  <path d="M768 138H718" stroke="#047857" stroke-width="1.8" marker-end="url(#arr-green)" />
-  <text x="740" y="130" text-anchor="middle" class="sans muted" fill="#065f46">抢单</text>
-
-  <!-- Divider -->
-  <line x1="32" y1="292" x2="928" y2="292" stroke="#eceae4" />
-
-  <!-- Bottom Section: Unified SSE + Last-Event-ID -->
-  <text x="32" y="324" class="sans h1">二、双通道合并为一条 SSE 流：持久进度 + 实时打字机 + 断网续传</text>
-
-  <!-- Worker emitter -->
-  <rect x="32" y="346" width="144" height="204" rx="10" fill="#1a1a19" />
-  <text x="104" y="374" text-anchor="middle" class="sans tag" fill="#ffffff">Worker 执行中</text>
-  <rect x="46" y="392" width="116" height="58" rx="7" fill="#ffffff" fill-opacity="0.09" />
-  <text x="104" y="414" text-anchor="middle" class="sans tag" fill="#6ee7b7">每步结束</text>
-  <text x="104" y="434" text-anchor="middle" class="mono muted" fill="#d4d4d4">INSERT tiny_events</text>
-  <rect x="46" y="468" width="116" height="62" rx="7" fill="#ffffff" fill-opacity="0.09" />
-  <text x="104" y="490" text-anchor="middle" class="sans tag" fill="#93c5fd">每吐几个字</text>
-  <text x="104" y="508" text-anchor="middle" class="mono muted" fill="#d4d4d4">PUBLISH tiny:delta</text>
-  <text x="104" y="523" text-anchor="middle" class="sans muted" fill="#9ca3af">不落 PG 数据库</text>
-
-  <!-- PG Events lane -->
-  <rect x="212" y="346" width="242" height="92" rx="10" fill="#f7fbf9" stroke="#10b981" />
-  <text x="226" y="370" class="sans h2" fill="#065f46">通道 A · PG 持久里程碑</text>
-  <text x="226" y="392" class="mono sub" fill="#065f46">id: 4  (自增 seq 严格保序)</text>
-  <text x="226" y="412" class="mono muted" style="font-size:10.2px">kind: "tool" · detail: "read_file"</text>
-  <text x="226" y="428" class="sans muted">断网后按 seq &gt; cursor 补齐</text>
-
-  <!-- Redis Delta lane -->
-  <rect x="212" y="456" width="242" height="94" rx="10" fill="#eff6ff" stroke="#3b82f6" stroke-dasharray="5 3" />
-  <text x="226" y="480" class="sans h2" fill="#1d4ed8">通道 B · Redis 打字机分片</text>
-  <text x="226" y="501" class="mono sub" fill="#1e40af">event: delta (故意不带 id:)</text>
-  <text x="226" y="520" class="mono muted" style="font-size:10.2px">{epoch:1, step:4, offset:4, chunk}</text>
-  <text x="226" y="538" class="sans muted">纯内存转发 · 缺 offset 拒拼残句</text>
-
-  <!-- Control SSE Merger -->
-  <rect x="492" y="346" width="212" height="204" rx="10" fill="#faf9f6" stroke="#1a1a1a" stroke-width="1.4" />
-  <text x="598" y="372" text-anchor="middle" class="sans h2">Control SSE 合并层</text>
-  <text x="598" y="391" text-anchor="middle" class="mono muted">GET /runs/:id/events</text>
-  <rect x="506" y="406" width="184" height="58" rx="7" fill="#ffffff" stroke="#d4d4d0" />
-  <text x="518" y="426" class="sans tag" fill="#1a1a1a">内存半句暂存表</text>
-  <text x="518" y="443" class="mono muted" style="font-size:10.2px">校验 offset === prefix.len</text>
-  <text x="518" y="457" class="sans muted">暂存“说到一半的前缀”</text>
-  <rect x="506" y="476" width="184" height="60" rx="7" fill="#eef6ff" stroke="#bfdbfe" />
-  <text x="518" y="496" class="sans tag" fill="#0081f2">收到 Last-Event-ID: 4</text>
-  <text x="518" y="513" class="sans muted">① 查 PG 补发 seq=5,6,7</text>
-  <text x="518" y="529" class="sans muted">② 发 replace:true 对齐半句</text>
-
-  <!-- Browser -->
-  <rect x="746" y="372" width="182" height="152" rx="10" fill="#ffffff" stroke="#d4d4d0" />
-  <text x="837" y="400" text-anchor="middle" class="sans h2">浏览器 EventSource</text>
-  <text x="837" y="424" text-anchor="middle" class="sans sub">内核自动记住最新 id: 4</text>
-  <rect x="760" y="440" width="154" height="66" rx="7" fill="#f8f8f7" stroke="#e5e5e0" />
-  <text x="837" y="460" text-anchor="middle" class="mono tag" fill="#047857">✓ 一条里程碑不丢</text>
-  <text x="837" y="479" text-anchor="middle" class="mono tag" fill="#0081f2">✓ 半截打字机对齐</text>
-  <text x="837" y="497" text-anchor="middle" class="sans muted">断网 5s 重连无感恢复</text>
-
-  <!-- Arrows bottom panel -->
-  <path d="M176 412H206" stroke="#047857" stroke-width="1.8" marker-end="url(#arr-green)" />
-  <path d="M176 500H206" stroke="#0081f2" stroke-width="1.6" stroke-dasharray="4 3" marker-end="url(#arr-blue)" />
-  <path d="M454 392H486" stroke="#047857" stroke-width="1.8" marker-end="url(#arr-green)" />
-  <path d="M454 502H486" stroke="#0081f2" stroke-width="1.6" stroke-dasharray="4 3" marker-end="url(#arr-blue)" />
-  <path d="M704 436H740" stroke="#3f3f46" stroke-width="1.8" marker-end="url(#arr-ink)" />
-  <path d="M746 478H710" stroke="#0081f2" stroke-width="1.5" stroke-dasharray="4 3" marker-end="url(#arr-blue)" />
-  <text x="725" y="496" text-anchor="middle" class="mono muted" fill="#0081f2">重连</text>
+  <rect width="920" height="609" rx="16" fill="#0d1117"/>
+  <text x="26" y="36" fill="#7fc3ff" font-size="15" font-weight="700" text-anchor="start" class="code">02</text>
+  <text x="64" y="36" fill="#f1f5f9" font-size="20" font-weight="650" text-anchor="start">跨进程通知与 SSE 重连</text>
+  <text x="894" y="35" fill="#98a9bd" font-size="13" font-weight="400" text-anchor="end" class="code">tiny-agent@cfd04bc</text>
+  <path d="M26 53H894" stroke="#98a9bd" stroke-width="1.6" fill="none"/>
+  <text x="26" y="87" fill="#7fc3ff" font-size="16" font-weight="600" text-anchor="start">路径一    ·    Worker 在哪里找到任务？</text>
+  <rect x="26" y="104" width="258" height="117" rx="10" fill="#151d28" stroke="#7fc3ff" stroke-opacity="0.45"/>
+  <text x="42" y="131" fill="#7fc3ff" font-size="16" font-weight="600" text-anchor="start">API Server</text>
+  <text x="42" y="157" fill="#f1f5f9" font-size="13" font-weight="400" text-anchor="start">POST /runs → submitRun</text>
+  <text x="42" y="180" fill="#f1f5f9" font-size="13" font-weight="400" text-anchor="start">写入 runs 和 run_events</text>
+  <text x="42" y="203" fill="#f1f5f9" font-size="13" font-weight="400" text-anchor="start">提交成功后发布 submit</text>
+  <rect x="330" y="104" width="260" height="117" rx="10" fill="#151d28" stroke="#ffca77" stroke-opacity="0.45"/>
+  <text x="346" y="131" fill="#ffca77" font-size="16" font-weight="600" text-anchor="start">Redis · 可选</text>
+  <text x="346" y="157" fill="#f1f5f9" font-size="13" font-weight="400" text-anchor="start">tiny:wake 广播任务 ID</text>
+  <text x="346" y="180" fill="#f1f5f9" font-size="13" font-weight="400" text-anchor="start">tiny:run:&lt;id&gt;:signals</text>
+  <text x="346" y="203" fill="#f1f5f9" font-size="13" font-weight="400" text-anchor="start">短期 Stream 只记录 kind</text>
+  <rect x="636" y="104" width="258" height="117" rx="10" fill="#151d28" stroke="#74dfac" stroke-opacity="0.45"/>
+  <text x="652" y="131" fill="#74dfac" font-size="16" font-weight="600" text-anchor="start">Worker</text>
+  <text x="652" y="157" fill="#f1f5f9" font-size="13" font-weight="400" text-anchor="start">收到通知或定时轮询</text>
+  <text x="652" y="180" fill="#f1f5f9" font-size="13" font-weight="400" text-anchor="start">claimNextRun 查询 runs</text>
+  <text x="652" y="203" fill="#f1f5f9" font-size="13" font-weight="400" text-anchor="start">认领成功后 lease_version + 1</text>
+  <path d="M288 160H325" stroke="#ffca77" stroke-width="1.6" fill="none" stroke-dasharray="5 5" marker-end="url(#arrow)"/>
+  <path d="M594 160H631" stroke="#ffca77" stroke-width="1.6" fill="none" stroke-dasharray="5 5" marker-end="url(#arrow)"/>
+  <rect x="26" y="242" width="868" height="46" rx="10" fill="#11231e" stroke="#74dfac" stroke-opacity="0.45"/>
+  <text x="460" y="271" fill="#74dfac" font-size="15" font-weight="500" text-anchor="middle">即使通知丢失，Worker 仍会查询 PostgreSQL。默认定时延迟为 1000–1499 毫秒。</text>
+  <text x="26" y="331" fill="#d2b0ff" font-size="16" font-weight="600" text-anchor="start">路径二    ·    同一条 GET /runs/R/events 连接，数据从哪里恢复？</text>
+  <rect x="26" y="349" width="409" height="140" rx="10" fill="#151d28" stroke="#74dfac" stroke-opacity="0.45"/>
+  <text x="42" y="376" fill="#74dfac" font-size="16" font-weight="600" text-anchor="start">持久事件 · run_events</text>
+  <text x="42" y="402" fill="#f1f5f9" font-size="13" font-weight="400" text-anchor="start">数据库按任务 ID 和 seq 查询</text>
+  <text x="42" y="425" fill="#f1f5f9" font-size="13" font-weight="400" text-anchor="start">SSE 帧包含 id 和 data</text>
+  <text x="42" y="448" fill="#f1f5f9" font-size="13" font-weight="400" text-anchor="start">重连请求携带 Last-Event-ID: 26</text>
+  <text x="42" y="471" fill="#f1f5f9" font-size="13" font-weight="400" text-anchor="start">只读 R 中 seq &gt; 26 的后续事件</text>
+  <rect x="485" y="349" width="409" height="140" rx="10" fill="#151d28" stroke="#ffca77" stroke-opacity="0.45"/>
+  <text x="501" y="376" fill="#ffca77" font-size="16" font-weight="600" text-anchor="start">临时文字 · tiny:text-delta</text>
+  <text x="501" y="402" fill="#f1f5f9" font-size="13" font-weight="400" text-anchor="start">API 检查租约版本、步数、尝试次数和 offset</text>
+  <text x="501" y="425" fill="#f1f5f9" font-size="13" font-weight="400" text-anchor="start">SSE 的 delta 帧不分配新的 id</text>
+  <text x="501" y="448" fill="#f1f5f9" font-size="13" font-weight="400" text-anchor="start">重连时若仍有有效前缀，发送 replace: true</text>
+  <text x="501" y="471" fill="#f1f5f9" font-size="13" font-weight="400" text-anchor="start">缺失片段无法从事件表中补回</text>
+  <path d="M231 491V522" stroke="#98a9bd" stroke-width="1.6" fill="none" marker-end="url(#arrow)"/>
+  <path d="M689 491V522" stroke="#98a9bd" stroke-width="1.6" fill="none" marker-end="url(#arrow)"/>
+  <rect x="26" y="527" width="868" height="56" rx="10" fill="#151d28" stroke="#7fc3ff" stroke-opacity="0.45"/>
+  <text x="460" y="561" fill="#7fc3ff" font-size="15" font-weight="600" text-anchor="middle">浏览器通过 EventSource 接收进度，最后请求 GET /runs/R 读取状态和完整回答。</text>
 </svg>

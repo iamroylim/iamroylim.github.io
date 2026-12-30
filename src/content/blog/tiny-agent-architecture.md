@@ -1,9 +1,9 @@
 ---
-title: 01｜宏观全景：为什么工业级 Agent 不是一个 while 循环？
-description: 「从零搭建工业级 Agent Runtime」开篇：以 tiny-agent 为蓝本建立宏观架构地图——三大区域与 12 个逻辑模块的边界、为什么 Control 与 Worker 零直连 RPC，以及用一条真实修 Bug 任务预览 PG、Redis、OSS 各自存了什么。
+title: 01｜从 POST /runs 到修好 sum.js，跟着 5 个文件读懂 Agent 的执行顺序
+description: 一次修复请求怎样去重，两个 Worker 怎样认领任务，审批后又怎样从第 4 步继续？沿 tiny-agent 的 TypeScript 和 SQL，逐项核对数据库、检查点和最终回答。
 pubDate: 2026-12-30T01:09:00+08:00
 category: Agent
-tags: [tiny-agent, AI Agent, 宏观架构, 分布式系统]
+tags: [tiny-agent, AI Agent, 宏观架构, 源码导读]
 coverTheme: agent
 featured: true
 series: industrial-agent
@@ -11,131 +11,322 @@ seriesOrder: 1
 seriesStage: 卷一 · 宏观全景
 ---
 
-写入门级 Agent Demo 只需要几十行代码：在一个 HTTP 接口里套一个 `while (true) { callLLM(); callTool(); }`，调完工具把结果塞回消息列表再问模型。
+`sum(2, 3)` 算出了 `-1`。打开练习里的 `sum.js`，原因很直接。
 
-但只要把 Agent 放进真实生产环境，这个单进程循环马上会撞上四堵墙：
+```js title="练习的初始文件 · src/llm/model.ts:440–441"
+function sum(a, b) { return a - b }
+```
 
-1. **长耗时与随时重启**：一个复杂任务可能跑几分钟，遇到改代码、发请求等高风险操作还要等人类审批几小时；HTTP 连接早断了，容器一旦重启或发版，内存里的调用栈瞬间清零。
-2. **多副本并发抢单**：部署多个 Worker 进程后，如何确保同一条任务不会被两台机器同时拉走、重复扣费和改坏同一份工作区？
-3. **僵尸进程与脑裂覆盖**：Worker A 调模型时网络抖动或卡死，超时后 Worker B 接管并推进了状态；如果 A 突然恢复并把旧结果写回存储，怎么防止覆盖新进度？
-4. **大体积状态与多轮演化**：多轮对话、几十个项目文件、每次完整的上下文报文动辄几 MB，绝不能全塞进数据库单行里反复覆写。
+浏览器发出下面的请求，想把减法改成加法。先猜一下，服务端会在什么时候返回 HTTP 响应？
 
-为了把这套生产范式亲手跑通、看透，我基于 Node.js 24 与 TypeScript 写了一个“麻雀虽小、五脏俱全”的开源运行时——[iamroylim/tiny-agent](https://github.com/iamroylim/tiny-agent)（MIT 协议，177 项自动化测试 [173 pass / 4 环境跳过] + 3 项 eval、20 项故障注入实验）。
+```http title="最小练习请求 · 不关联会话"
+POST /runs HTTP/1.1
+Host: 127.0.0.1:4317
+Idempotency-Key: fix-sum-001
+Content-Type: application/json
 
-这套 **《从零搭建工业级 Agent Runtime》** 专栏一共 **9 篇**，严格遵循 **卷一：核心哲学与跨模块连接 → 卷二：五大核心模块微观拆解 → 卷三：生产演进与工程验证** 的路线展开。这篇是第 01 篇，我们先像 React 官方文档开篇讲 *Thinking in React* 一样，把整套系统最底层的核心哲学立住——**只要吃透下面这 4 条心法，后面 8 篇的所有工程设计全都是自然推论，不需要死记硬背。**
+{"task":"修复 sum.js","workspaceMode":"demo"}
+```
 
-## 一、Thinking in Agent Runtime：一套能一通百通的核心哲学
+任务写入数据库后，接口就可以返回 `201` 和 `{"id":"…"}`。此时，工具可能还没开始读文件。**接收请求、执行任务、读取结果是三个可以分开完成的动作。** 后文用 `R` 代指服务器返回的真实 UUID，`R/4` 表示该任务第 4 步提出的工具调用。
 
-React 用一句 `UI = f(state)` 统领了整个前端生态：只要你接受“界面只是状态的纯函数视图”，后面的组件拆分、单向数据流、Hooks 和并发渲染全都能顺理成章地推出来。
+## 一、先看一次完整运行
 
-工业级 Agent Runtime 也有一句同样本质的核心公式：
+本文跟踪 [tiny-agent 的固定版本 `cfd04bc`](https://github.com/iamroylim/tiny-agent/tree/cfd04bc0cc1f4be0e529c23249027e76d45e0421)，使用默认配置、连续运行和新建的练习工作区。`demo` 模式使用仓库自带的 `mockModel`，它按照工具返回值选择下一步，不需要模型密钥。先按实际发生的顺序读这张表。
 
-> **`NextAction = LLM(BuildContext(State))`**
->
-> **不要把 Agent 当成一段常驻内存的 `while` 循环，而要把它当成“随时会死的无状态进程”驱动的“持久化状态机”。**
-
-拆开公式里的三块，一眼就能看明白：
-- **`State`（持久化真相）**：躺在 PostgreSQL 和 OSS 里的不可变原始记录——历史问答、工具调用回执、项目完整源码；
-- **`BuildContext(State)`（按预算现拼上下文）**：每次问模型前，根据目标模型的窗口大小（128K 还是 8K）和接口协议，从 `State` 里临时裁剪、摘要、拼出来的只读输入（绝不反向污染原始 `State`）；
-- **`NextAction`（不可信提案）**：大模型给出的下一步主意（调工具或直接回答）——要不要批准、怎么落盘、会不会死循环，全由外围 Runtime 代码说了算。
-
-展开成四条底层公理，你会发现这套系统里几乎每一个架构选择，都不是凭空发明的技巧，而是这四条原则的必然结果：
-
-| 核心哲学（第一性原理） | 一句话白话 | 由此必然推导出后面哪几篇的设计？ |
+| 阶段 | 先打开这个文件 | 这时能观察到什么 |
 | :--- | :--- | :--- |
-| **1. 进程随时会死，状态必须在盘上** | Worker 只是随时可杀、可重启的无状态苦力；PostgreSQL + OSS 才是唯一真相源，进程内存里不存任何不可丢的真相 | → Redis 只能当“按门铃 + 实时打字机”，绝不能当任务队列（**第 02 篇**）<br/>→ 等人类审批 3 小时不需要挂着进程，交出租约直接下班，换另一台机器接着跑（**第 03 篇**）<br/>→ 进程假死脑裂不可避免，每次写账必须亮出递增“房卡号 `epoch` + 有效租约 `lease_until`”（**第 03 篇**） |
-| **2. 历史只追加不覆写，上下文按预算现拼** | 原始执行记录像 Git 一样不可变追加；喂给大模型的上下文不是越滚越胖的聊天数组，而是每次提问前通过 `BuildContext(State)` 按窗口预算现拼的只读输入 | → 会话状态按 Git 式不可变快照树存进 OSS，天然支持无损撤销、分支回滚与零成本断点恢复（**第 04 篇**）<br/>→ 上下文预算精准扣除预留空间，稳住 KV Cache 前缀并支持 240 轮四级渐进降载（**第 05 篇**）<br/>→ 128K 主模型切 8K 备用模型时，直接按新预算重拼上下文而不爆窗（**第 06 篇**） |
-| **3. 大模型只出主意，不批权限，也不算完工** | 大模型本质是一个可能犯错、可能卡住、可能被提示词诱导的外部提案者；权限门禁、成本预算与完工校验全部归代码管 | → 模型提议改文件前先扣步数、落盘提案再卡人工审批，防死循环靠代码层三道硬熔断（**第 03 篇**）<br/>→ 外部网页、工具输出、技能文档、长期记忆全部划在信任边界之外，改代码与跑命令关进一次性隔离沙箱（**第 07、08 篇**） |
-| **4. 观测与自愈绝不能拖垮主流程** | 任何兜底机制、监控上报、多 Agent 协作都必须有清晰爆炸半径，系统要能拿出真实证据证明自己按预期完成了工作 | → 模型降级只在明确未吐字的过载错误（`429/503`）才切备用，吐了半截绝不盲重试防串台（**第 06 篇**）<br/>→ 观测/Trace 写失败只回滚观测子事务不连累主任务；子 Agent 仅授只读交集，并用 20 项故障注入实验拿实证（**第 09 篇**） |
+| 启动 | [`src/entrypoints/start.ts`](https://github.com/iamroylim/tiny-agent/blob/cfd04bc0cc1f4be0e529c23249027e76d45e0421/src/entrypoints/start.ts#L7-L23) | 本地同时启动 HTTP 服务和后台执行任务的 Worker |
+| 提交 | [`src/api/server.ts`](https://github.com/iamroylim/tiny-agent/blob/cfd04bc0cc1f4be0e529c23249027e76d45e0421/src/api/server.ts#L205-L220) | API 校验请求，等待数据库提交，通知 Worker 后返回 ID |
+| 认领 | [`src/infra/db.ts`](https://github.com/iamroylim/tiny-agent/blob/cfd04bc0cc1f4be0e529c23249027e76d45e0421/src/infra/db.ts#L183-L202) | `queued → running`，执行权的版本号从 0 变为 1 |
+| 加载 | [`src/worker/worker.ts`](https://github.com/iamroylim/tiny-agent/blob/cfd04bc0cc1f4be0e529c23249027e76d45e0421/src/worker/worker.ts#L139-L165) | 准备文件和循环状态，后续认领可恢复上次保存的内容 |
+| 执行 | [`src/core/runtime.ts`](https://github.com/iamroylim/tiny-agent/blob/cfd04bc0cc1f4be0e529c23249027e76d45e0421/src/core/runtime.ts#L178-L288) | 询问模型、执行工具、记录结果。编辑前暂停，批准后继续 |
 
-把上面四条哲学落地成一张物理拓扑图，整套架构的骨架只需要一句话就能记住：
+最后还会回到 Worker。它复核结果，再通过 `db.ts` 中的 `finishLease` 写入答案。浏览器既可以查询 `GET /runs/R`，也可以订阅 `GET /runs/R/events` 接收进度。
 
-> **计算节点全部无状态（Control / Worker 随时可杀可重启）；PostgreSQL 做唯一真相源与协调锁，S3 / OSS 存不可变大快照，Redis 做可无损降级的信号加速层，Sandbox 做一次性隔离执行资源。**
+![浏览器、API Server、Worker 和三种存储之间的数据流](/images/tiny-agent-architecture.svg)
 
-![Tiny Agent 控制面、状态枢纽与执行面解耦架构](/images/tiny-agent-architecture.svg)
+## 二、顺着这 5 个文件读代码
 
-把图里所有实体收束成**三层、共 12 个逻辑模块**，每一层的边界都极其克制：
+下文代码块标题标出了原文件和行号，`// ...` 表示中间省略的源码。完整上下文可从上表的链接查看。
 
-| 架构层级 | 核心逻辑模块 | 它管什么，不管什么 |
+### 1. 启动时，谁负责接收 HTTP 请求？
+
+执行 `TINY_MODEL=mock npm run dev`。`package.json` 把 `dev` 作为参数传给 `start.ts`，所以 `process.argv[2]` 的值是 `'dev'`。
+
+```ts title="src/entrypoints/start.ts:7-14,22-23 · 源码节选"
+const role = process.argv[2]
+if (!['dev', 'api', 'worker'].includes(role)) throw new Error('Choose dev, api or worker.')
+const isDev = role === 'dev'
+const storage = isDev
+  ? await connectLocalStorage(process.env.TINY_DEV_DIR || join(homedir(), '.local', 'state', 'tiny-agent', 'dev'), process.env.TINY_DEV_REDIS)
+  : await connectCloudStorage()
+const model = process.env.TINY_MODEL || (isDev ? 'qwen3:4b-instruct' : 'mock')
+const apiServer = role !== 'worker' ? createApiServer(storage, model) : undefined
+// ...
+const stopWorker = role === 'api' ? undefined
+  : startWorker(storage, isDev ? 'dev' : hostname() + '-' + process.pid, 15000, { concurrency })
+```
+
+看两处调用。`createApiServer(storage, model)` 拿到数据库、对象存储和通知服务，`startWorker(storage, …)` 拿到同一组对象。两个函数可以独立工作，API 不必拿到某一台 Worker 的地址。
+
+[`bootstrap.ts`](https://github.com/iamroylim/tiny-agent/blob/cfd04bc0cc1f4be0e529c23249027e76d45e0421/src/infra/bootstrap.ts#L14-L92) 把这组依赖命名为 `StorageClients`。可以按运行方式对照着看。
+
+| 启动方式 | 进程分工 | 数据放在哪里 |
 | :--- | :--- | :--- |
-| **模型与上下文层** | Memory / Skills、上下文编译器、模型网关、LLM | 决定模型“看得到什么”；**LLM 只提出动作提案，绝不拥有执行权与审批权** |
-| **运行与控制层** | Control、Worker / Runtime、循环保护、工具与权限 | 维护任务状态机、步数硬预算、死循环熔断与人工审批策略 |
-| **执行与存储层** | Redis、PostgreSQL、S3 / OSS、Sandbox | 承担信号加速、强一致状态机、不可变检查点与隔离执行环境 |
+| `npm run dev` | 一个进程内同时运行 API 和 Worker | PGlite 在本机提供 PostgreSQL 能力，文件保存在本地目录，默认不启动 Redis |
+| `npm run api` 与 `npm run worker` | 分开启动两个角色 | 共用 PostgreSQL 和 S3 或 OSS，Redis 可选 |
+| `npm run docker` | 通过项目的容器脚本启动 | 具体服务由 [部署脚本](https://github.com/iamroylim/tiny-agent/blob/cfd04bc0cc1f4be0e529c23249027e76d45e0421/scripts/compose.ts) 配置 |
 
-## 二、核心边界：为什么 Control 和 Worker 零直连 RPC？
+`dev` 默认模型是 `qwen3:4b-instruct`。加上 `TINY_MODEL=mock` 可以明确使用固定脚本。即便连接了生成模型，显式选择 `demo` 的请求仍使用 mock。
 
-在多进程集群模式下，`Control` 负责接浏览器 HTTP 请求和 SSE 长连接，`Worker` 负责拉任务、调模型、跑沙箱——但**两者之间没有任何直接 HTTP 或 RPC 网络调用，Worker 甚至不监听任何端口**。
+### 2. 提交时，请求重试会不会生成两个 ID？
 
-它们完全通过中间的“状态与信号三件套”隔空协作：
-
-| 高频协同场景 | Control 做什么 | 状态枢纽怎么传递 | Worker 如何响应 |
-| :--- | :--- | :--- | :--- |
-| **提交 / 批准任务** | 写 PG（`status='queued'`）+ 发 Redis `tiny:wake` | PG 存强一致任务，Redis 吹哨提速 | 听到哨声（或最多 1s 兜底轮询 PG）用 `SKIP LOCKED` 认领 |
-| **取消 / 暂停任务** | 改 PG 状态并清空租约 + 广播 Redis `tiny:cancel` / `tiny:stop` | PG 剥夺执行权，Redis 发急电并跨进程清旧预览 | 持有任务的 Worker 核验失租后立刻 `AbortController` 掐断下游 |
-| **前端实时打字机** | 订阅 Redis `tiny:delta` / `tiny:thinking` + 合并 PG `tiny_events` | Redis 传双通道易失字块，PG 存持久里程碑 | Worker 边收流边分通道甩 `thinking` / `delta`，每步结束写 PG 事件 |
-
-刻意采用 **Pull（拉取）+ 共享状态协调**，换来了四个决定运维下限的收益：
-
-1. **省掉服务发现与任务寻址**：用户点“取消”或“批准”时，Control 完全不需要查这条任务此刻跑在 10 台 Worker 里的哪一台。
-2. **天然背压防打爆**：突发几百个长任务只会安静排在 PG 里，Worker 按自身并发槽位（`TINY_WORKER_CONCURRENCY`）量力拉取。
-3. **扩缩容与滚动发布零配置**：Worker 副本从 2 扩到 20，连上 PG 立刻干活；停机时发 `SIGTERM` 让旧 Worker 主动让渡租约退出，Control 一行配置都不用改。
-4. **故障爆炸半径隔离**：哪怕全部 Worker 瞬间全挂，Control 照样能接新请求、处理审批、查 Trace 与历史代码；Worker 重启后自动接着消化队列。
-
-## 三、一个真实 Case：PG、Redis、OSS 里到底各自存了什么？
-
-看架构图容易觉得抽象，我们直接拿贯穿整套专栏的真实教学任务举个例子：用户新建一个会话，里面有一个带 Bug 的 `example/sum.js`（把 `a + b` 写成了 `a - b`），提交任务：*“修复 example/sum.js 里的求和 Bug 并验证”*。
-
-当这条任务跑在第 4 步、准备修改文件等待人工审批的那一秒，三大存储底座里**真实躺着的数据**长这样：
-
-```json title="真实数据速览 · 同一个 Run（8b3c1f20）在三座存储里的实际形态"
-{
-  "PostgreSQL · tiny_runs (唯一真相源 · ~500 B)": {
-    "id": "8b3c1f20-4d1e-4a7b-9c2a-91f0a6d4c3e2",
-    "status": "waiting",
-    "epoch": 1,
-    "lease_until": null,
-    "steps": 4,
-    "snapshot": "state/8b3c1f20-.../1/7c3d9b4e.json.gz",
-    "approval": { "id": "8b3c1f20-.../4", "path": "example/sum.js", "before": "return a - b", "after": "return a + b" }
-  },
-  "Redis · 仅作门铃与实时信号 (绝不存任务本体)": {
-    "PUBLISH tiny:wake": "8b3c1f20-4d1e-4a7b-9c2a-91f0a6d4c3e2",
-    "PUBLISH tiny:delta": "{\"id\":\"8b3c1f20-...\",\"epoch\":1,\"step\":4,\"attempt\":1,\"offset\":4,\"chunk\":\"修一下\"}",
-    "XADD tiny:live:8b3c1f20-...": "1735521004210-0  kind=tool  (MAXLEN ~64, TTL 300s)"
-  },
-  "S3 / OSS · 不可变大快照 (gzip 后 ~18 KB)": {
-    "key": "state/8b3c1f20-.../1/7c3d9b4e.json.gz",
-    "body": { "run": { "steps": 4, "turns": ["..."], "pending": { "id": "8b3c1f20-.../4", "call": { "name": "edit_file" } } }, "files": { "example/sum.js": "export const sum = (a, b) => a - b\n" } }
-  }
+```ts title="src/api/server.ts:205-208,212-220 · 源码节选"
+if (post && path === '/runs') {
+  const key = z.string().trim().min(1).max(100).parse(req.headers['idempotency-key'])
+  const parsed = runInputSchema.safeParse(await readJsonBody(req, 14 * 1024 * 1024))
+  if (!parsed.success) return json(400, {
+// ...
+  })
+  const input = parsed.data
+  const workspaceMode = input.workspaceMode ?? (model === 'mock' ? 'demo' : 'project')
+  if (workspaceMode === 'project' && model === 'mock') return json(503, { error: '尚未接入生成模型，无法开始项目对话。' })
+  const id = await submitRun(db, key, input.task, workspaceMode === 'project' ? model : 'mock', input.session,
+    input.permission, input.runtimeRevision, input.debug, { workspaceMode, files: input.files })
+  eventBus.publishSignal(id, 'submit')
+  return json(201, { id })
 }
 ```
 
-把这三份真实数据放在一起，四座底座的分工立刻一目了然：
+先读第 206 行。Node 把请求头名称转成小写，代码通过 `req.headers['idempotency-key']` 取值。Zod 的 `.parse()` 会按照规则检查输入，这里要求字符串去掉首尾空白后仍有 1 到 100 个字符。不合格就抛错，外层捕获后返回 400。下一行 `.safeParse()` 把成功与否放进返回对象，代码可以检查 `parsed.success` 并给出更具体的提示。
 
-| 基础设施 | 数据特征 | 在系统中的不可替代职责 | 挂了 / 降级会怎样？ |
-| :--- | :--- | :--- | :--- |
-| **PostgreSQL** | 体积小、强一致、高频状态流转 | 唯一真相源（SSOT）：状态机、幂等键、单会话互斥、`SKIP LOCKED` 认领、`epoch` 栅栏、租约与持久事件 | 核心依赖，不可缺位 |
-| **S3 / 阿里云 OSS** | 体积大、写一次读多次、不可变 | 存放每步 gzip 压缩快照（`.json.gz`）与 `> 32 KiB` 大上下文归档，PG 只留几十字节指针 | 强制防覆盖，上传失败绝不切 PG 指针 |
-| **Redis** | 亚毫秒级、高频易失信号 | 毫秒级唤醒门铃（`wake`）、取消急电（`cancel`）、跨进程打字机字块转发（`delta`）与 5 分钟短期监控流 | **可无损降级**：宕机自动退回 PG 轮询，任务照常收敛 |
-| **Sandbox** | 不可信代码执行、按需启停 | 隔离文件读写与命令执行（L0 无沙箱 / L1 `envd` + QuickJS / L2 Seatbelt / L3 Firecracker MicroVM） | 单步失败隔离在沙箱内，不击穿 Worker |
+**一次用户操作只生成一个幂等键。** 假设数据库已经提交，响应却在网络中丢失。客户端带原键重试同一请求，应该得到原来的 ID。主动再做一次修复则应当生成新键。
 
-这套架构背后还有一道贯穿全链路的黄金心法：**“先落库再干活，干完再切指针”**（数据库 WAL 预写日志思想），以及**重 I/O 绝不放进数据库事务**——任何网络等待（调大模型、跑沙箱、传 OSS）都在短事务之外执行，靠 `epoch` 栅栏和租约来解决并发冲突。
+[`submitRun`](https://github.com/iamroylim/tiny-agent/blob/cfd04bc0cc1f4be0e529c23249027e76d45e0421/src/infra/db.ts#L92-L180) 分两次处理这个问题。
 
-## 四、本系列 9 篇完整阅读路线
+1. 先按 `idempotency_key` 查找已有记录。找到时，`verifyDuplicateSubmission` 会比较任务文本、模型、文件摘要、权限、会话版本等字段。相同就返回原 ID，冲突则返回 409。
+2. 两个请求也可能同时查不到记录。此时由 [表上的唯一约束](https://github.com/iamroylim/tiny-agent/blob/cfd04bc0cc1f4be0e529c23249027e76d45e0421/src/infra/schema.sql#L2-L20) 和插入语句处理并发。
 
-宏观地图立住之后，接下来 8 篇会先打通模块间的连接动脉，再逐一钻进五大核心模块，最后走向多模态演进与故障验收：
+```ts title="src/infra/db.ts:149,157-158,168-169,176-179 · 源码节选"
+const { rows } = await tx.query(`INSERT INTO runs(id,idempotency_key,task,model,shared_note,frozen_inputs,session_id,parent_run_id,base_revision,pause_after_tool)
+// ...
+  ON CONFLICT(idempotency_key) DO NOTHING RETURNING id,frozen_inputs`, [
+  randomUUID(), idempotencyKey, task, model,
+// ...
+])
+if (rows.length) {
+// ...
+  await appendRunEvent(tx, rows[0].id, 'queued', '已接收任务')
+  return rows[0].id as string
+}
+return verifyDuplicateSubmission((await tx.query<RunRow>(lookupSql, [idempotencyKey])).rows[0])
+```
 
-- **卷一 · 宏观架构与跨模块连接**
-  1. **第 01 篇（本篇 · 宏观全景）**：三大区域、12 个逻辑模块、零直连 RPC 与四大底座分工；
-  2. **第 02 篇（跨模块连接协议）**：Control ↔ PG ↔ Redis ↔ Worker ↔ 浏览器怎么连——真实 Redis 键值解剖、破除“Redis 收到消息就消费”的误区、跨进程打字机 `delta` 与 SSE `Last-Event-ID` 断点续传；
-- **卷二 · 五大核心模块微观拆解**
-  3. **第 03 篇（运行内核）**：钻进 `runLoop` 状态机——4 种身份 ID、单步 3 个 WAL 提交点、零占用人工审批交接与 Doom Loop 三层保护；
-  4. **第 04 篇（状态与存储）**：PG × OSS 如何像 Git 一样管理多轮会话——真实表行与 OSS `.json.gz` 拆解、Claim Check 分级存储与非破坏性 Undo；
-  5. **第 05 篇（上下文工程 · 独立专篇）**：执行记录 ≠ 模型输入、KV Cache 稳定前缀布局、精确 Token 预算公式与 240 轮四级确定性降载实测；
-  6. **第 06 篇（模型网关与路由降级）**：`epoch / step / attempt` 三重计数、`429/503` 严格切换门禁与 128K → 8K 跨窗口重算；
-  7. **第 07 篇（记忆、技能与安全防线）**：五类记忆分层、人类审批与不可复活撤销、Skill 渐进披露以及防提示词注入的信任边界；
-- **卷三 · 生产演进与工程验证**
-  8. **第 08 篇（沙箱隔离与多模态演进）**：从 L0–L3 与 `envd` 到可休眠 MicroVM、远端沙箱池，以及 Presigned URL + `asset_id` 零拷贝指针；
-  9. **第 09 篇（编排、可观测与故障注入）**：`update_plan` + 只读只授子 Agent 编排、七维透视面板，以及 20 项可复现故障注入实验验收。
+`ON CONFLICT(idempotency_key) DO NOTHING` 表示遇到相同键，跳过这次插入。`RETURNING id,frozen_inputs` 只返回本次实际插入的行。所以只有插入成功的一方会写入 `queued` 事件。另一方拿到空数组，走第 179 行再查询、再核对。
 
-如果你喜欢边看文章边对照真实源码，可以先拉下 [github.com/iamroylim/tiny-agent](https://github.com/iamroylim/tiny-agent) 跑一条 `npm run lab`（零外部依赖，自带 PGlite 与本地对象目录），再顺着下一篇拆解跨模块连接协议。
+`frozen_inputs` 保存本轮开始时选定的配置、资料和工作区起点。例如新练习的 `base.initialFiles` 取自 `sampleFiles`。这样即使等待审批期间有人改变默认设置，恢复时仍能知道这次任务原来采用什么配置。
+
+<details>
+<summary>数据库启动后有 18 张应用表，这里先读哪几张？</summary>
+
+[`schema.sql`](https://github.com/iamroylim/tiny-agent/blob/cfd04bc0cc1f4be0e529c23249027e76d45e0421/src/infra/schema.sql) 定义了 15 张表。[知识库初始化](https://github.com/iamroylim/tiny-agent/blob/cfd04bc0cc1f4be0e529c23249027e76d45e0421/src/domains/memory/knowledge.ts#L32-L49) 还会创建 `project_prompts`、`knowledge_docs`，并调用[长期记忆初始化](https://github.com/iamroylim/tiny-agent/blob/cfd04bc0cc1f4be0e529c23249027e76d45e0421/src/domains/memory/long-memory.ts#L34-L41) 创建 `memory_evidence`。
+
+跟踪一条练习任务先看 `runs` 的当前状态，再按任务 ID 查询 `run_leases` 的认领历史、`model_calls` 的决策步和 `run_events` 的事件。要核对上传过的对象，再看 `stored_objects`。一条任务可以对应多个对象，当前恢复路径以 `runs.checkpoint_path` 为准。
+
+</details>
+
+### 3. 两个 Worker 同时查库，哪一个能执行？
+
+Worker 启动时会先查一次。以后收到通知会查，默认也会隔约 1 到 1.5 秒再查。三种触发方式最终都调用同一个 `claimNextRun`。
+
+```ts title="src/infra/db.ts:183-193 · 源码节选"
+export function claimNextRun(db: Pool, workerName: string, leaseMs: number) {
+  return transaction(db, async tx => {
+    const run = (await tx.query<LeasedRun>(`UPDATE runs SET status='running', lease_version=lease_version+1,
+      lease_expires_at=clock_timestamp()+$1*interval '1 millisecond'
+      WHERE id=(SELECT id FROM runs WHERE status='queued'
+        OR (status='running' AND lease_expires_at <= clock_timestamp())
+        ORDER BY created_at FOR UPDATE SKIP LOCKED LIMIT 1) RETURNING *`, [leaseMs])).rows[0]
+    if (!run) return
+    await tx.query("UPDATE run_leases SET outcome='expired',ended_at=now() WHERE run_id=$1 AND outcome='running'", [run.id])
+    await tx.query('INSERT INTO run_leases(run_id,lease_version,worker) VALUES ($1,$2,$3)', [run.id, run.lease_version, workerName])
+    await appendRunEvent(tx, run.id, 'claim', workerName + ' · lease v' + run.lease_version)
+```
+
+从最里面的 `SELECT` 开始读这条 SQL。假设只有任务 R 待处理，Worker A 和 B 同时查询。
+
+| SQL 片段 | 在这个例子里发生的事 |
+| :--- | :--- |
+| `status='queued' OR …` | 可以选择排队中的 R，也允许接管已经过期的运行中任务 |
+| `ORDER BY created_at` | 优先查看更早提交的候选任务 |
+| `FOR UPDATE SKIP LOCKED` | A 先锁住 R 后，B 会跳过这行，继续查看其他行 |
+| `LIMIT 1` | 一次最多选一条。B 没有其他候选时返回空结果 |
+| `lease_version=lease_version+1` | A 取得第 1 版执行权，称为租约 |
+| `clock_timestamp()+$1*interval '1 millisecond'` | 取数据库执行到此处的当前时间，加上传入的毫秒数。默认 `$1 = 15000` |
+| `RETURNING *` | 把更新后的整行交给 A，因此 A 拿到的版本已经是 1 |
+
+这里的事务把几条数据库操作合在一起，全部成功才提交，出现异常就回滚。**行锁在事务结束时释放。模型请求和工具执行期间不会一直锁着这行。** Worker 通过 [定时续租](https://github.com/iamroylim/tiny-agent/blob/cfd04bc0cc1f4be0e529c23249027e76d45e0421/src/worker/worker.ts#L609-L615) 维持执行权，默认每 5 秒尝试一次。
+
+如果 A 停顿超过有效期，B 可以重新认领，版本变成 2。A 后来恢复时还可能继续运行。怎样阻止它覆盖 B 的结果？要看保存检查点的代码。
+
+### 4. Worker 如何把内存状态和文件一起保存？
+
+```ts title="src/worker/worker.ts:142-148,154-155 · 源码节选"
+const checkpoint: Checkpoint = run.checkpoint_path
+  ? await readCheckpoint(objectStore, run.checkpoint_path, workSignal, objectTimeoutMs)
+  : {
+      loopState: { ...createLoopState(run.task, run.model, run.shared_note), id: run.id },
+      files: initialFiles ? { ...initialFiles } : await readSessionFiles(objectStore, run.frozen_inputs.base, workSignal, objectTimeoutMs),
+    }
+if (!checkpoint.files) throw new Error('Missing workspace files in checkpoint.')
+// ...
+const { loopState } = checkpoint
+if (loopState.id !== run.id || loopState.stepsUsed !== run.steps_used) throw new Error('Invalid checkpoint')
+```
+
+`checkpoint_path` 为空时，Worker 新建 `LoopState`，再读取本轮的起始文件。已有路径时，`readCheckpoint` 取回压缩文件、解压、解析 JSON，随后核对 ID 和步数。两种情况最后得到的结构相同。
+
+```ts title="src/infra/checkpoints.ts:12 · 源码节选"
+export type Checkpoint = { loopState: LoopState, files: ProjectFiles }
+```
+
+这里有个 JavaScript 细节。循环里只写了 `await commitCheckpoint(loopState)`，保存函数从哪里拿到 `files`？
+
+```ts title="src/worker/worker.ts:406-414 · 源码节选"
+const hooks: LoopHooks = {
+  askModel,
+  executeTool,
+  captureDebugFrame: (breakpoint, locals) => capture(breakpoint, { ...locals, explicitSkill }),
+  async commitCheckpoint() {
+    loopState.budgetUsage = budget.snapshot()
+    if (loopState.toolHistory.length === completedTools) {
+      return commitCheckpoint(db, objectStore, run, checkpoint, undefined, workSignal, objectTimeoutMs, measureElapsed)
+    }
+```
+
+这是**闭包**。定义在 `executeRun` 内的函数可以读取外层的 `checkpoint`、`run`、`db` 等变量。第 410 行的方法即使没有声明参数，也能把包含当前文件的整个 `checkpoint` 交给第 413 行的存储函数。工具历史增长时，后面的分支还会在同一事务里记录工具结果。
+
+打开 [`src/infra/checkpoints.ts:92–144`](https://github.com/iamroylim/tiny-agent/blob/cfd04bc0cc1f4be0e529c23249027e76d45e0421/src/infra/checkpoints.ts#L92-L144)，看清一次保存的顺序。
+
+1. 生成新路径 `checkpoints/<runId>/<leaseVersion>/<uuid>.json.gz`，在 `stored_objects` 登记。
+2. 将整个对象转成 JSON、压缩，再上传到新路径。这时 `runs.checkpoint_path` 仍指向上一份可恢复的文件。
+3. 上传完成后进入 `withLease`。核验成功才更新 `checkpoint_path`、`steps_used` 和已用时间。步数增加时还要插入一条 `model_calls` 记录。
+
+```ts title="src/infra/db.ts:205-212 · 源码节选"
+export async function withLease<T>(db: Pool, run: LeasedRun, work: (tx: PoolClient) => Promise<T>) {
+  return transaction(db, async tx => {
+    const locked = await tx.query(`SELECT 1 FROM runs WHERE id=$1 AND lease_version=$2
+      AND status='running' AND lease_expires_at>clock_timestamp() FOR UPDATE`, [run.id, run.lease_version])
+    if (!locked.rowCount) throw new LeaseLostError()
+    return work(tx)
+  })
+}
+```
+
+第 207–209 行要求任务 ID、版本、运行状态和有效期全部符合条件。A 拿着版本 1，数据库已是版本 2，查询就返回 0 行，抛出 `LeaseLostError`。**上传成功和成为当前检查点是两个独立结果。** A 可能留下一份尚未清理的对象，但不会改掉 B 的路径。
+
+<details>
+<summary>为什么每次都要换路径？模型输入也能用来恢复吗？</summary>
+
+如果每次覆盖同一个文件，即使事后数据库拒绝更新，旧 Worker 也已经破坏了新内容。项目为每次写入生成新 UUID，在[本地目录及 S3](https://github.com/iamroylim/tiny-agent/blob/cfd04bc0cc1f4be0e529c23249027e76d45e0421/src/infra/object-store.ts#L27-L61) 分别使用 `flag: 'wx'` 和 `IfNoneMatch: '*'` 防止覆盖。
+
+模型输入用于检查某一步实际发送的消息。`saveModelInput` 把超过 32 KiB 的原始 JSON 另存为 `model-inputs/<runId>/<leaseVersion>/<uuid>.json.gz`。它保存 `messages` 和 `tools`，不能代替含有循环状态和文件的检查点。
+
+</details>
+
+### 5. 模型到底做了几次决定？
+
+先看 [`mockModel` 选择的固定工具序列](https://github.com/iamroylim/tiny-agent/blob/cfd04bc0cc1f4be0e529c23249027e76d45e0421/src/llm/model.ts#L440-L483)。在默认配置下，连续运行并批准本次编辑，会得到下面的结果。
+
+| 决策步 | 模型返回 | 这一步处理完，`toolHistory.length` 是多少 |
+| ---: | :--- | :--- |
+| 1 | `load_skill` 读取 `fix-js` | 1 |
+| 2 | `read_file` 读取 `sum.js` | 2 |
+| 3 | `check_js` 求值 `sum(2, 3)`，结果为 `-1` | 3 |
+| 4 | `edit_file` 提议把 `a - b` 替换为 `a + b` | 等审批时是 3，批准执行后是 4 |
+| 5 | `check_js` 同时检查两个算例 | 5 |
+| 6 | 返回 `Verified both cases.` | 5 |
+
+第 6 步直接给出回答，因此只有 5 条工具记录。再看 [`runAgentLoop`](https://github.com/iamroylim/tiny-agent/blob/cfd04bc0cc1f4be0e529c23249027e76d45e0421/src/core/runtime.ts#L178-L288)，循环只需要调用 Worker 提供的几个函数。`askModel` 询问模型，`executeTool` 处理工具，`commitCheckpoint` 保存进度，`recordTrace` 和 `captureDebugFrame` 记录执行细节。
+
+## 三、第 4 步等审批时，数据究竟在哪里？
+
+把程序停在 `waiting`，分别读取数据库和检查点。下面只保留相关字段，用 `R` 和省略号缩短随机 ID。
+
+```json title="数据库 · runs 中的一行"
+{
+  "status": "waiting",
+  "lease_version": 1,
+  "lease_expires_at": null,
+  "steps_used": 4,
+  "checkpoint_path": "checkpoints/R/1/….json.gz",
+  "approval_request": {
+    "id": "R/4",
+    "tool": "edit_file",
+    "path": "sum.js",
+    "before": "function sum(a, b) { return a - b }\n",
+    "after": "function sum(a, b) { return a + b }\n"
+  },
+  "approval_allowed": null
+}
+```
+
+```json title="同一路径下的检查点 · 解压后的内容节选，省略已完成的三条历史"
+{
+  "loopState": {
+    "id": "R",
+    "stepsUsed": 4,
+    "pendingToolCall": {
+      "id": "R/4",
+      "call": {
+        "name": "edit_file",
+        "args": { "path": "sum.js", "before": "a - b", "after": "a + b" }
+      }
+    }
+  },
+  "files": { "sum.js": "function sum(a, b) { return a - b }\n" }
+}
+```
+
+比较两段 `before` 和 `after`。模型只提出替换片段，Worker 的 [`proposeChange`](https://github.com/iamroylim/tiny-agent/blob/cfd04bc0cc1f4be0e529c23249027e76d45e0421/src/domains/project/files.ts#L94-L155) 按原文件算出整份改动供人审批。检查点里的 `files` 仍是减法。批准后，API 记录决定并重新排队，下一次认领才让 `lease_version` 从 1 增加到 2。
+
+## 四、读到 done，怎样确认文件真的修好了？
+
+第 5 步会检查 `sum(2, 3) === 5 && sum(-2, 2) === 0`。主循环给出答案后，Worker 发现练习中有成功的编辑，还会用 [`verifySumSolution`](https://github.com/iamroylim/tiny-agent/blob/cfd04bc0cc1f4be0e529c23249027e76d45e0421/src/domains/demo/verify-sum.ts) 在独立的只读循环里分别检查两次。复核有自己的步数，不会把主循环的 6 改成 9。
+
+再看 [`finishLease`](https://github.com/iamroylim/tiny-agent/blob/cfd04bc0cc1f4be0e529c23249027e76d45e0421/src/infra/db.ts#L238-L262) 写入的结果。`GET /runs/R` 会将部分数据库字段从下划线形式转成 JavaScript 常用的驼峰形式。例如 `lease_version` 对应 `leaseVersion`。
+
+| 返回字段 | 本例的值 | 说明 |
+| :--- | :--- | :--- |
+| `status` | `done` | 主循环给出了最终回答 |
+| `verification.status` | `passed` | 独立复核通过 |
+| `published` | `false` | 开头的请求没有关联会话，无需更新会话当前版本 |
+| `files["sum.js"]` | 包含 `return a + b` | 读取本轮检查点里的实际文件 |
+
+这三个状态需要分开看。比如拒绝编辑后，模型仍能给出解释并正常结束，`status` 也是 `done`。此时文件保持原样，也没有成功编辑需要复核。
+
+## 五、本地复现这次请求
+
+准备 Node.js 24 或更高版本，第一次安装依赖需要联网。
+
+```bash title="终端一 · 使用本地数据库和 mock"
+git clone https://github.com/iamroylim/tiny-agent
+cd tiny-agent
+git checkout cfd04bc
+npm ci --ignore-scripts
+TINY_MODEL=mock npm run dev
+```
+
+打开 `http://127.0.0.1:4317/#demo`，选择「连续运行」，点击「运行练习」。在浏览器开发者工具的网络面板里查看 `POST /runs` 和后续的详情请求。页面会带上会话信息，如需复现本文开头无会话的请求，可在另一个终端执行以下命令。
+
+```bash title="终端二 · 相同的键和请求体可以重试"
+curl -sS http://127.0.0.1:4317/runs \
+  -H 'Content-Type: application/json' \
+  -H 'Idempotency-Key: fix-sum-001' \
+  -d '{"task":"修复 sum.js","workspaceMode":"demo"}'
+```
+
+把返回的 UUID 代入 `GET /runs/R`，依次核对 `waiting`、`stepsUsed = 4` 和 `pendingToolCall.id`。第 03 篇给出直接通过 HTTP 批准与拒绝的方法。
+
+下一篇先处理这个过程中容易忽略的另一个问题。浏览器断开连接后，如何从上一次已收到的进度继续？[第 02 篇 · Redis 通知与 SSE 断线恢复](/posts/agent-realtime-sse-and-redis-bellringer/) 将分别跟踪任务通知和文字预览。

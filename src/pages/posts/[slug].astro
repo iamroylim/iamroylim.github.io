@@ -2,6 +2,8 @@
 import { render } from 'astro:content';
 import BaseLayout from '../../layouts/BaseLayout.astro';
 import CoverArt from '../../components/CoverArt.astro';
+import SlideDeck from '../../components/slides/SlideDeck.astro';
+import { getChapterMeta, getPostDeck } from '../../data/slide-decks';
 import { SITE } from '../../config/site';
 import {
   estimateReadingMinutes,
@@ -44,12 +46,14 @@ interface Props {
 }
 
 const { post, seriesCtx, related } = Astro.props;
+const displayTitle = (item: BlogPost) => getChapterMeta(item.id)?.cardTitle ?? item.data.title;
 const { Content, headings } = await render(post);
 const tocHeadings = headings
   .filter((h) => h.depth === 2 || h.depth === 3)
   .map((h) => ({ ...h, text: h.text.replace(/#$/, '').trim() }));
 const readingMinutes = estimateReadingMinutes(post.body);
 const isoDate = post.data.pubDate.toISOString().slice(0, 10);
+const deck = getPostDeck(post.id);
 
 const jsonLd = {
   '@context': 'https://schema.org',
@@ -113,7 +117,9 @@ const jsonLd = {
       />
     </div>
 
-    <div class="article-body-wrap">
+    {deck && <SlideDeck deck={deck} variant="post" />}
+
+    <div class="article-body-wrap" id="article-content">
       {tocHeadings.length > 0 && (
         <>
           <aside class="toc-desktop" aria-label="文章目录">
@@ -168,13 +174,13 @@ const jsonLd = {
                   {isCurrent ? (
                     <span class="series-toc-item" aria-current="page">
                       <span class="series-toc-num">{formatOrder(idx + 1)}</span>
-                      <span class="series-toc-text">{item.data.title}</span>
+                      <span class="series-toc-text">{displayTitle(item)}</span>
                       <span class="series-toc-badge">当前</span>
                     </span>
                   ) : (
                     <a class="series-toc-item" href={`/posts/${item.id}/`}>
                       <span class="series-toc-num">{formatOrder(idx + 1)}</span>
-                      <span class="series-toc-text">{item.data.title}</span>
+                      <span class="series-toc-text">{displayTitle(item)}</span>
                     </a>
                   )}
                 </li>
@@ -187,7 +193,7 @@ const jsonLd = {
           {seriesCtx.prev ? (
             <a class="series-nav-card" href={`/posts/${seriesCtx.prev.id}/`}>
               <span class="series-nav-dir">← 上一篇</span>
-              <span class="series-nav-title">{seriesCtx.prev.data.title}</span>
+              <span class="series-nav-title">{displayTitle(seriesCtx.prev)}</span>
             </a>
           ) : (
             <a class="series-nav-card is-muted" href={getSeriesUrl(seriesCtx.config.id)}>
@@ -199,7 +205,7 @@ const jsonLd = {
           {seriesCtx.next ? (
             <a class="series-nav-card is-next" href={`/posts/${seriesCtx.next.id}/`}>
               <span class="series-nav-dir">下一篇 →</span>
-              <span class="series-nav-title">{seriesCtx.next.data.title}</span>
+              <span class="series-nav-title">{displayTitle(seriesCtx.next)}</span>
             </a>
           ) : (
             <a class="series-nav-card is-next is-muted" href={getSeriesUrl(seriesCtx.config.id)}>
@@ -240,11 +246,11 @@ const jsonLd = {
                   coverAlt={item.data.coverAlt}
                   coverTheme={resolveCoverTheme(item)}
                   category={item.data.category}
-                  title={item.data.title}
+                  title={displayTitle(item)}
                 />
               </div>
               <div class="post-card-body">
-                <h3 class="post-card-title">{item.data.title}</h3>
+                <h3 class="post-card-title">{displayTitle(item)}</h3>
                 <div class="meta-line post-card-meta">
                   {getSeriesBadge(item) && (
                     <>

@@ -1,5 +1,7 @@
 ---
 import BaseLayout from '../../layouts/BaseLayout.astro';
+import SlideDeck from '../../components/slides/SlideDeck.astro';
+import { getChapterMeta, getSeriesDeck, hasPostDeck } from '../../data/slide-decks';
 import {
   SERIES_LIST,
   SITE,
@@ -37,12 +39,52 @@ interface Props {
 
 const { series, seriesPosts, otherSeries } = Astro.props;
 const firstPost = seriesPosts[0];
+const overviewDeck = getSeriesDeck(series.id);
+const isIndustrialAgent = series.id === 'industrial-agent';
 const isOngoing = seriesPosts.length < series.totalPlanned;
 const postByOrder = new Map<number, BlogPost>(
   seriesPosts
     .filter((p) => p.data.seriesOrder !== undefined)
     .map((p) => [p.data.seriesOrder!, p])
 );
+
+const macroPath = [
+  {
+    step: '01',
+    title: '提交任务',
+    file: 'api/server.ts:205',
+    desc: '浏览器发请求，服务端写库并返回任务 ID',
+    href: '/posts/tiny-agent-architecture/',
+  },
+  {
+    step: '02',
+    title: '通知 Worker',
+    file: 'infra/event-bus.ts:194',
+    desc: '先在进程内唤醒，Redis 可用时再广播任务 ID',
+    href: '/posts/agent-realtime-sse-and-redis-bellringer/',
+  },
+  {
+    step: '03',
+    title: 'Worker 认领任务',
+    file: 'infra/db.ts:183',
+    desc: '锁定一条可执行任务，租约版本加 1',
+    href: '/posts/agent-realtime-sse-and-redis-bellringer/',
+  },
+  {
+    step: '04',
+    title: '决策、执行与审批',
+    file: 'core/runtime.ts',
+    desc: '保存工具提案，等待审批时释放执行名额',
+    href: '/posts/durable-agent-runtime-notes/',
+  },
+  {
+    step: '05',
+    title: '保存结果与会话版本',
+    file: 'worker/worker.ts:564',
+    desc: '写入答案和验证结果，满足条件时推进会话版本',
+    href: '/posts/agent-git-session-and-snapshot-storage/',
+  },
+];
 ---
 
 <BaseLayout
@@ -72,6 +114,11 @@ const postByOrder = new Map<number, BlogPost>(
             从第 01 篇开始阅读 →
           </a>
         )}
+        {isIndustrialAgent && (
+          <a class="ghost-btn" href="#run-lab">
+            本地运行练习 ↓
+          </a>
+        )}
         {series.repoUrl && series.repoLabel && (
           <a
             class="ghost-btn"
@@ -85,10 +132,105 @@ const postByOrder = new Map<number, BlogPost>(
       </div>
     </header>
 
-    <figure class="series-diagram">
-      <img src={series.diagram} alt={series.diagramAlt} loading="eager" />
-      <figcaption>{series.diagramCaption}</figcaption>
-    </figure>
+    {isIndustrialAgent && (
+      <section class="series-primer" aria-label="读源码前先认清这 4 组词">
+        <div class="series-primer-head">
+          <span class="series-macro-kicker">读懂这次 sum.js 修复需要的 4 组概念</span>
+        </div>
+        <div class="series-primer-grid">
+          <div class="series-primer-card">
+            <div class="series-primer-title">1. 任务 · <code>runs</code></div>
+            <p>每次提交都会得到一个任务 ID。API Server 把状态写进数据库的 <code>runs</code> 表，Worker 从表中选出可执行的任务。带同一个幂等键重试相同请求，仍会得到原 ID。</p>
+          </div>
+          <div class="series-primer-card">
+            <div class="series-primer-title">2. 执行进度 · <code>LoopState</code></div>
+            <p>等待编辑审批时，<code>stepsUsed</code> 已是 4，<code>toolHistory</code> 只有 3 条记录。第 4 次调用还在 <code>pendingToolCall</code> 里，文件仍是原来的减法。</p>
+          </div>
+          <div class="series-primer-card">
+            <div class="series-primer-title">3. 执行权 · 租约</div>
+            <p>每次认领，数据库里的 <code>lease_version</code> 加 1。<code>lease_expires_at</code> 记录本次执行权的到期时间。默认有效期 15 秒，Worker 每 5 秒尝试续租。</p>
+          </div>
+          <div class="series-primer-card">
+            <div class="series-primer-title">4. 检查点 · 进度通知</div>
+            <p>检查点把循环状态和文件一起保存，数据库用 <code>checkpoint_path</code> 记录路径。可选的 Redis 加快跨进程通知。浏览器通过 SSE 长连接接收进度，断线后可补读数据库事件。</p>
+          </div>
+        </div>
+      </section>
+    )}
+
+    {isIndustrialAgent && (
+      <section class="series-macro-strip" aria-label="一条任务的 5 步最小执行链">
+        <div class="series-macro-head">
+          <span class="series-macro-kicker">一次请求的 5 个阶段 · 点击查看对应章节</span>
+          <span class="series-macro-note">进度由浏览器长连接通知，最终结果随时可从数据库与快照读取</span>
+        </div>
+        <ol class="series-macro-grid">
+          {macroPath.map((node) => (
+            <li>
+              <a class="series-macro-node" href={node.href}>
+                <span class="series-macro-step">{node.step}</span>
+                <strong class="series-macro-title">{node.title}</strong>
+                <code class="series-macro-file">{node.file}</code>
+                <span class="series-macro-desc">{node.desc}</span>
+              </a>
+            </li>
+          ))}
+        </ol>
+      </section>
+    )}
+
+    {overviewDeck && (
+      <section class="series-deck" aria-label="宏观源码单步导览">
+        <SlideDeck deck={overviewDeck} variant="series" />
+      </section>
+    )}
+
+    {isIndustrialAgent && (
+      <section class="series-lab-box" id="run-lab" aria-label="在本地验证 tiny-agent">
+        <div class="series-lab-grid">
+          <div class="series-lab-col">
+            <span class="series-lab-kicker">边读源码边实跑 · 需 Node.js 24+</span>
+            <h2 class="series-lab-title">在本地打开控制台对照真实数据</h2>
+            <p class="series-lab-desc">
+              首次安装依赖需要联网。练习使用内嵌数据库 PGlite、本地目录和固定的 mock 脚本，<strong>无需单独安装 PostgreSQL、Redis 或配置模型密钥</strong>。
+            </p>
+            <pre class="series-lab-code"><code>git clone https://github.com/iamroylim/tiny-agent
+cd tiny-agent &amp;&amp; git checkout cfd04bc
+npm ci --ignore-scripts
+TINY_MODEL=mock npm run dev</code></pre>
+          </div>
+          <div class="series-lab-col series-terms-col">
+            <span class="series-lab-kicker">启动后按顺序核对这 4 个现象</span>
+            <ol class="series-check-list">
+              <li>打开 <code>http://127.0.0.1:4317/#demo</code>，保留默认配置，选择「连续运行」，点击「运行练习」。</li>
+              <li>等到第 4 步 <code>edit_file</code>，此时前三个工具已执行，审批前的文件仍是 <code>a - b</code>。</li>
+              <li>点击「批准本次」，查看第二次认领。接口的 <code>leaseVersion</code> 从 1 变为 2，编辑沿用第 4 步。</li>
+              <li>核对 <code>stepsUsed = 6</code>、<code>toolHistory.length = 5</code> 和回答 <code>Verified both cases.</code>。</li>
+            </ol>
+          </div>
+        </div>
+      </section>
+    )}
+
+    {isIndustrialAgent ? (
+      <details class="series-diagram-fold">
+        <summary>
+          <span>查看 API、Worker 与各类存储之间的数据流</span>
+          <span class="series-fold-hint">点击展开</span>
+        </summary>
+        <figure class="series-diagram">
+          <img src={series.diagram} alt={series.diagramAlt} loading="lazy" />
+          <figcaption>
+            {series.diagramCaption}
+          </figcaption>
+        </figure>
+      </details>
+    ) : (
+      <figure class="series-diagram">
+        <img src={series.diagram} alt={series.diagramAlt} loading="eager" />
+        <figcaption>{series.diagramCaption}</figcaption>
+      </figure>
+    )}
 
     <div class="series-phases">
       {series.phases.map((phase) => (
@@ -105,6 +247,7 @@ const postByOrder = new Map<number, BlogPost>(
               const post = postByOrder.get(orderNum);
               if (!post) return null;
               const mins = estimateReadingMinutes(post.body);
+              const meta = getChapterMeta(post.id);
               return (
                 <li>
                   <a class="series-chapter-card" href={`/posts/${post.id}/`}>
@@ -118,9 +261,29 @@ const postByOrder = new Map<number, BlogPost>(
                           </>
                         )}
                         <span>约 {mins} 分钟阅读</span>
+                        {hasPostDeck(post.id) && (
+                          <>
+                            <span class="meta-dot" aria-hidden="true">·</span>
+                            <span class="series-chapter-deck">含源码单步图解</span>
+                          </>
+                        )}
                       </div>
                       <h3 class="series-chapter-title">{post.data.title}</h3>
+                      {meta?.question && (
+                        <p class="series-chapter-question">
+                          <span class="series-q-tag">本篇回答</span>
+                          {meta.question}
+                        </p>
+                      )}
                       <p class="series-chapter-desc">{post.data.description}</p>
+                      {meta?.files && meta.files.length > 0 && (
+                        <div class="series-chapter-files">
+                          <span class="series-files-label">精读源码</span>
+                          {meta.files.map((file) => (
+                            <code>{file}</code>
+                          ))}
+                        </div>
+                      )}
                     </div>
                     <span class="series-chapter-arrow" aria-hidden="true">→</span>
                   </a>

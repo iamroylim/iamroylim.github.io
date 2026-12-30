@@ -1,4 +1,4 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 960 560" width="960" height="560" role="img" aria-label="多模态大文件零拷贝资产指针链路与沙箱四级隔离演进图">
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 960 560" width="960" height="560" role="img" aria-label="分层沙箱隔离架构与多模态大文件零拷贝资产指针演进图">
   <defs>
     <style>
       .sans { font-family: -apple-system, BlinkMacSystemFont, "PingFang SC", "Hiragino Sans GB", "Microsoft YaHei", sans-serif; }
@@ -24,85 +24,83 @@
   <rect width="960" height="560" rx="14" fill="#ffffff" />
   <rect x="0.5" y="0.5" width="959" height="559" rx="13.5" fill="none" stroke="#e7e5e0" />
 
-  <!-- Top: Multimodal Zero-Copy Asset Reference -->
-  <text x="32" y="38" class="sans h1">一、多模态大文件零拷贝链路：浏览器直传 OSS，快照永远只存 asset_id 指针</text>
-
-  <rect x="32" y="58" width="166" height="176" rx="10" fill="#faf9f6" stroke="#d4d4d0" />
-  <text x="115" y="84" text-anchor="middle" class="sans h2">浏览器客户端</text>
-  <text x="115" y="108" text-anchor="middle" class="mono muted">demo.mp4 (200MB)</text>
-  <rect x="46" y="124" width="138" height="42" rx="7" fill="#ffffff" stroke="#e5e5e0" />
-  <text x="115" y="142" text-anchor="middle" class="sans muted">① 申请 5min 门票</text>
-  <text x="115" y="158" text-anchor="middle" class="sans muted">③ 仅发 asset_id</text>
-  <rect x="46" y="176" width="138" height="42" rx="7" fill="#eff6ff" stroke="#93c5fd" />
-  <text x="115" y="194" text-anchor="middle" class="mono tag" fill="#1d4ed8">② PUT 直传 OSS</text>
-  <text x="115" y="210" text-anchor="middle" class="sans muted">完全绕开 Control</text>
-
-  <rect x="232" y="58" width="214" height="82" rx="10" fill="#ffffff" stroke="#1a1a1a" stroke-width="1.3" />
-  <text x="246" y="82" class="sans h2">Control + PG tiny_assets</text>
-  <text x="246" y="102" class="mono muted" style="font-size:10.2px">asset_9a8f · sha256 · oss_key</text>
-  <text x="246" y="122" class="sans muted">只管元数据与鉴权，零 OOM 风险</text>
-
-  <rect x="232" y="154" width="214" height="80" rx="10" fill="#1a1a19" />
-  <text x="246" y="178" class="mono tag" style="font-size:10.4px" fill="#93c5fd">OSS · assets/sha256_3f8c.mp4</text>
-  <text x="246" y="198" class="sans muted" fill="#e5e7eb">全生命周期仅存 1 份二进制</text>
-  <text x="246" y="216" class="sans muted" fill="#6ee7b7">与 state/ 1h 检查点 GC 彻底隔离</text>
-
-  <rect x="484" y="58" width="192" height="176" rx="10" fill="#f7fbf9" stroke="#10b981" />
-  <text x="500" y="84" class="sans h2" fill="#065f46">每步检查点（仍十几 KB）</text>
-  <rect x="500" y="100" width="160" height="72" rx="7" fill="#ffffff" stroke="#a7f3d0" />
-  <text x="510" y="120" class="mono muted">"attachments": [</text>
-  <text x="520" y="138" class="mono tag" fill="#0081f2">"asset_9a8f"</text>
-  <text x="510" y="156" class="mono muted">]</text>
-  <text x="500" y="196" class="sans muted">跑 20 步存 20 次快照，</text>
-  <text x="500" y="214" class="sans muted">视频零复制、读写毫秒级</text>
-
-  <rect x="714" y="58" width="214" height="176" rx="10" fill="#faf9f6" stroke="#d4d4d0" />
-  <text x="730" y="84" class="sans h2">Worker 三路按需消费</text>
-  <text x="730" y="112" class="sans sub">① 看图：短预签名 URL +</text>
-  <text x="746" y="129" class="sans muted">旧图压缩为占位符省视觉费</text>
-  <text x="730" y="154" class="sans sub">② 看视频：原生 File API</text>
-  <text x="746" y="171" class="sans muted">或沙箱 ffmpeg 抽帧+字幕</text>
-  <text x="730" y="196" class="sans sub">③ 工具剪辑：新产物回传</text>
-  <text x="746" y="213" class="sans muted">assets/ 并记新 asset_id</text>
-
-  <!-- Top arrows -->
-  <path d="M198 100H226" stroke="#3f3f46" stroke-width="1.6" marker-end="url(#arr-ink)" />
-  <path d="M198 196H226" stroke="#0081f2" stroke-width="2" marker-end="url(#arr-blue)" />
-  <path d="M446 100H478" stroke="#3f3f46" stroke-width="1.6" marker-end="url(#arr-ink)" />
-  <path d="M446 196H478" stroke="#0081f2" stroke-width="1.6" stroke-dasharray="4 3" marker-end="url(#arr-blue)" />
-  <path d="M676 146H708" stroke="#3f3f46" stroke-width="1.8" marker-end="url(#arr-ink)" />
-
-  <line x1="32" y1="264" x2="928" y2="264" stroke="#eceae4" />
-
-  <!-- Bottom: Sandbox L0-L3 to Heavy Cloud IDE Evolution -->
-  <text x="32" y="296" class="sans h1">二、沙箱隔离演进：从 L0–L3 即用即毁（ADR 0002/0004）到重型云端 IDE 三板斧</text>
+  <!-- Top: Sandbox L0-L3 Implemented in tiny-agent -->
+  <text x="32" y="38" class="sans h1">一、tiny-agent 分层沙箱与独立验证闭环（lease-sandbox / tool-process / project-check）</text>
 
   <!-- Left: L0-L3 -->
-  <rect x="32" y="318" width="424" height="212" rx="10" fill="#faf9f6" stroke="#d4d4d0" />
-  <text x="50" y="344" class="sans h2">轻量可插拔四级隔离（tiny-agent 已内置）</text>
-  <rect x="50" y="360" width="388" height="32" rx="6" fill="#ffffff" stroke="#e5e5e0" />
-  <text x="64" y="381" class="mono sub">L0 无沙箱      · 纯聊天/日历查询（0 启动开销）</text>
-  <rect x="50" y="400" width="388" height="32" rx="6" fill="#ffffff" stroke="#e5e5e0" />
-  <text x="64" y="421" class="mono sub">L1 envd+QuickJS · 清空环境子进程 + WASM，毫秒拉起</text>
-  <rect x="50" y="440" width="388" height="32" rx="6" fill="#ffffff" stroke="#e5e5e0" />
-  <text x="64" y="461" class="mono sub">L2 / L3 Shell  · macOS Seatbelt / Firecracker MicroVM</text>
-  <text x="50" y="498" class="sans muted">绑定 (run_id, epoch, sandbox_id) · 审批/退出即回收</text>
-  <text x="50" y="516" class="sans muted">可选外挂 NAS 哈希缓存（沙箱无权直连，权威仍在 OSS）</text>
+  <rect x="32" y="58" width="530" height="218" rx="10" fill="#faf9f6" stroke="#d4d4d0" />
+  <text x="50" y="84" class="sans h2">L0–L3 隔离阶梯（全部剥离 Worker 业务密钥与内网直连权限）</text>
+  <rect x="50" y="98" width="494" height="32" rx="6" fill="#ffffff" stroke="#e5e5e0" />
+  <text x="64" y="119" class="mono sub">L0 零沙箱    · 纯问答/检索/load_skill（不登记 sandbox_id）</text>
+  <rect x="50" y="138" width="494" height="32" rx="6" fill="#ffffff" stroke="#e5e5e0" />
+  <text x="64" y="159" class="mono sub">L1 进程+WASM · tool-process.ts (env:{}) + QuickJS (8MiB/200ms)</text>
+  <rect x="50" y="178" width="494" height="32" rx="6" fill="#ffffff" stroke="#e5e5e0" />
+  <text x="64" y="199" class="mono sub">L2 OS 沙箱   · project-check.ts (bwrap.ts / seatbelt.ts + --permission)</text>
+  <rect x="50" y="218" width="494" height="32" rx="6" fill="#ffffff" stroke="#e5e5e0" />
+  <text x="64" y="239" class="mono sub">L3 MicroVM   · firecracker.ts (KVM 独立内核 · vsock:5000)</text>
 
-  <!-- Evolution Arrow -->
-  <path d="M462 424H504" stroke="#0081f2" stroke-width="2.4" marker-end="url(#arr-blue)" />
-  <text x="483" y="410" text-anchor="middle" class="sans tag" fill="#0081f2">演进</text>
+  <!-- Right: Lease binding & verification -->
+  <rect x="588" y="58" width="340" height="218" rx="10" fill="#1a1a19" />
+  <text x="606" y="84" class="sans h2" fill="#ffffff">生命周期解耦与防篡改复核</text>
+  <rect x="606" y="100" width="304" height="48" rx="7" fill="#ffffff" fill-opacity="0.08" />
+  <text x="620" y="119" class="mono tag" fill="#93c5fd">lease-sandbox.ts → run_leases</text>
+  <text x="620" y="137" class="sans muted" fill="#d4d4d4">绑定 (run_id, lease_version, sandbox_id)，审批即销毁</text>
+  <rect x="606" y="156" width="304" height="48" rx="7" fill="#ffffff" fill-opacity="0.08" />
+  <text x="620" y="175" class="mono tag" fill="#6ee7b7">verifyProjectState() (verify.ts)</text>
+  <text x="620" y="193" class="sans muted" fill="#d4d4d4">覆写原始基线测试重跑，拦截删测/弱测与虚假完成声明</text>
+  <rect x="606" y="212" width="304" height="48" rx="7" fill="#ffffff" fill-opacity="0.08" />
+  <text x="620" y="231" class="mono tag" fill="#fde68a">shell-sandbox.ts 显式启停</text>
+  <text x="620" y="249" class="sans muted" fill="#d4d4d4">无后端直接报错，严禁回退宿主 Shell；可选 NAS 只读缓存</text>
 
-  <!-- Right: Heavy Web Coding -->
-  <rect x="512" y="318" width="416" height="212" rx="10" fill="#1a1a19" />
-  <text x="530" y="344" class="sans h2" fill="#ffffff">重型 Web Coding / 云端 IDE 三板斧</text>
-  <rect x="530" y="360" width="380" height="44" rx="7" fill="#ffffff" fill-opacity="0.08" />
-  <text x="544" y="379" class="sans tag" fill="#93c5fd">1. Pause / Resume 可休眠 MicroVM</text>
-  <text x="544" y="396" class="sans muted" fill="#d4d4d4">等审批冻结内存与磁盘快照不收 CPU 费，百毫秒热唤醒 dev server</text>
-  <rect x="530" y="412" width="380" height="44" rx="7" fill="#ffffff" fill-opacity="0.08" />
-  <text x="544" y="431" class="sans tag" fill="#6ee7b7">2. 存算分离（Persistent Volume / 云盘）</text>
-  <text x="544" y="448" class="sans muted" fill="#d4d4d4">几百 MB 仓库与 node_modules 独立挂盘，换容器秒级复用</text>
-  <rect x="530" y="464" width="380" height="48" rx="7" fill="#ffffff" fill-opacity="0.08" />
-  <text x="544" y="483" class="sans tag" fill="#fde68a">3. 独立远端沙箱池（Remote Sandbox Pool）</text>
-  <text x="544" y="500" class="sans muted" fill="#d4d4d4">Worker 只持 sandbox_id 远端调用，换 Worker 仍连回同一台活沙箱</text>
+  <path d="M562 167H582" stroke="#3f3f46" stroke-width="1.8" marker-end="url(#arr-ink)" />
+
+  <line x1="32" y1="300" x2="928" y2="300" stroke="#eceae4" />
+
+  <!-- Bottom: Architecture Extension (ADR 0002 / ADR 0004) -->
+  <text x="32" y="330" class="sans h1">二、生产扩展架构（ADR 0002 / 0004）：大文件零拷贝资产指针与可休眠 MicroVM</text>
+
+  <rect x="32" y="350" width="166" height="180" rx="10" fill="#faf9f6" stroke="#d4d4d0" />
+  <text x="115" y="376" text-anchor="middle" class="sans h2">浏览器客户端</text>
+  <text x="115" y="398" text-anchor="middle" class="mono muted">video.mp4 (200MB)</text>
+  <rect x="46" y="414" width="138" height="44" rx="7" fill="#ffffff" stroke="#e5e5e0" />
+  <text x="115" y="432" text-anchor="middle" class="sans muted">① 申请预签名 URL</text>
+  <text x="115" y="449" text-anchor="middle" class="sans muted">③ 仅传 asset_id</text>
+  <rect x="46" y="468" width="138" height="44" rx="7" fill="#eff6ff" stroke="#93c5fd" />
+  <text x="115" y="486" text-anchor="middle" class="mono tag" fill="#1d4ed8">② PUT 直传对象存储</text>
+  <text x="115" y="503" text-anchor="middle" class="sans muted">绕开 API Server 内存</text>
+
+  <rect x="228" y="350" width="218" height="84" rx="10" fill="#ffffff" stroke="#1a1a1a" stroke-width="1.3" />
+  <text x="242" y="374" class="sans h2">API Server + PG 资产元数据</text>
+  <text x="242" y="394" class="mono muted" style="font-size:10.2px">asset_9a8f · sha256 · object_path</text>
+  <text x="242" y="414" class="sans muted">只存百字节元数据与鉴权，零 OOM</text>
+
+  <rect x="228" y="446" width="218" height="84" rx="10" fill="#1a1a19" />
+  <text x="242" y="470" class="mono tag" style="font-size:10.4px" fill="#93c5fd">S3/OSS · assets/sha256_3f8c.mp4</text>
+  <text x="242" y="490" class="sans muted" fill="#e5e7eb">全生命周期仅存 1 份不可变对象</text>
+  <text x="242" y="509" class="sans muted" fill="#6ee7b7">与 checkpoints/ 回收策略独立隔离</text>
+
+  <rect x="476" y="350" width="206" height="180" rx="10" fill="#f7fbf9" stroke="#10b981" />
+  <text x="492" y="376" class="sans h2" fill="#065f46">每步检查点仅存指针</text>
+  <rect x="492" y="392" width="174" height="72" rx="7" fill="#ffffff" stroke="#a7f3d0" />
+  <text x="502" y="412" class="mono muted">"attachments": [</text>
+  <text x="512" y="430" class="mono tag" fill="#0081f2">"asset_9a8f"</text>
+  <text x="502" y="448" class="mono muted">]</text>
+  <text x="492" y="488" class="sans muted">跑 20 步存 20 次检查点，</text>
+  <text x="492" y="506" class="sans muted">二进制文件零拷贝、不膨胀</text>
+
+  <rect x="712" y="350" width="216" height="180" rx="10" fill="#faf9f6" stroke="#d4d4d0" />
+  <text x="728" y="376" class="sans h2">重型项目沙箱扩展</text>
+  <text x="728" y="404" class="sans sub">1. Pause / Resume MicroVM</text>
+  <text x="742" y="421" class="sans muted">审批挂起冻结快照，零空闲算力</text>
+  <text x="728" y="446" class="sans sub">2. Persistent Volume 云盘</text>
+  <text x="742" y="463" class="sans muted">存算分离复用 node_modules</text>
+  <text x="728" y="488" class="sans sub">3. Remote Sandbox Pool</text>
+  <text x="742" y="505" class="sans muted">换 Worker 仍连回同一实例</text>
+
+  <!-- Bottom arrows -->
+  <path d="M198 392H222" stroke="#3f3f46" stroke-width="1.6" marker-end="url(#arr-ink)" />
+  <path d="M198 488H222" stroke="#0081f2" stroke-width="2" marker-end="url(#arr-blue)" />
+  <path d="M446 392H470" stroke="#3f3f46" stroke-width="1.6" marker-end="url(#arr-ink)" />
+  <path d="M446 488H470" stroke="#0081f2" stroke-width="1.6" stroke-dasharray="4 3" marker-end="url(#arr-blue)" />
+  <path d="M682 440H706" stroke="#3f3f46" stroke-width="1.8" marker-end="url(#arr-ink)" />
 </svg>

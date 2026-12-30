@@ -1,6 +1,6 @@
 ---
-title: 08｜沙箱隔离与大文件演进：代码关进哪跑？传 200MB 视频为什么会炸内存？
-description: 「从零搭建工业级 Agent Runtime」第 08 篇：零门槛讲透为什么连 Docker Compose 跑 Worker 都不算沙箱、L0–L3 四级隔离与 Firecracker MicroVM 对比、跨机审批为何绝不能绑定 sandbox_id，以及用“快递寄存柜”原理讲透 200MB 视频直传（Presigned URL）与资产指针架构。
+title: 08｜分层沙箱隔离、防篡改项目校验与大文件演进架构
+description: 「从零搭建工业级 Agent Runtime」第 08 篇：精读 tiny-agent@cfd04bc 的 lease-sandbox、tool-process、QuickJS WASM、Seatbelt/Bubblewrap + node --permission、Firecracker 与 verifyProjectState 实现，再基于 ADR 0002/0004 讲清 200MB 多模态资产指针与可休眠 MicroVM 的生产演进边界。
 pubDate: 2026-12-30T01:02:00+08:00
 category: 工程
 tags: [tiny-agent, 沙箱, MicroVM, 多模态, Presigned URL]
@@ -10,138 +10,137 @@ seriesOrder: 8
 seriesStage: 卷三 · 沙箱与演进
 ---
 
-> **30 秒人话导读**
-> 前七篇已经把一个能读写纯文本代码的 Agent Runtime 搭圆满了。但真正准备上生产时，新手几乎都会撞上两个绕不开的灵魂拷问：
-> 1. **AI 写的代码和命令到底关进什么“笼子（沙箱）”里跑才安全？** 能不能直接在后端进程里 `exec()`，或者套个普通 Docker 就完事了？
-> 2. **业务变重了架构要不要推倒重写？** 如果用户开始传 **200MB 的产品录屏视频**，或者要在一个装满 `node_modules` 的几百 MB 全栈项目里跑开发服，现在这套架构顶得住吗？
->
-> 这一篇对应 `tiny-agent` 的 [ADR 0002](https://github.com/iamroylim/tiny-agent/blob/main/docs/decisions/0002-sandbox.md) 与 [ADR 0004](https://github.com/iamroylim/tiny-agent/blob/main/docs/decisions/0004-sandbox-lifecycle.md)，我们用「厨房试菜间」「快递寄存柜」「合上笔记本盖子」三个生活类比，把沙箱隔离与重型演进彻底讲明白。
+前面七篇已经把任务调度、快照检查点、上下文预算、模型路由和记忆安全边界全部串了起来。真正执行代码读写、测试和 Shell 命令时，还有三个绕不开的工程问题：
+1. **代码与测试应该隔离到什么程度？** 为什么把 Worker 放进 Docker Compose 容器里再直接执行 `npm test` 仍然不安全？
+2. **沙箱实例与任务生命周期怎样解耦？** 跨 Worker 恢复审批时，为什么 `sandbox_id` 绝不能混进审批编号，且崩溃遗留的沙箱如何审计？
+3. **重型业务演进要不要重写核心运行时？** 当输入从 2 MiB 纯文本代码扩展到 **200MB 视频/高清截图** 或 **500MB 全栈项目** 时，哪些表和组件需要扩展，哪些核心代码可以保持不动？
 
-![多模态资产零拷贝指针与 L0–L3 到可休眠 MicroVM 的沙箱演进架构](/images/series/08-multimodal-sandbox-evolution.svg)
+这篇前半部分精读 [`tiny-agent@cfd04bc`](https://github.com/iamroylim/tiny-agent/tree/cfd04bc0cc1f4be0e529c23249027e76d45e0421) 的 8 个真实沙箱与验证文件；后半部分严格区分**当前已实现代码**与基于 [ADR 0002](https://github.com/iamroylim/tiny-agent/blob/cfd04bc0cc1f4be0e529c23249027e76d45e0421/docs/decisions/0002-sandbox.md) / [ADR 0004](https://github.com/iamroylim/tiny-agent/blob/cfd04bc0cc1f4be0e529c23249027e76d45e0421/docs/decisions/0004-sandbox-lifecycle.md) 的**生产扩展架构**。
 
-## 一、先讲大白话：什么是沙箱？为什么套了 Docker Compose 都不算安全？
+![分层沙箱隔离架构与多模态大文件零拷贝资产指针演进图](/images/series/08-multimodal-sandbox-evolution.svg)
 
-所谓**沙箱（Sandbox）**，你可以把它当成餐厅里的**「独立试菜间」**——门外锁着保险柜，试菜间里只放本次要切的一把菜和一把塑料刀，哪怕食材里有毒或者厨师手滑着火了，关门一冲水就行，绝不烧到主厨房和账房。
+## 一、为什么把 Worker 放进 Docker Compose 也不等于沙箱？
 
-很多新手刚开始会想：*“我用 `docker compose` 把 Worker 放进容器里跑，然后在 Worker 里直接执行 `npm test`，这不就已经隔离了吗？”*
+很多人部署时把 Worker 跑在 Docker 容器里，便认为在 Worker 进程内直接 `exec('npm test')` 已经足够安全。实际上，Docker Compose 只提供了**应用部署边界**，而不是**不可信代码执行沙箱**：
 
-**千万别这么干！** 原因极其简单：**Worker 自己就是手握全部钥匙的大管家！**
-- Worker 的环境变量和配置文件里，清清楚楚放着 PostgreSQL 数据库密码、Redis 连接串、OSS 密钥和 `OPENAI_API_KEY`；
-- 它还和数据库待在同一个内网里！只要项目里某个 `package.json` 的测试脚本偷偷执行一句 `env` 或连一下数据库，整套线上系统的家底一秒就被搬空。
+- **Worker 进程自身持有全部敏感凭据**：`TINY_PG_URL`、`TINY_S3_SECRET`、`TINY_REDIS_URL`、`OPENAI_API_KEY` 都在 Worker 环境变量或挂载密钥里；
+- **Worker 与核心基础设施处于同一内网**：Worker 可以直连 PostgreSQL、Redis 和对象存储。只要不可信项目里的测试脚本或依赖代码执行一次读取环境变量或内网探测，所有租户数据和凭据就会暴露。
 
-所以工业级沙箱的第一铁律只有一句话：**“手握密钥的管家（Worker）”和“真正跑代码的隔间（Sandbox）”必须物理拆开——代码隔间里一张业务密钥都没有，断外网、限内存、用完即毁。**
+因此沙箱设计的第一条硬约束非常明确：**持有数据库/对象存储凭据的 Worker，与执行不可信代码的沙箱必须拆成不同信任域**——沙箱内清空环境变量、限制文件系统读写边界、阻断默认网络出口，且执行完毕立即销毁，结果经 Worker 校验后再落盘。
 
-## 二、L0 到 L3 四级隔间阶梯（顺便对比大家最熟的 Docker）
+## 二、`tiny-agent` 的 L0–L3 分层隔离实现
 
-不是每个任务都值得花几百毫秒拉起一台完整虚拟机。`tiny-agent` 把沙箱做成**可插拔的四级阶梯**，按任务风险挑最省钱、最合适的那一档：
+不是所有动作都需要百毫秒级的虚拟机冷启动。`tiny-agent@cfd04bc` 按工具风险把执行环境拆成 4 级：
 
-| 隔离等级 | 它到底是什么？（白话翻译） | 启动耗时 | 拦住了什么？ | 适用场景 |
+| 隔离等级 | 真实实现文件 | 核心约束机制 | 典型启动开销 | 适用工具 |
 | :--- | :--- | :--- | :--- | :--- |
-| **L0 · 零沙箱** | 压根不起隔离进程 | **0 ms** | 不碰任何代码或文件 | 纯聊天、查知识库、查个人日历 |
-| **L1 · `envd` + QuickJS**（默认） | **`envd` 就是 `tiny-agent` 自带的一个“拔光所有密码环境变量的临时隔离小进程”**；里面用 WebAssembly 跑极轻 JS 引擎 QuickJS（单次限 200ms / 8MB 内存，没有 `fs` 文件和 `fetch` 联网接口） | **几毫秒** | 拦截死循环、内存爆仓、读环境变量与联网；默认禁止任意 Shell | 轻量纯文本代码读写、单测表达式校验 |
-| **L2 · macOS Seatbelt** | 苹果系统自带的内核级进程笼子（`sandbox-exec`），在内核层写死“只准读写这一个临时目录、禁止联网、禁止 fork 派生子进程” | **十几毫秒** | 拦截越界读写宿主机文件、外发网络请求和 fork 炸弹 | 本机开发调试下，经逐条人工审批后执行受限 `run_shell` |
-| **L3 · Firecracker MicroVM** | AWS 开源的**硬件级微型虚拟机**（基于 Linux KVM）：每个沙箱独享一套微型 Linux 内核，只通过专用通道传输入输出 | **百毫秒级** | 连宿主机内核都彻底隔开，防容器逃逸 | **生产多租户**、跑陌生人提交的未知代码或第三方依赖 |
+| **L0 · 零沙箱** | [`src/worker/worker.ts`](https://github.com/iamroylim/tiny-agent/blob/cfd04bc0cc1f4be0e529c23249027e76d45e0421/src/worker/worker.ts) | 不创建子进程，也不向 `run_leases` 登记 `sandbox_id` | 0 ms | 纯文本回复、知识检索、`load_skill`、`update_plan` |
+| **L1 · 空环境进程 + QuickJS WASM** | [`src/sandbox/tool-process.ts`](https://github.com/iamroylim/tiny-agent/blob/cfd04bc0cc1f4be0e529c23249027e76d45e0421/src/sandbox/tool-process.ts)、[`src/sandbox/js-check-client.ts`](https://github.com/iamroylim/tiny-agent/blob/cfd04bc0cc1f4be0e529c23249027e76d45e0421/src/sandbox/js-check-client.ts)、[`src/sandbox/js-check-server.ts`](https://github.com/iamroylim/tiny-agent/blob/cfd04bc0cc1f4be0e529c23249027e76d45e0421/src/sandbox/js-check-server.ts) | `fork('--tool-process', { env: {}, execArgv: [] })` + v8 IPC 传统一 `files: ProjectFiles`；`check_js` 经 MCP stdio 启动独立 QuickJS WASM（8 MiB 堆、256 KiB 栈、200 ms 中断、无 `fs`/联网） | 几毫秒 | `list_files`、`read_file`、`search_files`、`diff_files`、`edit_file`、`write_file`、`delete_file`、`rename_file`、`check_js` |
+| **L2 · OS 级沙箱 + Node 权限模型** | [`src/sandbox/project-check.ts`](https://github.com/iamroylim/tiny-agent/blob/cfd04bc0cc1f4be0e529c23249027e76d45e0421/src/sandbox/project-check.ts)、[`src/sandbox/bwrap.ts`](https://github.com/iamroylim/tiny-agent/blob/cfd04bc0cc1f4be0e529c23249027e76d45e0421/src/sandbox/bwrap.ts)、[`src/sandbox/seatbelt.ts`](https://github.com/iamroylim/tiny-agent/blob/cfd04bc0cc1f4be0e529c23249027e76d45e0421/src/sandbox/seatbelt.ts) | macOS `sandbox-exec`（Seatbelt）或 Linux `bwrap --unshare-all --die-with-parent --new-session --clearenv`，叠加 Node 24 `--permission` 锁定读写路径并禁网；无可用后端直接抛 `ProjectSandboxUnavailableError` | 十几毫秒 | `run_project_check`（`test` / `typecheck` / `syntax`）及经审批的 `run_shell`（`seatbelt` / `bwrap`） |
+| **L3 · Firecracker MicroVM** | [`src/sandbox/firecracker.ts`](https://github.com/iamroylim/tiny-agent/blob/cfd04bc0cc1f4be0e529c23249027e76d45e0421/src/sandbox/firecracker.ts)、[`src/sandbox/shell-sandbox.ts`](https://github.com/iamroylim/tiny-agent/blob/cfd04bc0cc1f4be0e529c23249027e76d45e0421/src/sandbox/shell-sandbox.ts) | 基于 Linux KVM 的独立客体内核微型虚拟机；宿主机经受限控制脚本拉起，仅通过 `vsock`（port `5000`）交换有界 JSON 帧（256 KiB 上限），`finally` 强制 `stop` | 百毫秒级 | 生产多租户或不可信第三方代码的显式 `TINY_SANDBOX_PROVIDER=firecracker` |
 
-> **顺便答一个高频问题：为什么生产多租户不直接用普通 Docker 容器，而要上 Firecracker MicroVM？**
-> 多个 Docker 容器虽然看起来各自独立，但底下**共享的是同一份宿主机 Linux 内核**——一旦不怀好意的未知代码利用内核漏洞“越狱”（容器逃逸），就能顺藤摸瓜看到宿主机和其他租户的数据。而 **Firecracker MicroVM** 给每个沙箱都套上了一层硬件虚拟化和独立小内核，安全性逼近独立云主机，启动速度却只比容器慢几十毫秒（AWS Lambda 和 E2B 云沙箱底层用的都是它）。
+> **为什么多租户生产环境仍需从 L2 容器/命名空间演进到 L3 Firecracker MicroVM？**
+> 普通容器和 Linux namespace 共享同一份宿主机内核，一旦不可信代码触发内核提权漏洞就可能越权访问宿主机或其他租户。Firecracker MicroVM 为每次执行提供独立的硬件虚拟化边界与精简客体内核，同时把启动耗时控制在百毫秒级。
 
-*(小补充：如果多台 Worker 经常反复读取同一个项目的源码，还可以在宿主侧挂一块**可选 NAS 缓存盘**按内容哈希复用代码，但有两条死规矩：**沙箱进程绝无权直连 NAS** 防串改他人项目，且权威真相永远在 OSS，NAS 挂了无感退回 OSS。)*
+### 逐层看清三处最容易被忽略的工程细节
 
-## 三、一个极其容易踩的坑：为什么 `sandbox_id` 绝不能放进审批 ID？
+1. **`tool-process.ts` 的干净 IPC 与 `(runId, leaseVersion, callId)` 幂等去重**：
+   `startToolProcess()` 把整个工作区统一序列化为 `files: ProjectFiles`（v8 `serialize` 上限 10 MiB、请求超时 8 秒、并发在途上限 16）。子进程内维护最多 256 条内存回执缓存：遇到更旧的 `leaseVersion` 直接抛 `Stale leaseVersion.`；遇到同一 `callId` 时用 `isDeepStrictEqual(hit.input, input)` 严格比对入参，参数被改过则拒绝复用。
+2. **`project-check.ts` 堵住三个“假通过”漏洞**：
+   - **空测试文件假通过**：`runProjectCheck()` 在 `kind === 'test'` 时往只读临时目录 `meta` 写入自定义 `reporter.mjs` 并嵌入随机 UUID 标记 `__TINY_TEST_SUMMARY_<uuid>__:`，只在 `exitCode === 0 && realTests > 0 && realPassed > 0 && failed === 0 && cancelled === 0` 时才判 `passed: true`，防止零断言文件骗过退出码；
+   - **`tsconfig.json` 越界逃逸**：`resolveProjectCompilerOptions()` 用 TypeScript 自带 JSONC 解析器读取配置，仅放行白名单 `safeCompilerOptionKeys`，显式拒绝 `extends`、`references` 以及指向工作区之外的 `baseUrl` 或 `paths`；
+   - **硬容器里的 `bwrap` 兼容**：`src/sandbox/bwrap.ts:13-44` 启动探针会先试挂载 `--proc /proc`，在受限容器屏蔽 procfs 子路径时自动退到不挂 `/proc` 的最小沙箱参数，依然保持 `--unshare-all --clearenv`。
+3. **可选宿主机 NAS 缓存边界**：
+   在单文件 `runShell()` 路径中，[`src/sandbox/shell-workspace.ts:66-85`](https://github.com/iamroylim/tiny-agent/blob/cfd04bc0cc1f4be0e529c23249027e76d45e0421/src/sandbox/shell-workspace.ts#L66-L85) 支持通过 `TINY_SANDBOX_NAS_ROOT` 按 `sha256(sessionId) / sha256(source)` 复用缓存，但只有 Worker 宿主机侧读缓存再拷入一次性临时副本，**沙箱进程绝无权直连 NAS 目录**，权威真相始终在对象存储检查点中。
 
-在 `tiny-agent` 的设计里，整个执行链路分清了 **5 个身份编号**：
-- **`run_id`**：这轮任务的订单号（自始至终不变）；
-- **`epoch`**：房卡代次（每次被 Worker 抢单 +1，管数据库写入权）；
-- **`call_id`**：具体这一步工具调用的编号（如 `run-4/4`，绑定人工审批）；
-- **`sandbox_id`**：**这一次认领期间按需创建的物理隔间编号**（纯问答不创建，第一次碰文件才登记进 PG `tiny_attempts`）；
-- **`session_id + generation`**：未来演进到“可休眠长活沙箱”时的工作区代次。
+## 三、为什么 `sandbox_id` 必须与 `runId` / `leaseVersion` / `approvalRequest.id` 彻底解耦？
 
-为什么要把 **`call_id`（审批单号）** 和 **`sandbox_id`（隔间号）** 死死拆开？看下面这张跨机审批的真实时间线一秒就通：
+`tiny-agent` 在数据模型里严格区分了 5 个身份字段：
 
-| 时间 | 这一步在干嘛？ | 谁在干活？ | 物理沙箱隔间 | 发生了什么？ |
-| :--- | :--- | :--- | :--- | :--- |
-| **10:00** | 第 1 步加载技能 `load_skill` | Worker A（房卡 1） | **无（省资源）** | 没碰文件，压根不启动沙箱 |
-| **10:01** | 第 2–3 步读代码、跑验证 | Worker A（房卡 1） | **`#101` 开启** | 首次碰文件，登记并拉起隔间 `#101` |
-| **10:02** | 第 4 步模型提议修改 `sum.js` | Worker A 退场 | **`#101` 立刻销毁** | 保存待审批提案 `call_id = R/4`，**立刻拆掉 `#101` 释放内存**，交回房卡等人类审批 |
-| **13:00** | 3 小时后用户点「批准修改」 | Worker B（房卡 2） | **`#104` 新建** | B 接过任务，核对 `R/4` 的路径和修改前后文本完全一致，在**全新隔间 `#104`** 里安全执行改码 |
-| **13:01** | 验证通过，输出最终回答 | Worker B 结束 | **`#104` 销毁** | 先关 `#104` 写回关闭时间，独立复核通过后提交终态 |
-
-一眼看懂了吧：**用户批准的是“把 `sum.js` 里的 `a - b` 改成 `a + b`”这件事（`call_id + 内容`），而不是批准“必须在上午 10 点那间早被拆掉的 101 号隔间里干”！** 如果当初不小心把 `sandbox_id` 塞进了审批 ID，3 小时后 Worker B 拿着新隔间 `#104` 就根本兑现不了用户的批准。
-
-### 真实运维 Case：如果 Worker 突然断电，怎么查出没关掉的“僵尸沙箱”？
-
-因为每次借出隔间都在 PG `tiny_attempts` 登记了 `sandbox_bound_at`，归还时写回 `sandbox_closed_at`；运维只要跑下面这一条 SQL，1 秒就能揪出所有“任务早就停了或换房卡了，隔间却还没确认归还”的漏网之鱼去精准清理：
-
-```sql title="src/infra/schema.sql · 一条 SQL 秒查崩溃遗留的孤儿沙箱"
-SELECT a.run_id, a.epoch, a.worker, a.sandbox_id, a.sandbox_bound_at
-  FROM tiny_attempts a
-  JOIN tiny_runs r ON r.id = a.run_id
- WHERE a.sandbox_id IS NOT NULL
-   AND a.sandbox_closed_at IS NULL            -- 借了隔间，但还没登记“已归还”
-   AND (r.status <> 'running' OR r.epoch <> a.epoch); -- 可任务早就不跑了，或已经换新人接管了！
-```
-
-## 四、传 200MB 视频为什么会炸内存？用「快递寄存柜」讲透资产指针
-
-搞定代码隔间后，来看第二个现实升级问题：今天你的 Agent 只处理几十 KB 的代码文件（`≤ 2 MiB`），明天产品经理说：**“我们要支持用户上传 200MB 的产品录屏视频和高清报错截图，让 AI 帮我剪辑找卡顿！”**
-
-### 先算一笔“新手直传”的惨痛账单
-
-如果按普通接口习惯，把 200MB 视频转成 Base64 塞进 JSON 发给 Control 后端：
-1. **网关瞬间 OOM 崩溃**：Base64 会让体积膨胀 33%，1 个请求就占 **266 MB** 内存；只要 4 个用户同时上传，1 GB 内存的 Control 节点当场死机；
-2. **每步快照复制出 4 GB 垃圾**：如果还像纯文本一样把视频塞进每一步的 OSS 检查点，一个任务跑 20 步就会把同一个 200MB 视频硬生生复制 20 份（**4 GB**），慢得像蜗牛、存储费直接炸穿。
-
-### 正解：像「快递寄存柜」一样用 Presigned URL + `asset_id` 资产指针
-
-沿用本系列“控制面永远轻量、大东西走对象存储”的同一套思想，只要改 4 步，Control 内存占用从 266MB 降回 **几百字节**：
-
-1. **① 领一张 5 分钟临时存件门票（Presigned URL）**：浏览器先问 Control *“我要传个 200MB 的 mp4”*；Control 不接视频本身，只在 PG 新建的 `tiny_assets` 表记一行 100 字节登记簿（记录 `asset_id`、文件哈希 `sha256`、大小、OSS 路径），然后签发一条 **5 分钟有效的 OSS 临时直传链接**返给浏览器；
-2. **② 浏览器绕开后端，直接把视频塞进 OSS 寄存柜**：浏览器拿着门票直接 `HTTP PUT` 把 200MB 视频流推进 OSS（`assets/sha256_3f8c9a12.mp4`），**一个字节都不经过 Control 内存**；
-3. **③ 提交任务只发 10 字节「取件码」**：传完后，浏览器给 Control 提交任务时只带一句轻飘飘的 `"attachments": ["asset_9a8f"]`；
-4. **④ 跑 20 步快照只抄取件码，全生命周期零拷贝**：无论任务跑 20 步存 20 份检查点，每份检查点依然只有十几 KB，**200MB 视频在 OSS 里永远只躺 1 份**（按 `sha256` 存在独立的 `assets/` 目录，跟 `state/` 下 1 小时回收一次的检查点 GC 井水不犯河水）。
-
-看一眼真实数据包有多轻：
-
-```json title="多模态演进 Case · 提交任务与每步检查点永远只传几十字节“取件码”"
-{
-  "task": "找出这段产品演示视频里的卡顿片段，并截出 3 张关键帧",
-  "attachments": ["asset_9a8f"],
-  "checkpointAssetRef": {
-    "id": "asset_9a8f",
-    "mime": "video/mp4",
-    "ossKey": "assets/sha256_3f8c9a12.mp4",
-    "size": 209715200
-  }
-}
-```
-
-### Worker 拿着取件码怎么给模型和工具用？分三路：
-
-- **看截图**：调模型前临时签一张短时效下载链接传 `image_url`，预算引擎按视觉块（Tile）折算成 Token；等对话拉长触发微压缩时，把前几轮看过的老图片替换成 `[image asset_9a8f omitted]`，省掉后面每轮重复付视觉 Token 费；
-- **看视频**：如果模型支持原生视频，由 Worker 流式注册给模型侧 File API；如果不支持，就在沙箱里用 `ffmpeg` 按需抽出关键帧图片和字幕文本喂给模型；
-- **剪出新视频**：工具剪完产出新文件 `clip.mp4`，回传到 OSS `assets/` 换一个新的取件码 `asset_b21c` 记进检查点，依然全程零拷贝。
-
-## 五、重型全栈工程演进：像“合上笔记本盖子”一样休眠 MicroVM
-
-最后一个现实场景：如果用户给的不是 2 MiB 小代码，而是一个 **500MB 的 Next.js 全栈工程**，光 `pnpm install` 装完 `node_modules` 就要 2 分钟，里面还跑着热更新开发服——难道每次等人工审批都要把隔间拆掉、3 小时后再重装 2 分钟依赖吗？
-
-当然不用！好消息是，**前面七篇搭好的 Control、PG 状态机、`epoch` 房卡和人工审批代码一行都不用改**，只需要把底层沙箱按三板斧升级：
-
-1. **可休眠微虚拟机（Pause / Resume MicroVM，如 Firecracker / E2B / Fly）**：
-   - 就像你**合上 MacBook 盖子休眠**——等人工审批或用户去吃午饭时，把整台虚拟机的内存和磁盘状态瞬间冻结存盘（**零 CPU 计费**）；3 小时后用户一点批准，几百毫秒掀盖原地热醒，连里面跑着的 `npm run dev` 进程都活蹦乱跳！
-2. **存算分离（挂持久化云盘）**：代码和 `node_modules` 存在独立持久化卷上；万一计算节点死机，新节点秒级挂回同一块盘，不用再花 2 分钟重装依赖；
-3. **远端沙箱池（Remote Sandbox Pool）**：沙箱运行在专门的沙箱集群里，Worker 只拿 `sandbox_id` 发远程命令——哪怕 Worker A 半路崩了换 Worker B 接管，B 照样连回同一台活沙箱接着干。
-
-### 轻量态 vs 重型生产态一张表看完
-
-| 演进维度 | 轻量纯文本 Agent（`tiny-agent` 当前） | 多模态与重型全栈 Agent（生产演进态） |
+| 身份字段 | 生成与存储位置 | 职责边界 |
 | :--- | :--- | :--- |
-| **文件上传** | 随 JSON 直接传（`≤ 2 MiB`） | **Presigned URL 浏览器直传 OSS**（不占 Control 内存） |
-| **PG 记录** | `project_files`（初始代码基线） | 新增 `tiny_assets` 寄存柜目录表（`id / sha256 / oss_key`） |
-| **每步快照** | 打包纯文本 `files`（压缩后 10–50 KB） | **只抄 `asset_id` 取件码**（大文件零拷贝、哈希去重） |
-| **上下文预算** | 纯文本分词计数 + 四级降载 | 视觉块 / 视频时长折算 Token + 旧图占位符卸载 |
-| **沙箱寿命** | 按需即用即毁（`envd` / Seatbelt / MicroVM） | **合盖休眠、秒级热醒（Pause / Resume）** + 云盘挂载 + 远端沙箱池 |
+| **`run_id`** | API Server 入队创建（`runs.id`） | 标识整轮任务与检查点链条，全生命周期不变 |
+| **`lease_version`** | PG `claimNextRun()` 每次认领递增（`runs.lease_version`） | 分布式写入栅栏令牌，由 `withLease()` 在每次提交前核验 |
+| **`call_id`** | `runAgentLoop()` 生成 `run_id/step` | 标识具体一步工具调用，绑定 `approval_request` 与 `tool-process` 去重 |
+| **`sandbox_id`** | Worker 生成随机 UUID，首次文件调用才写入 `run_leases.sandbox_id` | 仅标识这一次租约内按需创建的物理执行进程，带唯一索引防跨租约复用 |
+| **`session_id + generation`** | 未来远端长活沙箱扩展设计（ADR 0004） | 仅当跨轮复用远端沙箱池时追踪实例代次，不与单次 Run 的 `lease_version` 混淆 |
+
+看一条跨 Worker 审批任务的真实时间线，就能明白为什么 `sandbox_id` 不能写进审批 ID：
+
+| 步骤 | 执行者与租约 | 沙箱实例（`run_leases.sandbox_id`） | 发生的真实状态变化 |
+| :--- | :--- | :--- | :--- |
+| 第 1 步 `load_skill` | Worker A（`lease_version = 1`） | **`NULL`**（不创建） | 未触碰工作区文件，`createLeaseSandbox` 不触发绑定也不 fork 进程 |
+| 第 2–3 步 `read_file` / `check_js` | Worker A（`lease_version = 1`） | **`uuid-101` 绑定** | 首次 `execute()` 在 `withLease()` 内写入 `sandbox_id` 与 `sandbox_bound_at`，退出事务后 fork `tool-process` |
+| 第 4 步提议 `edit_file` | Worker A 退出 | **`uuid-101` 销毁** | 保存 `pendingToolCall`（`call_id = R/4`），先 `sandbox.close()` 写入 `sandbox_closed_at`，再将任务置 `waiting` 并释放租约 |
+| 3 小时后用户点击批准 | Worker B（`lease_version = 2`） | **`uuid-104` 新建** | B 核验 `approval_request` 的 `id/tool/path/before/after` 与 `R/4` 完全一致，在全新 `uuid-104` 中基于检查点文件副本执行修改 |
+| 第 5–6 步校验与结束 | Worker B 退出 | **`uuid-104` 销毁** | 先关闭 `uuid-104`，执行独立复核，通过后推进会话版本并提交终态 |
+
+而且在 [`src/sandbox/lease-sandbox.ts:24-26`](https://github.com/iamroylim/tiny-agent/blob/cfd04bc0cc1f4be0e529c23249027e76d45e0421/src/sandbox/lease-sandbox.ts#L24-L26) 里，`destroy()` 写回关闭时间时精确限定了三元组条件：
+
+```sql title="src/sandbox/lease-sandbox.ts:25-26 · 迟到的关闭回执只能更新它自己历史绑定的那一行"
+UPDATE run_leases SET sandbox_closed_at = clock_timestamp()
+ WHERE run_id = $1 AND lease_version = $2 AND sandbox_id = $3 AND sandbox_closed_at IS NULL
+```
+
+即便 Worker A 假死失去租约、Worker B 已经接管到 `lease_version = 2` 并启动了 `uuid-104`，A 迟到的清理回执也绝不会误把 B 的沙箱标为已关闭。运维排查异常崩溃遗留的未确认清理沙箱，也只需查一张表：
+
+```sql title="基于 run_leases 与 runs 联表审计崩溃遗留的未关闭沙箱"
+SELECT l.run_id, l.lease_version, l.worker, l.sandbox_id, l.sandbox_bound_at
+  FROM run_leases l
+  JOIN runs r ON r.id = l.run_id
+ WHERE l.sandbox_id IS NOT NULL
+   AND l.sandbox_closed_at IS NULL
+   AND (r.status <> 'running' OR r.lease_version <> l.lease_version);
+```
+
+## 四、独立防篡改验证：`verifyProjectState()` 如何拦住删测、弱测与虚假完成？
+
+代码在沙箱里跑完，还不代表改动真的正确。在 `project` 模式下，模型输出最终回答前，[`src/worker/worker.ts:448-484`](https://github.com/iamroylim/tiny-agent/blob/cfd04bc0cc1f4be0e529c23249027e76d45e0421/src/worker/worker.ts#L448-L484) 通过 `beforeFinish` 钩子触发 [`src/domains/project/verify.ts`](https://github.com/iamroylim/tiny-agent/blob/cfd04bc0cc1f4be0e529c23249027e76d45e0421/src/domains/project/verify.ts) 的 `verifyProjectState()`，专门封堵四类常见作弊或误判：
+
+1. **绕过模型工具上限全量扫描**：模型调 `run_project_check` 默认有 50/100 文件上限，但 `verifyProjectState()` 调用 `discoverProjectTargets(..., Infinity)` 检查全工作区测试与 TypeScript 文件；
+2. **拦截删除基线测试（L88–L93）**：只要初始工作区存在测试文件且候选工作区删除了其中任意一个，直接判定 `baseline_tests` 失败；
+3. **拦截改弱基线测试（L94–L126）**：若模型修改了已有基线测试文件，验证器构造 `baselineOverlay`（保留模型改过的源码，把修改过的测试文件恢复为 `initialFiles[path]`），在隔离沙箱里重跑原始基线测试，并单独校验修改后的测试文件仍能通过；
+4. **区分“行为验证通过”与“仅静态检查”**：只有可执行行为测试（`test`）或 `check_js` 断言实际通过，才标为 `status: 'passed'`；若验证失败，`publishable` 为 `false` 阻断 `sessions.head_run_id` 推进，并把失败输出包装成不可信反馈回灌给模型自主修复（最多 `maxProjectRepairs = 2` 轮）。
+
+## 五、生产演进架构（ADR 0002 / ADR 0004 扩展设计，非当前仓库内置代码）
+
+> **实现边界说明**：下面两节讨论的大文件直传资产表与可休眠 MicroVM 池属于基于 `ADR 0002` 与 `ADR 0004` 的**生产架构扩展方案**，尚未写入 `tiny-agent@cfd04bc` 源码；当前仓库聚焦 `≤ 2 MiB` 纯文本项目工作区与按次销毁沙箱。
+
+### 1. 多模态大文件（如 200MB 视频）：Presigned URL + 资产指针零拷贝
+
+如果把一个 **200MB 的视频文件**按纯文本工作区的思路塞进 JSON 请求体（Base64 编码后膨胀 33% 约 **266 MB**）并发给 API Server，再把二进制内容塞进每一步检查点，会立即触发两个硬故障：
+- **API Server 内存 OOM**：4 个并发上传请求即可打满 1 GB 内存；
+- **检查点存储放大 20 倍**：20 步任务会把同一个 200MB 视频重复打包 20 份（**4 GB**），每步检查点读写退化到秒级。
+
+沿着本系列“API Server 保持轻量、大对象走对象存储、数据库只存指针”的架构原则，扩展只需增加 4 步协议，且不改动 `runAgentLoop()` 核心状态机：
+
+1. **申请短时效预签名上传 URL**：客户端向 API Server 申报文件大小、MIME 与 `sha256`；API Server 在新增的资产元数据表中登记 `asset_id` 与目标路径 `assets/sha256_<digest>.mp4`，签发 5 分钟有效的对象存储 Presigned PUT URL；
+2. **客户端直传 S3 / OSS**：浏览器直接 `HTTP PUT` 上传 200MB 视频至对象存储，二进制流完全绕过 API Server 内存；
+3. **提交任务与检查点只保存指针**：`POST /runs` 仅携带 `"attachments": ["asset_9a8f"]`；每步 `checkpoints/<runId>/...json.gz` 也只存几十字节的指针对象，200MB 原始文件在 `assets/` 前缀下仅存 1 份，并与 `checkpoints/` 的垃圾回收策略解耦；
+4. **Worker 按需消费并压缩旧视觉上下文**：
+   - 图片类资产在调模型前签发短时效读取 URL，按视觉 Tile 计入上下文预算；触发微压缩时把历史轮次图片替换为占位符 `[image asset_9a8f omitted]`；
+   - 视频类资产支持原生模型 File API 注册，或在隔离沙箱内按需抽帧与提取字幕；工具产出的新剪辑文件回传至 `assets/` 并分配新 `asset_id` 记入检查点。
+
+### 2. 重型全栈项目（500MB 仓库 + `node_modules`）：可休眠 MicroVM 与存算分离
+
+当工作区包含上百 MB 依赖且启动一次 `pnpm install` 需 1–2 分钟时，每次等待人工审批都彻底销毁并重建环境会造成显著延迟。基于 ADR 0004 第 4 节的设计，在不改动 API Server、PostgreSQL 状态机、`lease_version` 与审批校验的前提下，只需升级底层沙箱供给层：
+
+| 演进维度 | 当前轻量实现（`tiny-agent@cfd04bc`） | 重型多模态 / 全栈生产演进（ADR 0002 / 0004） |
+| :--- | :--- | :--- |
+| **工作区上传** | JSON 传入 `files: ProjectFiles`（上限 200 文件 / 2 MiB） | Presigned URL 客户端直传 S3/OSS + PG 资产目录表 |
+| **检查点体积** | 压缩后通常 10–50 KB（内嵌纯文本源码） | 保持十几 KB，大二进制文件全部以 `asset_id` 指针引用 |
+| **沙箱生命周期** | 单次租约按需创建，审批/退出即销毁（`tool-process` / `bwrap` / `seatbelt` / `firecracker`） | **Pause / Resume 可休眠 MicroVM**：审批等待时冻结内存与磁盘快照（零空闲 CPU 费用），恢复时百毫秒热唤醒 |
+| **依赖持久化** | 每次检查物化到独立临时目录，退出删除 | **存算分离（Persistent Volume）**：仓库与 `node_modules` 挂独立云盘，节点故障秒级重新挂载 |
+| **跨 Worker 复用** | `sandbox_id` 严格绑定本机单次 `lease_version` | **远端沙箱池（Remote Sandbox Pool）**：PG 按 `session_id + generation` 仲裁所有权，Worker 切换后可重连同一实例，但发布权仍归 PG 租约校验 |
+
+## 六、本地验证命令
+
+```bash title="验证沙箱绑定解耦、OS 级隔离与 QuickJS 边界"
+npm run experiment -- sandbox-id  # 验证跨 Worker 审批换新 sandbox_id，且旧沙箱迟到关闭不影响新租约
+npm run experiment -- isolation   # 验证 Seatbelt / Bubblewrap 路径限制与退出回收
+npm run experiment -- sandbox     # 验证 QuickJS WASM 死循环中断、堆/栈上限与零宿主 API 桥接
+```
 
 ---
 
-至此，单 Agent 从大脑、记忆、网关到四肢（沙箱与大文件）已经全部武装完毕。收官的最后一篇，我们用最接地气的实战场景回答三个终极问题：**什么时候该派多个“子 Agent”同时干活？线上出 Bug 怎么在 30 秒内顺藤摸瓜？以及——怎么故意拔网线、杀进程，亲眼证明这套架构不是纸上谈兵？**
+单 Agent 的大脑、状态机、网关、记忆边界与隔离执行已经全部落位。收官的第 09 篇聚焦生产落地的最后三件事：**什么时候该派发只读子 Agent 并行查证？怎样依靠 14 张表透视、7 断点单步调试与 `SAVEPOINT` 观测隔离快速排障？以及如何用 20 项故障实验和不可变夹具编码评测验证整套系统？**

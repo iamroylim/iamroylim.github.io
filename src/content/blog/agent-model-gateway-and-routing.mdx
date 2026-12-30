@@ -1,6 +1,6 @@
 ---
-title: 06｜模型网关与路由降级：什么时候能切备用模型？超时、熔断与思考块怎么管？
-description: 「从零搭建工业级 Agent Runtime」第 06 篇：用白话故事与真实数据拆解 tiny-agent 模型网关——为什么不能报错就盲重试、429/503 切换与冷却熔断、128K 切 8K 重算、连接云端防内网攻击（SSRF）、三段式超时，以及推理模型“思考草稿”的五层处理闭环。
+title: 06｜模型网关：路由降级、冷却熔断、SSRF 校验与流式思考块
+description: 「从零搭建工业级 Agent Runtime」第 06 篇：精读 tiny-agent@cfd04bc 的 src/llm/{gateway,router,model,openai-stream,reasoning}.ts——拆解三套独立计数器、429/503 切换门禁与 RouteBreaker 冷却熔断、128K→8K 动态缩窗、TCP 拨号期 SSRF 拦截、三段超时、截断流计费与流式思考块五层隔离。
 pubDate: 2026-12-30T01:04:00+08:00
 category: 工程
 tags: [tiny-agent, 模型网关, 路由降级, 熔断, SSRF防护, 思考块]
@@ -12,45 +12,44 @@ seriesStage: 卷二 · 模型网关
 
 import ModelGatewayDemo from '../../components/demos/ModelGatewayDemo.astro';
 
+给单机脚本写模型调用时，常见做法是遇到任何 `fetch` 异常就等待几秒换备用模型重试。但把这种逻辑放进可修改代码、带实时流式输出与预算约束的生产 Agent Runtime，会直接引发四类故障：
 
-> **30 秒人话导读**
-> 你可以把**模型网关（Model Gateway）**想象成一家**「多路备援的外卖总台」**：
-> - 主餐厅爆单拒接（`429` 限流 / `503` 过载）且**还没起锅**，总台可以果断转单给备用餐厅；
-> - 如果菜已经端上桌一半（`HTTP 200` 已经给用户吐了一半字），哪怕中途断线也**绝对不能换另一家厨师接着炒半盘拼在一起**；
-> - 既然要连外部云端模型，总台必须自带**安全门卫（防内网渗透）**、**三把秒表（防干等卡死）**，还要把现在推理模型吐出的**「思考草稿」和「正式回答」分两个盘子上**。
+1. **流式输出拼接损坏**：主模型已经返回 `HTTP 200` 并向前端推送了半段正文，中途断流后再切备用模型继续输出，前端会把两个模型的半截回复拼在一起，甚至拼出损坏的工具参数 JSON；
+2. **掩盖配置错误并放大限流**：`HTTP 400 / 401 / 403` 是参数或密钥错误，切换备用模型无法修复；主模型已返回 `429` 和 `Retry-After` 时若不冷却跳过，后续并发请求会持续冲击上游限流池；
+3. **跨窗口切换直接超限**：主模型支持 `128K`，备用模型只有 `8K`；直接把同一份请求体转发过去会被上游直接拒绝；
+4. **云端出站安全风险与连接卡死**：允许配置远程 HTTPS 端点时，如果只在发请求前检查域名字符串而不拦截建连期 DNS 解析，会遭遇 DNS 重绑定 SSRF；只设单一长超时则会让半开连接长时间占用 Worker 槽位。
 
-很多同学写第一个 Agent 时，调用大模型的代码往往很随性：*“只要 `fetch` 报错，就等 2 秒换备用模型重试，最多试 5 次。”*
+这一篇精读 [`tiny-agent@cfd04bc`](https://github.com/iamroylim/tiny-agent/tree/cfd04bc0cc1f4be0e529c23249027e76d45e0421) 的 `src/llm/` 全部 5 个核心文件：
 
-放进聊天玩具里可能凑合能跑，但在能改代码、带实时打字机的生产 Agent 里，这种“报错就重试”会瞬间惹出四类让人抓狂的事故：
+| 顺序 | 真实文件 | 代码量 | 核心职责 |
+| :--- | :--- | ---: | :--- |
+| **1** | [`src/llm/gateway.ts`](https://github.com/iamroylim/tiny-agent/blob/cfd04bc0cc1f4be0e529c23249027e76d45e0421/src/llm/gateway.ts) | 377 行 | `createModelCaller()`、`pinnedHttpsFetch()` SSRF 校验、`targetPolicy()` 动态缩窗、`parallel_tool_calls: false` 与截断流计费 |
+| **2** | [`src/llm/router.ts`](https://github.com/iamroylim/tiny-agent/blob/cfd04bc0cc1f4be0e529c23249027e76d45e0421/src/llm/router.ts) | 280 行 | `resolveModelRoute()`、`createModelRouter()`、`RouteBreaker`、`parseRetryAfter()`、`NoAvailableRouteError`、`RouteCoolingError` |
+| **3** | [`src/llm/model.ts`](https://github.com/iamroylim/tiny-agent/blob/cfd04bc0cc1f4be0e529c23249027e76d45e0421/src/llm/model.ts) | 483 行 | `resolveTimeouts()` 三段超时、`requestModel()` 报文采样、`ollama()` / `readOllamaStream()`、`mockModel` |
+| **4** | [`src/llm/openai-stream.ts`](https://github.com/iamroylim/tiny-agent/blob/cfd04bc0cc1f4be0e529c23249027e76d45e0421/src/llm/openai-stream.ts) | 267 行 | `readOpenAIStream()` 多行 SSE 解析、流式 UTF-8 校验、`cached_tokens` / `reasoning_tokens` 提取与截断流尾帧计费 |
+| **5** | [`src/llm/reasoning.ts`](https://github.com/iamroylim/tiny-agent/blob/cfd04bc0cc1f4be0e529c23249027e76d45e0421/src/llm/reasoning.ts) | 170 行 | `createThinkSplitter()` 流式状态机、`buildReasoningBlock()`、`utf8Delta()` 与 `stripMessageReasoning()` |
 
-1. **前端拼出“缝合怪”回复**：主模型返回 `HTTP 200` 已经给浏览器吐了半句话，突然网络闪断；如果网关悄悄切去备用模型继续吐，页面上就会把两个不同模型的半截话拼成一段胡言乱语，甚至拼出残缺的工具 JSON；
-2. **越忙越撞墙，还掩盖真 Bug**：`HTTP 401`（API Key 填错）或 `400`（参数写错）换十个备用模型也治不好；而主模型已经明确返回 `429`（“我限流了，15 秒后再来”），如果后面每一步还傻傻去敲它的门，只会把限流池彻底打爆；
-3. **大窗口切小窗口直接炸掉**：主模型能吞 `128K` 字，备用模型只能吞 `8K` 字；不重新裁剪直接把 10 万字请求转发过去，备用模型当场报错拒收；
-4. **连云端 API 时被黑客绕进内网**：一旦允许配置远程模型地址，如果只检查域名字符串，攻击者能用“DNS 变脸”骗你的服务器去请求公司内网数据库或云主机密钥接口（这就是下面要讲的 **SSRF**）。
+*(上方封面下的 6 步步进器拆出了 6 段核心网关与路由源码；正文按计数器边界 → 路由与熔断 → 跨窗口重编 → 出站防护与超时 → 流式解析与思考块的顺序展开。)*
 
-这篇我们顺着 `tiny-agent` 的真实实现（`src/llm/` 目录与 [ADR 0005](https://github.com/iamroylim/tiny-agent/blob/main/docs/decisions/0005-model-gateway.md)），把模型网关的每道防线用大白话和真实数据讲透。
+![模型网关：三套独立计数器、429/503 切换门禁、冷却熔断与跨窗口重编流程](/images/series/06-model-gateway-fallback.svg)
 
-![模型网关：三重计数、429/503 切换门禁与跨窗口降级重算流程](/images/series/06-model-gateway-fallback.svg)
+## 一、先分清三套独立计数器：`lease_version`、`stepsUsed`、`tryNumber`
 
-## 一、先分清三个编号：为什么切备用模型不会把步数和审批搞乱？
+理解模型网关之前，必须先把系统里三个不同维度的序号彻底分开：
 
-很多新手一听“重试/切换”，就会担心：*“切一次备用模型，会不会多扣我 1 次最大步数预算？会不会把房卡锁搞乱？”*
-
-不会。因为网关把**三个编号彻底拆开了**——用「点外卖」类比一秒就懂：
-
-| 编号 | 外卖类比 | 谁来递增 | 切备用模型时会变吗？ |
+| 计数器 | 存储与代码位置 | 谁来递增 | 发生备用模型切换时会变吗？ |
 | :--- | :--- | :--- | :--- |
-| **`epoch`** | **第几个骑手接了这单**（房卡代次） | PostgreSQL 抢单锁 | **不变**（还是同一个 Worker 在跑） |
-| **`step`** | **第几道菜**（Agent 第几步逻辑思考） | `runLoop` 核心循环 | **不变**（换厨房做还是同一道菜，只扣 1 步预算） |
-| **`attempt`** | **这道菜问了第几家厨房**（第几次真实发 HTTP） | 模型网关 | **递增 `1 → 2`** |
+| **`lease_version`** | PG `runs.lease_version` & `run_leases.lease_version` | `claimNextRun()` 每次为 Worker 发放新租约时 `+1` | **不变**（仍属于当前同一条 Worker 租约） |
+| **`stepsUsed`** | 检查点 `loopState.stepsUsed` / PG `runs.steps_used` / `model_calls.step` | `runAgentLoop()` 每开启一个新逻辑决策步时 `+1` | **不变**（切备用仍算同一逻辑步，不重复扣 `maxSteps`） |
+| **`tryNumber` (`routeTry`)** | PG `model_calls.route_tries[].tryNumber`（流式与调试帧传 `routeTry`） | `createModelRouter()` 每尝试一个候选模型时 `+1` | **递增 `1 → 2`**（单步最多发起 2 次真实 HTTP 请求） |
 
-同时立了一条铁规矩：**切备用模型只是一次底层换人问话，绝不给任务续租、绝不放宽人工审批、绝不清零防死循环计数器。**
+由此确立一条严格边界：**切换备用模型只发生在单步模型网关内部，绝不延长 PG 租约、绝不放宽工具审批条件、也绝不清空 `detectStall()` 与 `toolCallSignature()` 的死循环检测记录。**
 
-## 二、路由表怎么配？为什么一入队就必须“拍快照冻结”？
+## 二、命名路由配置与入队冻结：`resolveModelRoute()`
 
-在 `tiny-agent` 里，运维可以通过环境变量 `TINY_ROUTES` 给一串备用模型起一个套餐名（比如 `route:code`），把每个模型**能不能调工具、窗口多大、用什么分词器、要不要开启思考**都写清楚：
+部署方可以通过环境变量 `TINY_ROUTES` 声明命名路由（调用时传 `TINY_MODEL=route:code`），每个候选最多 4 个且名称不能重复（`src/llm/router.ts:5-16`）：
 
-```json title="TINY_ROUTES 真实配置示例 · 声明能力、窗口大小与思考策略"
+```json title="TINY_ROUTES 配置示例 · 声明能力、上下文窗口、分词器与思考参数"
 {
   "code": [
     { "model": "text-only-fast", "tools": false, "contextWindow": 32768 },
@@ -60,96 +59,68 @@ import ModelGatewayDemo from '../../components/demos/ModelGatewayDemo.astro';
 }
 ```
 
-*(小坑提醒：代码里只认 `openai:` 前缀；不带 `openai:` 的名字一律原样发给本机 Ollama。千万别自己多写 `ollama:qwen-backup`，不然 Ollama 会直接报 404 找不到模型。)*
+注意两条容易踩坑的配置规则：
+1. **协议前缀约定**：只有以 `openai:` 开头的候选走 OpenAI 兼容端点；不带 `openai:` 的模型名一律原样发给 Ollama（不要自行加 `ollama:` 前缀）。路由列表内禁止填 `mock`、空 `openai:` 或嵌套 `route:`。
+2. **仅 API Server 读取目录，入队即冻结**：`submitRun()` 调用 `resolveModelRoute(model, true)` 校验至少存在 1 个 `tools: true` 的候选，并把解析后的有序列表写入 `runs.frozen_inputs.route`。之后即使运维修改了环境变量，正在运行或等待审批的旧任务仍沿用入队时冻结的候选顺序；若路由无效或缺少工具能力，接口直接返回 `503`（`NoAvailableRouteError`），不占排队槽位也不扣步数。
 
-这里有两条对稳定性极关键的规矩：
+## 三、切换门禁与进程级冷却熔断：`createModelRouter()` 与 `RouteBreaker`
 
-1. **入队那一秒就写死进数据库**：Control 收到 `model = "route:code"` 后，立刻把上面这套名单复制写进 `tiny_runs.context.route`。这样就算半小时后运维发版改了环境变量，正在跑或等审批的旧任务也不会突然变脸；
-2. **先筛能力、再跳过冷却、单步最多发 2 次 HTTP**：
-   - 上面第 0 号候选 `text-only-fast` 标了 `tools: false`（不会调工具），代码任务直接跳过它，**0 次网络请求**；
-   - 剩下的候选里，每一步最多真实发起 **2 次** HTTP 请求（主模型 1 次 + 最多切 1 次备用），绝不搞 5 轮 10 轮死循环重试拖垮服务。
+### 1. 严格的切换白名单：什么能切，什么必须立刻停止？
 
-## 三、什么时候能切备用？什么是冷却熔断（`RouteBreaker`）？
-
-先看一张最实用的**「能切 vs 严禁切」红绿灯表**，看完你就彻底明白网关为什么这么克制：
-
-| 主模型返回了什么？ | 能不能切备用？ | 一句话白话原因 |
+| 首次尝试的结果 | 是否允许切下一候选 | 原因与代码依据（`src/llm/router.ts:258-268`） |
 | :--- | :--- | :--- |
-| **`HTTP 429`（被限流）或 `503`（服务忙）** | **🟢 可以切（最多 1 次）** | 对方直接摆手“我太忙了，没开工”，还没给前端吐一个字，换备用最安全 |
-| **已经在冷却期（刚限流过）** | **🟡 直接跳过，不发请求** | 刚才被拒过就别再凑上去撞墙；如果全员都在冷却，立刻报错快速失败 |
-| **`HTTP 400 / 401 / 403 / 500` 或 3xx 跳转** | **🔴 严禁切，立刻报错** | 参数写错、Key 过期、没权限或服务端崩了，必须立刻暴露修 Bug |
-| **网络超时 / 断网 / 任务被取消 / 失租** | **🔴 严禁切，立刻停手** | 你根本不知道远端模型是不是已经扣了钱或写了一半，盲重试风险太大 |
-| **`HTTP 200` 吐了一半字断流 / JSON 残缺** | **🔴 严禁切，立刻报错** | 浏览器已经显示了前半句话，换模型接着吐必成乱码，更绝不执行半条工具指令 |
+| **`HTTP 429` 或 `HTTP 503`** | **允许（单步总 HTTP ≤ 2）** | 上游明确拒绝服务且尚未产生任何可消费输出 |
+| **发网前二次核冷命中 `RouteCoolingError`** | **允许跳过（不耗 HTTP 次数与 `RunBudget` 槽位）** | 上下文编译期间该候选刚被同进程其他任务标记冷却 |
+| **所有剩余候选都在冷却期** | **立刻抛出 `RouteCoolingError(retryAfterMs)`** | 0 次网络请求快速失败，避免持续轰炸限流上游 |
+| **`HTTP 400 / 401 / 403 / 500` 或 3xx 跳转** | **严禁切换，立刻抛错** | 参数错误、鉴权失效、权限不足或服务端故障必须显式暴露 |
+| **网络超时 / 断网 / 用户取消 / 失租** | **严禁切换，立刻停止** | 无法判定远端是否已受理或执行权已转移 |
+| **`HTTP 200` 吐流中断 / `length` 截断 / 非法 JSON** | **严禁切换，立刻抛错** | 绝不拼接两个模型的半截输出，绝不放行残缺工具参数 |
 
-### 冷却熔断（`RouteBreaker`）是怎么防“雪崩轰炸”的？
+### 2. `RouteBreaker` 的三项防雪崩细节（`src/llm/router.ts:104-166`）
 
-想象一个真实场景：你的主模型每分钟只让调 10 次，现在第 4 步撞上了 `429 Too Many Requests`，对方响应头还贴了一张纸条：`Retry-After: 15`（“请 15 秒后再来”）。
+同一 Worker 进程内的主任务与子 Agent 共享同一个 `RouteBreaker` 实例（`src/worker/worker.ts:498`）：
+- **标准 `Retry-After` 解析 + 无头指数退避**：`parseRetryAfter()` 支持 RFC 9110 整数秒与三种 UTC HTTP-date 格式，冷却时长上限 `maxCooldownMs = 120_000 ms`；若上游未返回 `Retry-After`，连续触发 `threshold = 2` 次 429/503 后启动指数退避（基数 `30_000 ms × 2^(n-2)`，叠加 `±15%` 抖动防同步惊群）。
+- **发网前二次核冷 + 0 槽位保护**：在 `createModelRouter()` 的 `send()` 闭包里（L237–L243），必须先检查 `cooldownRemaining(model)` 确认未冷却，**之后才调用 `hooks.onRequest()` 预占 `RunBudget` 槽位并递增 `httpTries`**。这样即使两个并发任务几乎同时选中同一候选，后者在编译完上下文准备发包时发现已被冷却，不会浪费一次调用预算也不会发无效 HTTP。
+- **单调 `version` 防止慢成功误擦新冷却**：每次 `recordBusy()` 都递增 `version`。假设请求 A 在 `version=1` 时发出，期间请求 B 撞上 429 把状态更新到 `version=2` 并挂上 15 秒冷却；随后慢返回的请求 A 拿到 `200 OK` 调用 `recordSuccess(model, 1)`，因 `1 !== 2` 直接忽略，保留最新冷却状态。
 
-如果没有熔断器，第 5 步、第 6 步、旁边并发的另外 5 个任务还是会继续狂敲主模型的门——每次都要等 200ms 拿个 429 回来再切备用，既慢又容易被封号。
-
-`tiny-agent` 在每个 Worker 进程里维护了一个共享的**冷却小本本 `RouteBreaker`**（主 Agent 和派出去的子 Agent 共用同一本）：
-
-1. **听懂“请稍后再来”**：只要收到 `Retry-After`（不管是写着秒数 `15` 还是 UTC 时间点），立刻把该模型拉进冷却名单（封顶 120 秒）；如果对方没给这个头，连续撞 `2` 次 429/503 也会自动冷静 30 秒起（带 ±15% 随机抖动，防止几十个请求同一毫秒同时冲回去）；
-2. **发请求前再瞄一眼小本本**：因为在编译上下文和写数据库的那几十毫秒里，旁边并发的另一个任务可能刚刚撞了 429；真正发 `fetch` 前再查一次，冷却中就直接跳过；
-3. **防止“旧成功误擦新冷却”的小技巧（单调版本号 `version`）**：
-   - 假设并发任务 A 在 `10:00:00` 发出请求（当时还没冷却，记下版本号 `v=1`）；
-   - `10:00:01` 任务 B 撞上 429，把主模型拉进冷却，版本号翻成 `v=2`；
-   - `10:00:02` 任务 A 那笔老请求居然慢悠悠返回了 `200 OK`！如果没有版本号比对，A 就会以为“哦，主模型恢复正常了”，顺手把 B 刚挂上的冷却牌摘掉！
-   - 有了 `version` 后，A 回报成功时发现 `1 !== 2`，直接忽略，**绝不误删新冷却**。
-
-核心路由逻辑浓缩后只有不到 25 行（`src/llm/router.ts`）：
-
-```ts title="src/llm/router.ts · 最多 2 次尝试 + 发前核冷 + version 防误擦"
-while (httpAttempts < 2) {
-  const remaining = pool.filter(c => !tried.has(c.model))
-  const pick = breaker ? breaker.select(remaining, 1) : { selected: [remaining[0]] }
-  if (!pick.selected.length) throw new RouteCoolingError(minPoolCooldown()) // 全员冷却直接快速失败
-
-  const { model } = pick.selected[0]
-  tried.add(model)
-  let observedVersion = breaker?.snapshot(model)
-  const send: typeof fetch = async (url, init) => {
-    const cooling = breaker?.cooldownRemaining(model) ?? 0
-    if (cooling > 0) throw new RouteCoolingError(cooling)                   // 真正发网前二次核冷
-    observedVersion = breaker?.snapshot(model)
-    httpAttempts++
-    const res = await request(url, init)
-    if (res.status === 429 || res.status === 503) retryAfterHeader = res.headers.get('retry-after')
-    if (!res.ok) void res.body?.cancel().catch(() => {})                    // 及时关掉失败响应体防连接泄漏
-    return res
-  }
-  try {
-    const decision = await adapter(model, signal, send)(context)
-    breaker?.recordSuccess(model, observedVersion)                          // 版本没变才解除冷却
-    return decision
-  } catch (error) {
-    const busy = entry.http === 429 || entry.http === 503
-    if (busy) breaker?.recordBusy(model, parseRetryAfter(retryAfterHeader, breaker.now()))
-    if (signal.aborted || (!busy && !(error instanceof RouteCoolingError)) || httpAttempts >= 2) throw error
-  }
-}
+```ts title="src/llm/router.ts:236-268 · 发前核冷、预占预算与 429/503 切换门禁"
+      const send: typeof fetch = async (url, init) => {
+        const cooling = hooks.breaker?.cooldownRemaining(model) ?? 0
+        if (cooling > 0) throw new RouteCoolingError(cooling)
+        signal.throwIfAborted()
+        // Reserve only requests that passed the last cooldown check.
+        await hooks.onRequest?.()
+        observedVersion = hooks.breaker?.snapshot(model)
+        httpTries++
+        const res = await request(url, init)
+        if (res.redirected) throw new Error('Model endpoint redirected.')
+        entry.http = res.status
+        if (res.status === 429 || res.status === 503) retryAfterHeader = res.headers.get('retry-after')
+        if (!res.ok) void res.body?.cancel().catch(() => {})
+        return res
+      }
+      // ... adapter(model, signal, send)(context) 与 catch：
+      const busy = entry.http === 429 || entry.http === 503
+      if (signal.aborted || (!busy && !cooledBeforeSend) || httpTries >= 2) throw error
 ```
+
+下面的交互演示支持切换 6 种线上故障，逐步观察门禁裁决、冷却跳过、128K→8K 重编以及 `model_calls` 账单写入：
 
 <ModelGatewayDemo />
 
-## 四、128K 主模型切 8K 备用模型，为什么不会直接撑爆？
+## 四、128K 切 8K 动态缩窗：`targetPolicy()` 与 `model_calls` 真实记录
 
-这里正好把第 04、05 篇埋下的设计串成一条线：
-- **第 04 篇**：OSS 快照存的是“还没翻译给任何模型看的原始工具记录 `turns[]`”，而不是写死的 OpenAI `messages[]`；
-- **第 05 篇**：每次问模型前，现按目标模型窗口算账裁剪。
+第 04 篇保存了协议无关的 `toolHistory`，第 05 篇让 `buildModelInput()` 按 `profile` 指纹管理摘要缓存。当主候选 `openai:gpt-primary`（128K / `o200k_base`）返回 `429` 或 `503`，路由器切换到 `qwen-backup`（8K / `maxOutputTokens: 1024` / `cl100k_base`）时，`targetPolicy()`（`src/llm/gateway.ts:181-193`）会实时收窄上下文策略：
 
-所以当第 4 步 `openai:gpt-primary`（`128K` / OpenAI 协议）返回 `429` 或 `503`，网关切到 `qwen-backup`（`8K` / Ollama 协议）时，**绝对不是把刚才那包 5 万字 JSON 原封不动重发一遍**，而是当场走完四步重算：
+1. `window = Math.min(128000, 8192) = 8192`（检测到 `smaller === true`）；
+2. `outputReserve = Math.min(16384, 1024, floor(8192 / 4)) = 1024`；
+3. `safetyMargin = Math.min(2048, floor(8192 / 12)) = 682`；
+4. `free = 8192 - 1024 - 682 = 6486`；同步把 `keepRecentTokens` 压到 `3243`、`summaryTokens` 压到 `1081`，切换分词器为 `cl100k_base`；
+5. 因为新 `profile` 与旧缓存不同，`buildModelInput()` 自动丢弃 128K 旧摘要，从完整 `conversationHistory` + `toolHistory` 重新按 Ollama 协议编译。
 
-1. **缩小预算尺**：自动把安全余量收窄到 `Math.min(2048, Math.floor(8192 / 12)) = 682`，输入上限从 `109,568` 自动压到 `8,192 - 1,024 - 682 = 6,486` Tokens；
-2. **换分词器**：从 `o200k_base` 切换成 `cl100k_base` 重新计字；
-3. **换协议 + 重新裁剪摘要**：把原始 `turns[]` 改译成 Ollama 格式，并按 8K 红线重新执行第 05 篇的四级降载；
-4. **独立记账**：把最终发给备用模型的真实输入和账单落进 PostgreSQL `tiny_dispatches`。
+每次尝试的开始与结束都会经 `withLease()` 写入 PG `model_calls.route_tries`（先写 `started`、结束后回填状态与耗时，确保进程在请求中途崩溃也能留下未决尝试记录）：
 
-### 真实数据 Case：PG `tiny_dispatches` 里的一行完整对账单
-
-故障过去后，你在数据库里查这一步，每一跳花了多少毫秒、为什么切、省了多少缓存、思考花了多少 Token 全都清清楚楚：
-
-```json title="真实数据 Case · PG tiny_dispatches（含 429 降级、Prompt Cache 命中与思考 Token）"
+```json title="PG model_calls 真实行字段示例（第 4 步 429 切换至 8K 备用并命中 Prompt Cache）"
 {
   "run_id": "8b3c1f20-4d1e-4a7b-9c2a-91f0a6d4c3e2",
   "step": 4,
@@ -158,11 +129,12 @@ while (httpAttempts < 2) {
   "output_tokens": 676,
   "cached_tokens": 2860,
   "reasoning_tokens": 512,
-  "routes": [
-    { "model": "openai:gpt-primary", "provider": "openai", "attempt": 1, "outcome": "busy", "http": 429, "ms": 218, "retryAfterMs": 15000 },
-    { "model": "qwen-backup", "provider": "ollama", "attempt": 2, "outcome": "ok", "http": 200, "ms": 1890 }
+  "route_tries": [
+    { "model": "openai:gpt-primary", "provider": "openai", "tryNumber": 1, "outcome": "busy", "http": 429, "ms": 218, "retryAfterMs": 15000 },
+    { "model": "qwen-backup", "provider": "ollama", "tryNumber": 2, "outcome": "ok", "http": 200, "ms": 1890 }
   ],
-  "context_report": {
+  "budget_report": {
+    "protocol": "ollama",
     "tokenizer": "cl100k_base",
     "window": 8192,
     "limit": 6486,
@@ -172,122 +144,59 @@ while (httpAttempts < 2) {
 }
 ```
 
-*(到了第 5 步，因为主模型还在刚才 15 秒的 `Retry-After` 冷静期内，网关压根不发请求，直接在 `routes` 里记一笔 `"skipped": ["openai:gpt-primary"]` 就直奔备用模型。同时，`cached_tokens`（提取自 `prompt_tokens_details.cached_tokens` / `cache_read_input_tokens`）和 `reasoning_tokens`（提取自 `completion_tokens_details.reasoning_tokens`）会一路透传到前端透视页，直观算出缓存命中率，比如上面 `2860 / 4120 ≈ 69.4%`。)*
+到了第 5 步，由于 `openai:gpt-primary` 仍在 15 秒冷却期内，`RouteBreaker.select()` 直接 0 请求跳过它，并在 `route_tries[0]` 里记录 `"skipped": ["openai:gpt-primary"]`。
 
-## 五、连云端 API 必补的两道底座防线：防内网渗透（SSRF）与三把超时尺
+## 五、云端出站防护、三段超时与流式截断计费
 
-很多团队只在自己电脑调通了 OpenAI API，一部署到云服务器就踩两个坑：**安全漏洞**和**慢请求卡死**。
+### 1. 出站 SSRF 与 DNS 重绑定防护（`src/llm/gateway.ts:47-179`）
 
-### 1. 什么是 SSRF 和 DNS 重绑定？网关怎么防住？
+- **默认只许连本机回环**：`resolveModelBase()` 把 `localhost` 规范化为 `127.0.0.1`；连远程云端 API 必须同时满足：主机名列入环境变量 `TINY_LLM_ALLOW_HOSTS`、协议强制 `https:`、URL 不含账密/查询串/锚点、且主机名本身不是私有或保留 IP。`OPENAI_API_KEY` 仅放入请求头，不写入 `wire` 调试帧也不发给 Ollama。
+- **在 TCP 拨号瞬间核查全部解析 IP**：如果先单独调 `dns.lookup` 再调普通 `fetch`，短 TTL 域名可以在两次解析之间把公网 IP 换成 `127.0.0.1` 或云元数据地址 `169.254.169.254`（DNS Rebinding）。`pinnedHttpsFetch()` 直接使用独立连接池 `validatedHttpsAgent`，通过 `httpsRequest` 的 `lookup` 回调拦截本次建连解析出的全部 IPv4/IPv6 地址，任意一条命中私有、回环、链路本地、CGNAT 或组播段即立刻断开。
+- **封堵跳转与压缩炸弹**：同时设置 `redirect: 'error'`（收到 3xx 立刻销毁响应流）与 `accept-encoding: identity`（拒绝非 `identity` 压缩响应，防止高压缩比响应绕过 `1 MiB` 流式响应上限）。
 
-先用一句生活化的话听懂这两个高频安全词：
-- **SSRF（服务端请求伪造）**：如果你的系统允许改模型 URL，坏人把它改成 `http://169.254.169.254/...`（云主机内部存临时密钥的地址）或公司内网数据库地址，你的服务器就会傻傻替坏人把内网机密读出来；
-- **DNS 重绑定（DNS Rebinding）**：更狡猾的坏人自己买个正规域名 `evil.com`。你的程序**检查域名时**，它解析出一个正常公网 IP 骗过门卫；半秒后你的程序**真正建立网络连接时**，它瞬间把解析结果偷偷改成 `127.0.0.1` 或内网 IP，直接溜进公司金库！
+### 2. 三段独立超时（`src/llm/model.ts:32-62`）
 
-`tiny-agent` 的解法非常干脆（`src/llm/gateway.ts`）：
+| 超时阶段 | 环境变量 | 默认值 | 触发条件与行为 |
+| :--- | :--- | ---: | :--- |
+| **首字超时（TTFT）** | `TINY_LLM_TTFT_MS` | `30_000` ms | 发起请求后 30 秒内未收到首个非空字节分片即中止（在写完 `wire` 请求帧后才开始计时） |
+| **流式空闲超时（Idle）** | `TINY_LLM_IDLE_MS` | `15_000` ms | 收到首个非空分片后，每次有新分片到达即调用 `touch()` 重置 15 秒倒计时；流卡住超 15 秒立即中止 |
+| **整步总截止（Total）** | `TINY_LLM_TIMEOUT_MS` | `300_000` ms | 覆盖单步内全部路由尝试的总硬上限，并与父任务取消信号及 `RunBudget` 墙钟信号组合 |
 
-1. **默认锁死本机，白名单才放行云端**：默认只许连 `127.0.0.1`（连 `localhost` 都会先转成 `127.0.0.1` 防本地 hosts 被篡改）；真要连 OpenRouter、阿里云百炼等云端 API，必须显式把域名填进 **`TINY_LLM_ALLOW_HOSTS`**，且**强制 HTTPS**、禁止 URL 里带账密；
-2. **密钥最小化**：`OPENAI_API_KEY` 只通过请求头发给 OpenAI 兼容端点，**绝不写进调试抓包 `wire`，也绝不发给 Ollama**；
-3. **在 TCP 真正拨号那一刻查真实 IP（封杀 DNS 重绑定）**：用独立连接池 `validatedHttpsAgent`，直接拦截 Node 底层 `https.request` 的 **`lookup` 回调**——就在建立网络连接的那一毫秒，把解析出来的全部 IPv4 / IPv6 逐个过筛，只要任意一条沾上私网、本机回环或云元数据等保留地址，当场掐断拒连！同时强制禁用 3xx 跳转（防止跳去内网）并传 `Accept-Encoding: identity`（防止解压炸弹绕过 1 MiB 体积限制）。
+### 3. 统一协议校验、`parallel_tool_calls: false` 与截断流尾帧计费
 
-```ts title="src/llm/gateway.ts · pinnedHttpsFetch() 在 TCP 拨号瞬间核查真实 IP"
-const validatedHttpsAgent = new HttpsAgent({ keepAlive: true, maxSockets: 64 })
+`src/llm/gateway.ts:306` 显式向 OpenAI 兼容接口发送 `parallel_tool_calls: false`（工具调用 Zod 约束 `max(1)`），把单步审批与崩溃恢复的状态空间收敛为单一 `pendingToolCall`；整包流式响应上限 `1 MiB`、正文上限 `256 KiB`、工具参数上限 `16 KiB` 且必须是合法 JSON 对象。
 
-const req = httpsRequest(target, {
-  method: init?.method ?? 'GET',
-  headers: { ...headers, 'accept-encoding': 'identity' },
-  agent: validatedHttpsAgent,
-  lookup(hostname, options, cb) {
-    lookupFn(hostname, { ...options, all: true }, (err, addresses) => {
-      if (err) return cb(err, '', 4)
-      if (!addresses.length || addresses.some(a => isPrivateOrReservedIp(a.address))) {
-        return cb(new Error('Remote model endpoint resolved to a private or link-local IP address.'), '', 4)
-      }
-      cb(null, addresses[0].address, addresses[0].family)
-    })
-  },
-}, handleResponse)
+在流式解析层面，`src/llm/openai-stream.ts` 与 `src/llm/model.ts` 处理了三个容易被忽略的线上边界：
+- **跨分片换行与严格 UTF-8**：`events()` 处理 `\r` 与 `\n` 落在相邻分片的边界以及多行 `data:` 拼接；`modelTextChunks()` 用 `new TextDecoder('utf-8', { fatal: true })` 保证多字节汉字跨 chunk 不断裂、非法字节流立刻报错。
+- **截断流与超长工具调用仍准确计费**：OpenAI 兼容接口的 `usage`（含 `prompt_tokens_details.cached_tokens` / `cache_read_input_tokens` 与 `completion_tokens_details.reasoning_tokens`）通常在 `finish_reason` 之后的最后一个帧里送达。`readOpenAIStream()`（L186–L234）在任何 schema/错误判断之前先提取有效 `usage`；当遇到 `finish_reason === 'length' | 'content_filter'` 或工具参数超 `16 KiB` 时，先记录 `deferredError` 并继续读完剩余尾帧，在 `finally` 里通过 `reportFailureUsage()` 把已产生的真实 Token 记入 `RunBudget` 与 `model_calls`，然后再向上抛出错误拒收残缺输出（Ollama NDJSON 流的 `readOllamaStream()` 亦采用同一机制）。
+
+## 六、推理模型思考块五层隔离闭环（`src/llm/reasoning.ts`）
+
+对于输出内部推理过程的模型（如 DeepSeek-R1、Qwen3、OpenAI o 系列 / GPT-5），核心工程原则是**把思考过程与最终正文从解析、推送、存储、上下文回传到计费全链路分流**：
+
+1. **存储层隔离**：思考内容统一封装为 `ReasoningBlock = { text, provider?, model?, signature?, redacted? }`（`src/llm/reasoning.ts:3-9`），只存入对象存储检查点的 `ToolExecution.reasoning`、`PendingToolCall.reasoning` 与 `StopResult.reasoning`。`GET /runs/:id` 在顶层单独暴露 `reasoning`，**严禁混入 `runs.answer`、`run_events`、`detectStall()` 停滞证据、`trace_spans.output` 与 `wire` 抓包**（发出调试抓包前由 `stripMessageReasoning()` 剥离）。
+2. **原生字段优先 + `<think>` 流式状态机**：优先读取 OpenAI `reasoning_content` / `reasoning` 与 Ollama `thinking`。当上游未提供原生字段且模型把 `<think>...</think>` 内联在正文里时，由 `createThinkSplitter()`（`src/llm/reasoning.ts:34-135`，可通过候选 `thinkTagMode: 'off'` 关闭）在流式状态机里拆包：**仅当未见过原生思考、且回复最开头（跳过 ≤ 64 个空白字符）出现 `<think>` 时才切分**，正文或代码片段中出现的 `"<think>"` 字面量不会被误删；遇到未闭合 `<think>` 按不完整输出报错；思考内容独立按 UTF-8 字节限流 `256 KiB`（通过 `utf8Delta()` 正确处理跨分片 UTF-16 代理对）。
+3. **双通道实时流**：思考分片走 Redis `tiny:thinking-delta`（SSE `event: thinking`），正文分片走 `tiny:text-delta`（SSE `event: delta`）；弱网写缓冲满后在 `drain` 事件交替补发（`src/api/server.ts:95-115`），避免长思考饿死正文预览；暂停或取消时经 `tiny:stream-stop` 跨进程清除旧租约预览。
+4. **上下文回传纪律**：跨用户轮次（`conversationHistory`）永久剥离思考块以保住 KV Cache 前缀；同轮多步工具链默认不回传（`interleavedThinking: false`），只有候选显式开启 `interleavedThinking: true` 且 `(provider, model)` 与目标完全一致时才回传（降级切模型自动剥离），预算紧张时优先于检索资料与工具回执被裁剪（`report.reasoningPruned`）。
+5. **请求参数自适应与计量**：候选配置了 `reasoningEffort`（`low | medium | high`）或模型名匹配 `o1 / o3 / o4 / gpt-5` 时，`src/llm/gateway.ts:292, 304` 自动改发 `max_completion_tokens`，其余端点沿用 `max_tokens`；上游返回的 `reasoning_tokens` 独立写入 `model_calls.reasoning_tokens`。
+
+## 七、本地实跑与故障注入验证
+
+运行内置路由实验无需外接模型或 API Key，程序会启动本地回环测试服务模拟能力过滤、503 切换、跨窗口重编与门禁拦截：
+
+```bash title="验证路由过滤、503 切换与三套独立计数器"
+git checkout cfd04bc0cc1f4be0e529c23249027e76d45e0421
+npm run experiment -- routing
 ```
 
-### 2. 三把独立秒表：为什么不能“一刀切 120 秒超时”？
+如果本机或白名单云端已准备两个模型，可直接用命名路由启动本地开发环境：
 
-等大模型回话，就像等外卖——如果只设一个“总计 120 秒超时”非常难受：网络黑洞彻底卡死时用户要干等 2 分钟，而遇到难任务模型正勤勤恳恳写长代码写了 125 秒反而被你一刀切死！
-
-所以 `src/llm/model.ts` 把超时拆成**三把各管各的秒表**：
-
-| 秒表名字 | 环境变量 | 默认值 | 白话解释：它防的是什么？ |
-| :--- | :--- | :--- | :--- |
-| **首字超时（TTFT）** | `TINY_LLM_TTFT_MS` | **30 秒** | 点单后 30 秒还一个字不吐，说明对方卡死了直接停（且刻意在写完本地观测日志后才按表，避免慢数据库误杀模型） |
-| **字间空闲（Idle）** | `TINY_LLM_IDLE_MS` | **15 秒** | 吐字过程中每来一个新片段就重新归零；如果吐到一半卡住超过 15 秒不动，立刻掐断不傻等 |
-| **整步总截止（Total）** | `TINY_LLM_TIMEOUT_MS` | **300 秒** | 给长代码和深度推理留足 5 分钟，但绝不允许无限拖死 Worker 槽位 |
-
-### 3. 统一收口两家协议 + Zod 门口验货
-
-Ollama 流式返回的是每行一条 JSON 的 **NDJSON**，OpenAI 返回的是 **`data: {...}` SSE**；而且 OpenAI 的工具参数还是一小段一小段字符串拼出来的。网关在最底层把它们全部统一成同一种决策结构，并在放行进沙箱前用 **Zod** 做死守：
-- 必须收到明确的正常结束标志（Ollama `done: true` / OpenAI `[DONE]`，且不能是 `length` 长度截断）；
-- 整包响应流 `≤ 1 MiB`、回答正文 `≤ 256 KiB`、工具参数 `≤ 16 KiB` 且必须是合法 JSON 对象、单步最多调 1 个工具、工具名必须符合安全正则，绝不把半截残缺 JSON 放进执行层。
-
-```ts title="src/llm/gateway.ts · 模型响应 Zod 边界校验（同时承接原生思考字段）"
-const completion = z.object({
-  choices: z.tuple([z.object({
-    finish_reason: z.string().nullish(),
-    message: z.object({
-      content: z.string().nullish(),
-      reasoning_content: z.string().nullish(),
-      reasoning: z.string().nullish(),
-      tool_calls: z.array(z.object({
-        id: z.string().min(1).max(256),
-        type: z.literal('function'),
-        function: z.object({ name: modelToolName, arguments: z.string().max(argumentLimit) }),
-      })).max(1).nullish(),
-    }),
-  })]),
-  usage: openAIUsage,
-})
-```
-
-## 六、推理模型的“思考草稿”怎么管？五层全链路闭环
-
-用过 DeepSeek-R1、Qwen3 或 OpenAI o 系列/GPT-5 的同学都见过：模型给出最终答案前，会先在脑袋里自言自语一大段**思考过程（Thinking / Reasoning Block）**。
-
-处理思考块的核心原则只有一句大白话：**把「草稿纸（思考过程）」和「正式答卷（最终回复）」从头到尾分成两叠，绝不混在一起！**
-
-如果不分开，会立刻踩四颗雷：模型思考 20 秒前端白屏像死机；部分模型把 `<think>...</think>` 直接夹在正文里污染答案；把旧草稿塞进下一轮对话白白烧 Token 毁缓存；或者草稿写太长把输出上限吃光导致代码写到一半截断。
-
-`tiny-agent` 已经零新增依赖落地了完整的**五层思考块闭环**（`src/llm/reasoning.ts`）：
-
-1. **存储层：单独存 OSS，绝不进正文与事件表**
-   - 统一存成标准对象 `ReasoningBlock = { text, provider?, model?, signature?, redacted? }`，挂在 OSS 快照的 `Turn` / `Pending` / `Run.end` 上（前端查 `GET /runs/:id` 时从顶层 `reasoning` 拿来折叠展示）；
-   - **严禁混入 5 个地方**：`tiny_runs.answer`（正式答卷）、`tiny_events`（轻量进度条）、防死循环证据 `progress()`、`tiny_spans.output`（防超长撑断观测表），以及 `wire` 脱敏调试帧。
-2. **解析层：优先读原生字段，遇到内联 `<think>` 用流式状态机精确拆开**
-   - 优先读取 OpenAI 的 `reasoning_content` / `reasoning` 和 Ollama 的 `thinking`；
-   - 如果遇到把 `<think>...</think>` 混在 `content` 里的模型，启动 **`createThinkSplitter()` 流式分流器**（可配 `thinkTagMode: 'off'` 关闭）：**只有当没有原生思考、且回复最开头（跳过 ≤ 64 个空白）直接出现 `<think>` 时才切分**——所以哪怕用户让你解释一段写着 `"<think>"` 的代码，正文中间的标签也**绝不会被误删**！如果 `<think>` 到最后都没闭合，直接按不完整报错拒收；思考草稿按 UTF-8 字节独立限流 **256 KiB**。
-3. **推送层：Redis 和 SSE 分两条车道，互不堵车（详见第 02 篇）**
-   - 思考碎片走独立频道 **`tiny:thinking`**（SSE `event: thinking`），正文走 **`tiny:delta`**（SSE `event: delta`）；弱网积压恢复时两条车道**交替优先发送**，绝不让冗长思考把正文饿死；暂停/取消时广播 `tiny:stop` 跨进程清掉旧预览。
-4. **上下文层：跨轮扔草稿，同轮按需带回（详见第 05 篇）**
-   - 聊到下一轮时，上一轮的草稿纸（`history[]`）**永久剥离**，既省钱又保住 KV Cache；
-   - 同一轮里连续调多次工具时，默认也不回传（`interleavedThinking: false`）；只有路由配置显式开启 `interleavedThinking: true` **且前后是同一个 `(provider, model)`** 时才回传（一旦降级切了备用模型立刻自动剥离）；窗口快满时，**优先裁掉旧步草稿（`report.reasoningPruned`）**，比裁检索资料和工具回执更早动手。
-5. **参数与计量层：自动兼容 `max_completion_tokens`，单独记账**
-   - 路由候选支持配 `reasoningEffort`（`low / medium / high`）或 Ollama `think: true`；
-   - 只要配了 `reasoningEffort` 或模型是 OpenAI o 系列 / GPT-5，`gateway.ts` 自动把请求里的 `max_tokens` 切换成新接口要求的 **`max_completion_tokens`**，老端点继续保留 `max_tokens`；
-   - 上游返回的 `reasoning_tokens` 单独落进 `tiny_dispatches.reasoning_tokens`，和 `cached_tokens` 一起在面板上清晰可见。
-
-```ts title="src/llm/reasoning.ts + src/llm/gateway.ts · 思考块结构、流式切分与参数自适应"
-export type ReasoningBlock = {
-  text: string
-  provider?: 'openai' | 'ollama' | 'anthropic'
-  model?: string
-  signature?: string
-  redacted?: boolean
-}
-
-// 1. 流式 <think> 拆包：只在开头遇到 <think> 才激活，绝不误伤正文/代码里的字面量；未闭合直接报错
-const splitter = createThinkSplitter({ mode: thinkTagMode, hasNativeReasoning: () => seenNative, onThinking, onAnswer })
-
-// 2. OpenAI o 系列 / GPT-5 或显式配了 reasoningEffort 时，自动改发 max_completion_tokens
-const useCompletionTokens = Boolean(reasoningEffort) || /^(?:openai\/)?(?:o[134](?:$|[-.])|gpt-5(?:$|[-.]))/i.test(modelId)
+```bash title="以命名路由启动 dev 模式"
+TINY_MODEL=route:code \
+TINY_ROUTES='{"code":[{"model":"qwen-local","tools":true,"contextWindow":16384},{"model":"openai:gpt-backup","tools":true,"contextWindow":8192,"maxOutputTokens":1024,"tokenizer":"cl100k_base"}]}' \
+npm run dev
 ```
 
 ---
 
-到这里，模型网关怎么安全连云端、怎么控超时与熔断、怎么把思考草稿和正文彻底分流、以及怎么从 128K 丝滑降级到 8K 就全部清楚了。接下来进入给模型“喂知识”最容易踩安全大坑的一章：**怎么让 Agent 拥有长期记忆和技能手册，同时确保它不会把幻觉记成真理、更不会被一份恶意 README 里的暗语骗去删文件？** 下一篇拆解**记忆、技能与安全防线**。
+到这里，状态存储、上下文预算与模型网关三条核心数据通路已经完全接通。接下来进入给模型补充外部知识与领域能力时最容易出现权限越界的一章：**如何设计可审批、可撤回的长期记忆，以及渐进披露的 Skill 加载与提示词注入防线？** 下一篇拆解记忆、技能与信任边界。
