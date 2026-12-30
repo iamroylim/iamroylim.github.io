@@ -29,7 +29,7 @@ import GitSessionUndoDemo from '../../components/demos/GitSessionUndoDemo.astro'
 | :--- | :--- | :--- |
 | **`tiny_sessions`** | Git 分支头 | `id='sess-1'`, `head_run_id='run-2'`, `revision=2`, `project_files={"example/sum.js":"...v0基线"}` |
 | **`tiny_runs`** | 单个 Commit | `id='run-2'`, `parent_run_id='run-1'`, `status='done'`, `epoch=1`, `steps=3`, `snapshot='state/run-2/1/7c3d.json.gz'` |
-| **`tiny_dispatches`** | 每步模型账本 | `run_id='run-2'`, `step=2`, `input_tokens=1420`, `output_tokens=186`, `context_payload=<gzip>` 或 `context_key='state/.../context-a1.json.gz'` |
+| **`tiny_dispatches`** | 每步调用模型的账单与调试录像 | `run_id='run-2'`, `step=2`, `outcome='call'`, `input_tokens=1420`, `output_tokens=186`, `routes=[...]`, `context_payload` 或 `context_key` |
 | **`tiny_objects`** | OSS 对象登记簿 | `key='state/run-2/1/7c3d.json.gz'`, `run_id='run-2'`, `epoch=1`, `created_at='2026-12-30T01:02:11Z'` |
 
 此外还有审计与控制辅助表：`tiny_events`（递增 `seq` 持久事件流，支撑 SSE 断点续传）与 `tiny_attempts`（记录每次认领 `epoch` 的 Worker 与绑定沙箱）。
@@ -103,12 +103,24 @@ export async function publish(db: Pool, objects: Objects, job: Job, value: Snaps
 - **为什么不把 `turns` 和 `files` 拆表存 PG？** 一来避免 PG MVCC 对大 JSONB 字段的反复整行重写放大；二来整帧状态打包成不可变对象后，**切状态只需在 PG 更新一个 50 字节的字符串指针**，天然原子，绝不会出现“多张表只更新一半”的脏态。
 - **每步传 1–3 次快照，OSS 会爆吗、会慢吗？** 1 小时后后台孤儿 GC 会扫描 `tiny_objects`，把不再被 `tiny_runs.snapshot` 或 `tiny_dispatches.context_key` 引用的过期中间快照全删掉——**一次 Run 最终只保留最新那 1 份**；并且每轮快照只存本轮自己的 `turns`，绝不滚雪球复制前几轮的历史。实测 10–50 KB 的 `.json.gz` 内网读写只需 **5–20 ms**，相比 3,000–10,000 ms 的模型推理耗时占比不到 **0.5%**。
 
-### Claim Check 模式：`> 32 KiB` 大上下文报文的分级归档
+### 容易混淆的一点：`tiny_dispatches` 是什么？不是说快照全放 OSS 了吗，怎么这里又存 PG？
 
-为了在调试面板里完整复现“每一步到底给模型发了什么原始 JSON”，`recordContext()` 采用经典的 **Claim Check（寄存票）** 模式：
-- 压缩前 `≤ 32 KiB` → 直接 gzip 塞进 `tiny_dispatches.context_payload`（省一次对象存储网络往返）；
-- 压缩前 `> 32 KiB` → 卸载到 OSS `state/<runId>/<epoch>/context-<uuid>.json.gz`，PG 只留 `context_key`；
-- **观测不阻断主流程**：即便这次大报文上传 OSS 失败，也只写一条 `observation_missing` 事件，绝不阻断任务推进或改变审批状态。
+看到架构图下半部分的 `tiny_dispatches` 时，很多读者会立刻冒出一个好问题：**“前面不是说所有 `snapshot` 都存 OSS、PG 只存指针吗？怎么 `tiny_dispatches` 里又说 `≤ 32 KiB` 存 PG 了？”**
+
+关键在于**系统里存的是两种完全不同的东西**——千万别把**“业务恢复快照”**和**“单步模型调试录像”**混为一谈：
+
+| 对比维度 | `tiny_runs.snapshot`（业务恢复快照） | `tiny_dispatches`（每步模型账单 & 调试录像） |
+| :--- | :--- | :--- |
+| **存的到底是什么？** | Agent 的**完整运行态世界观**（协议无关的 `turns[]`、待审批提案 `pending`、项目全部源码 `files`） | **每一次问大模型的调用明细**（主键 `(run_id, step)`）：消耗了多少 `input/output_tokens`、路由降级流水 `routes[]`、裁剪统计 `context_report`，以及**这一步真正发给大模型的 `{ messages, tools }` 原始请求体** |
+| **干什么用？** | **生死攸关的主流程恢复**：崩溃续跑、跨机审批接力、无损 Undo、切模型重算 | **纯粹用于计费与事后调试回放**（在调试台回看“第 4 步到底给模型喂了啥提示词”），**绝不参与崩溃恢复** |
+| **放哪里？** | **100% 全部存 OSS**，PG 里永远只留 50 字节路径指针 | 结构化账单列直接存 PG；而 `{ messages, tools }` 这份“调试录像”走 **Claim Check 32 KiB 分级** |
+| **写失败怎么办？** | **强一致阻断**：OSS 上传失败绝不切 PG 指针，防止状态损坏 | **弱一致可降级**：传 OSS 失败只记一条 `observation_missing`，绝不阻断主循环 |
+
+理解了这个分工，**Claim Check（寄存票）32 KiB 分级规则**就立刻顺理成章了：
+- 为什么 `≤ 32 KiB` 直接 gzip 塞进 `tiny_dispatches.context_payload`（PG `bytea`）？因为大多数短对话步骤的 `{ messages, tools }` 压缩后只有 **2–8 KB**，而且它只写一次、从不反复 UPDATE（不会引发 PG MVCC 膨胀），顺手塞进 PG 能**省掉一次 OSS 网络往返**；
+- 为什么 `> 32 KiB` 就必须卸载到 OSS（`state/<runId>/<epoch>/context-<uuid>.json.gz`，PG 只留 `context_key`）？因为长会话塞了大文件或几十轮工具输出后，原始请求体动辄上百 KB，必须甩给对象存储避免撑爆数据库行。
+
+一句话记住：**主流程靠 `snapshot`（100% 在 OSS）活命；控制台靠 `tiny_dispatches`（账单在 PG，调试录像按 32 KiB 分级）复盘。**
 
 ## 三、多个 `Run` 怎么拼成一个连续的 `Session`？
 

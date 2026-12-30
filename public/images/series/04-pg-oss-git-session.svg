@@ -78,46 +78,47 @@
   <line x1="32" y1="276" x2="928" y2="276" stroke="#eceae4" />
 
   <!-- Bottom Section: PG Pointer -> OSS Immutable Snapshot + Claim Check -->
-  <text x="32" y="308" class="sans h1">二、为什么 PG 只存 50 字节指针，大状态放 OSS（含 &gt; 32 KiB Claim Check）</text>
+  <text x="32" y="308" class="sans h1">二、两类数据分开放：业务恢复快照 100% 放 OSS，单步调试录像按 32 KiB 分级</text>
 
   <!-- PG Row -->
-  <rect x="32" y="328" width="286" height="202" rx="10" fill="#f7fbf9" stroke="#10b981" />
-  <text x="48" y="352" class="sans h2" fill="#065f46">PG 行内元数据（高频更新无膨胀）</text>
-  <text x="48" y="378" class="mono sub">status:   "running" | "waiting"</text>
-  <text x="48" y="398" class="mono sub">steps:    4  ·  epoch: 2</text>
-  <text x="48" y="418" class="mono sub" fill="#0081f2" font-weight="600">snapshot: "state/r3/2/7c3d.json.gz"</text>
-  <line x1="48" y1="436" x2="302" y2="436" stroke="#bbf7d0" />
-  <text x="48" y="458" class="mono tag" fill="#065f46">tiny_dispatches (观测分级)</text>
-  <text x="48" y="478" class="sans muted">• ≤ 32 KiB → gzip 存 context_payload</text>
-  <text x="48" y="496" class="sans muted">• &gt; 32 KiB → 卸到 OSS 存 context_key</text>
-  <text x="48" y="514" class="sans muted">• 上传失败不阻断主循环</text>
+  <rect x="32" y="328" width="280" height="210" rx="10" fill="#f7fbf9" stroke="#10b981" />
+  <text x="48" y="352" class="sans h2" fill="#065f46">PG · 状态指针 + 单步调用账单</text>
+  <text x="48" y="376" class="mono sub">status:   "running" | "waiting"</text>
+  <text x="48" y="395" class="mono sub">steps:    4  ·  epoch: 2</text>
+  <text x="48" y="414" class="mono sub" fill="#0081f2" font-weight="600">snapshot: "state/r3/2/7c3d.gz"</text>
+  <line x1="48" y1="430" x2="296" y2="430" stroke="#bbf7d0" />
+  <text x="48" y="451" class="sans tag" fill="#065f46">tiny_dispatches（调试录像，非快照）</text>
+  <text x="48" y="470" class="sans muted">• 记每步 Token/路由与发给模型的报文</text>
+  <text x="48" y="488" class="sans muted">• ≤ 32 KiB → 放 PG 省一次 OSS 往返</text>
+  <text x="48" y="506" class="sans muted">• &gt; 32 KiB → 卸 OSS 仅留路径指针</text>
+  <text x="48" y="524" class="sans muted">• 仅用于回放，传失败不阻断主循环</text>
 
   <!-- Arrow -->
-  <path d="M318 414H372" stroke="#0081f2" stroke-width="2" marker-end="url(#arr-blue)" />
-  <text x="345" y="402" text-anchor="middle" class="sans muted" fill="#0081f2">原子切指针</text>
+  <path d="M312 410H382" stroke="#0081f2" stroke-width="2" marker-end="url(#arr-blue)" />
+  <text x="347" y="398" text-anchor="middle" class="sans muted" fill="#0081f2">原子切指针</text>
 
   <!-- OSS Snapshot -->
-  <rect x="380" y="328" width="332" height="202" rx="10" fill="#1a1a19" />
-  <text x="398" y="352" class="mono tag" fill="#93c5fd">OSS · state/r3/2/7c3d.json.gz</text>
-  <text x="398" y="372" class="sans muted" fill="#d4d4d4">IfNoneMatch: * 禁止覆写 · 压缩后 10–50 KB</text>
-  <rect x="396" y="386" width="300" height="128" rx="8" fill="#ffffff" fill-opacity="0.06" />
-  <text x="410" y="407" class="mono muted" fill="#e5e7eb">{</text>
-  <text x="424" y="425" class="mono muted" fill="#6ee7b7">"run": { id, task, steps, turns[],</text>
-  <text x="438" y="442" class="mono muted" fill="#93c5fd">pending?, compaction?, end? },</text>
-  <text x="424" y="462" class="mono muted" fill="#fde68a">"files": { "example/sum.js": "最新全文" }</text>
-  <text x="410" y="480" class="mono muted" fill="#e5e7eb">}</text>
-  <text x="410" y="502" class="sans muted" fill="#9ca3af">协议无关：切模型 / 缩窗口随时重编 messages</text>
+  <rect x="390" y="328" width="324" height="210" rx="10" fill="#1a1a19" />
+  <text x="408" y="352" class="mono tag" fill="#93c5fd">OSS · 业务恢复快照 (100% 存这里)</text>
+  <text x="408" y="372" class="sans muted" fill="#d4d4d4">禁止覆写 (IfNoneMatch: *) · 压缩后 10–50 KB</text>
+  <rect x="406" y="388" width="292" height="132" rx="8" fill="#ffffff" fill-opacity="0.06" />
+  <text x="420" y="409" class="mono muted" fill="#e5e7eb">{</text>
+  <text x="434" y="427" class="mono muted" fill="#6ee7b7">"run": { id, task, steps, turns[],</text>
+  <text x="448" y="444" class="mono muted" fill="#93c5fd">pending?, compaction?, end? },</text>
+  <text x="434" y="464" class="mono muted" fill="#fde68a">"files": { "sum.js": "最新源码全文" }</text>
+  <text x="420" y="482" class="mono muted" fill="#e5e7eb">}</text>
+  <text x="420" y="506" class="sans muted" fill="#9ca3af">协议无关：切模型 / 缩窗口随时重编 messages</text>
 
   <!-- GC Box -->
-  <rect x="734" y="328" width="194" height="202" rx="10" fill="#faf9f6" stroke="#d4d4d0" />
+  <rect x="734" y="328" width="194" height="210" rx="10" fill="#faf9f6" stroke="#d4d4d0" />
   <text x="750" y="354" class="sans h2">1 小时孤儿 GC 边界</text>
-  <text x="750" y="382" class="sans sub" fill="#047857">✓ 安全回收：</text>
-  <text x="750" y="400" class="sans muted">同一 Run 内过期的中间</text>
-  <text x="750" y="416" class="sans muted">步骤快照（#1、#2）与</text>
-  <text x="750" y="432" class="sans muted">僵尸 Worker 废弃对象</text>
-  <line x1="750" y1="448" x2="912" y2="448" stroke="#e5e5e0" />
-  <text x="750" y="470" class="sans sub" fill="#b45309">⛨ 永久保护（不删）：</text>
-  <text x="750" y="488" class="sans muted">各轮终态 r.snapshot（保</text>
-  <text x="750" y="504" class="sans muted">Undo）+ 运行中 epoch</text>
-  <text x="750" y="520" class="sans muted">+ 被观测引用的 context_key</text>
+  <text x="750" y="384" class="sans sub" fill="#047857">✓ 安全回收：</text>
+  <text x="750" y="402" class="sans muted">同一 Run 内过期的中间</text>
+  <text x="750" y="418" class="sans muted">步骤快照（#1、#2）与</text>
+  <text x="750" y="434" class="sans muted">僵尸 Worker 废弃对象</text>
+  <line x1="750" y1="452" x2="912" y2="452" stroke="#e5e5e0" />
+  <text x="750" y="474" class="sans sub" fill="#b45309">⛨ 永久保护（不删）：</text>
+  <text x="750" y="492" class="sans muted">各轮终态快照（保 Undo）</text>
+  <text x="750" y="508" class="sans muted">+ 运行中房卡对应的快照</text>
+  <text x="750" y="524" class="sans muted">+ 调试录像引用的大报文</text>
 </svg>
