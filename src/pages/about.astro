@@ -1,9 +1,9 @@
 ---
 import BaseLayout from '../layouts/BaseLayout.astro';
-import { PROJECTS, SITE } from '../config/site';
+import { SITE } from '../config/site';
 ---
 
-<BaseLayout title="关于" description={`${SITE.author} — AI Systems & Growth.`}>
+<BaseLayout title="关于" description={`${SITE.author} — AI Agent · 用户增长`}>
   <section class="about-page">
     <header class="about-hero">
       <div class="about-mark-row">
@@ -26,42 +26,5 @@ import { PROJECTS, SITE } from '../config/site';
         <a href="/rss.xml">RSS</a>
       </nav>
     </header>
-
-    <section class="about-work" aria-labelledby="selected-work-heading">
-      <h2 id="selected-work-heading" class="about-kicker">SELECTED WORK</h2>
-
-      <ul class="work-list">
-        {PROJECTS.map((project) => (
-          <li class="work-row">
-            <div class="work-main">
-              <a
-                class="work-name"
-                href={project.href}
-                target="_blank"
-                rel="noopener noreferrer"
-              >
-                {project.name} ↗
-              </a>
-              <span class="work-desc">{project.summary}</span>
-            </div>
-
-            <div class="work-meta">
-              {project.postHref && (
-                <a class="work-note-link" href={project.postHref}>
-                  {project.postLabel ?? '文章'}
-                </a>
-              )}
-              <span class="work-stack">{project.stack}</span>
-            </div>
-          </li>
-        ))}
-      </ul>
-    </section>
-
-    <footer class="about-colophon">
-      <span>纯 Markdown 维护于</span>
-      <a href={SITE.repoUrl} target="_blank" rel="noopener noreferrer">GitHub</a>
-      <span>· Astro 静态构建 · GitHub Pages 托管。</span>
-    </footer>
   </section>
 </BaseLayout>

@@ -1151,11 +1151,12 @@ svg {
 .about-page {
   width: 100%;
   max-width: var(--max-article);
+  min-height: calc(100dvh - var(--header-h) - 240px);
   margin: 0 auto;
-  padding: 96px 24px 160px;
+  padding: 96px 24px 128px;
   display: flex;
   flex-direction: column;
-  gap: 64px;
+  justify-content: center;
 }
 
 .about-hero {
@@ -1226,7 +1227,7 @@ svg {
   flex-wrap: wrap;
   align-items: center;
   gap: 10px;
-  margin-top: 4px;
+  margin-top: 8px;
   font-size: 14px;
   font-weight: 500;
 }
@@ -1242,116 +1243,6 @@ svg {
 .about-links a:hover {
   color: var(--accent-blue);
   text-decoration-color: var(--accent-blue);
-}
-
-.about-work {
-  display: flex;
-  flex-direction: column;
-  gap: 16px;
-  padding-top: 40px;
-  border-top: 1px solid var(--border-main);
-}
-
-.about-kicker {
-  margin: 0;
-  font-family: var(--font-mono);
-  font-size: 11.5px;
-  font-weight: 600;
-  letter-spacing: 0.1em;
-  color: var(--text-muted);
-}
-
-.work-list {
-  margin: 0;
-  padding: 0;
-  list-style: none;
-  display: flex;
-  flex-direction: column;
-}
-
-.work-row {
-  display: flex;
-  align-items: baseline;
-  justify-content: space-between;
-  gap: 20px;
-  padding: 15px 0;
-  border-bottom: 1px solid var(--border-light);
-}
-
-.work-row:last-child {
-  border-bottom: none;
-}
-
-.work-main {
-  display: flex;
-  flex-direction: column;
-  gap: 3px;
-  min-width: 0;
-}
-
-.work-name {
-  font-family: var(--font-sans);
-  font-size: 15.5px;
-  font-weight: 600;
-  color: var(--text-primary);
-  width: fit-content;
-  transition: color 0.15s ease;
-}
-
-.work-name:hover {
-  color: var(--accent-blue);
-}
-
-.work-desc {
-  font-size: 14px;
-  line-height: 1.55;
-  color: var(--text-tertiary);
-}
-
-.work-meta {
-  display: inline-flex;
-  align-items: center;
-  gap: 12px;
-  flex-shrink: 0;
-}
-
-.work-note-link {
-  font-size: 13px;
-  font-weight: 500;
-  color: var(--accent-blue);
-}
-
-.work-note-link:hover {
-  text-decoration: underline;
-  text-underline-offset: 3px;
-}
-
-.work-stack {
-  font-family: var(--font-mono);
-  font-size: 12px;
-  color: var(--text-muted);
-}
-
-.about-colophon {
-  padding-top: 24px;
-  border-top: 1px solid var(--border-light);
-  font-size: 13px;
-  line-height: 1.6;
-  color: var(--text-muted);
-  display: flex;
-  flex-wrap: wrap;
-  gap: 5px;
-}
-
-.about-colophon a {
-  color: var(--text-secondary);
-  text-decoration: underline;
-  text-decoration-color: var(--border-main);
-  text-underline-offset: 3px;
-}
-
-.about-colophon a:hover {
-  color: var(--text-primary);
 }
 
 /* ==========================================================================
@@ -2073,17 +1964,12 @@ a.series-toc-item:hover {
   }
 
   .about-page {
-    padding: 52px 16px 96px;
-    gap: 44px;
+    padding: 64px 16px 96px;
+    min-height: calc(100dvh - var(--header-h) - 280px);
   }
 
   .about-title {
-    font-size: 30px;
-  }
-
-  .work-row {
-    flex-direction: column;
-    gap: 6px;
+    font-size: 32px;
   }
 
   .footer-inner {
