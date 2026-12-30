@@ -114,6 +114,17 @@ function pair({ call, result }: Turn, index: number, protocol: 'openai' | 'ollam
    - 切到 `summarizer: 'model'` 时，`compile()` 会把上一版 `previous: prior?.summary` 与本轮新裁剪记录打包，发起一次**无工具、限时 30 秒**的增量滚动摘要请求，一旦超时或超限立即回退到本地 `synopsis()`；
    - 摘要连同历史对话游标、工具游标及策略指纹（`{ history, tools, summary, profile }`）存入 `run.compaction` 随快照持久化，换 Worker 接管也能直接复用；若连固定前缀 + 当前任务都超过 `B`，明确抛 `ContextOverflow` 停发。
 
+### 追问：之前的工具调用到底是怎么压缩的？需要调 LLM 吗？
+
+先把“跨轮”和“本轮”分清，再看用不用 LLM：
+
+| 工具调用属于哪里？ | 怎么处理？ | 要调 LLM 吗？ |
+| :--- | :--- | :--- |
+| **之前已结束轮次（`run-1 ~ run-3`）的工具** | **根本不读也不压**——每轮收尾的最终结论已经落进 PG `tiny_runs.answer`，新轮次只留 `(task, answer)` 问答对 | **不需要** |
+| **当前轮次（`run-4`）的早期只读工具（Tier 2 微压缩）** | 超过 256 tok 且 `status='ok'` 的只读结果，直接替换为 `[archived result <id>; read again if needed]`；错误回执与 `edit_file`/`run_shell` 豁免保留原文 | **不需要**（纯代码替换） |
+| **当前轮次超长后移出的旧工具与旧问答（Tier 4 摘要 · 默认 `extract` 模式）** | `synopsis()` 按优先级排序（首轮目标 → 报错与改码工具 → 近期问答），超长行二分截断保留首尾 `[… omitted …]` | **不需要**（默认 0 次 LLM，毫秒级、零成本、不胡编） |
+| **当前轮次超长后的摘要（可选 `summarizer: 'model'` 模式）** | 把“旧摘要 + 本次新切掉的记录”单独发一次**禁用工具、30 秒超时、不扣主 `steps`** 的内部 LLM 摘要请求；超时或超限立刻回退到 `extract` | **按需可选**（且带纯代码兜底） |
+
 看看 `src/core/context.ts` 里 `synopsis()` 是如何优先保住“原始目标”和“高价值错误/修改证据”的：
 
 ```ts title="src/core/context.ts · synopsis() 锚定初始目标与高优先级证据摘录"
