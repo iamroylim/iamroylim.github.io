@@ -1,192 +1,71 @@
 ---
 import BaseLayout from '../layouts/BaseLayout.astro';
-import { FOCUS_AREAS, PROJECTS, SERIES_MAP, SITE, TECH_STACK } from '../config/site';
-import { getPublishedPosts, getSeriesPosts } from '../lib/posts';
-
-const allPosts = await getPublishedPosts();
-const seriesConfig = SERIES_MAP['industrial-agent'];
-const seriesPosts = getSeriesPosts(seriesConfig.id, allPosts);
-const featuredProject = PROJECTS.find((p) => p.featured);
-const otherProjects = PROJECTS.filter((p) => !p.featured);
+import { PROJECTS, SITE } from '../config/site';
 ---
 
-<BaseLayout title="关于" description={`关于 ${SITE.author}：Staff Software Engineer，专注 AI Agent 系统架构与增长基础设施。`}>
+<BaseLayout title="关于" description={`${SITE.author} — AI Systems & Growth.`}>
   <section class="about-page">
-    <!-- Hero Identity -->
     <header class="about-hero">
-      <div class="about-identity">
-        <div class="about-avatar" aria-hidden="true">R</div>
-        <div class="about-identity-meta">
-          <span class="about-eyebrow">关于作者 · @{SITE.handle}</span>
-          <span class="about-role">Staff Software Engineer · AI Systems &amp; Growth Architecture</span>
-        </div>
+      <div class="about-mark-row">
+        <span class="about-avatar" aria-hidden="true">R</span>
+        <span class="about-handle">@{SITE.handle}</span>
       </div>
 
-      <h1 class="about-title">在业务增长与系统深度之间，建立确定性的工程边界</h1>
+      <h1 class="about-title">{SITE.author}</h1>
+
       <p class="about-lead">
-        我是 {SITE.author}，一名长期处在业务增长与底层系统架构交界处的 Staff Engineer。核心工作聚焦在两条主线：一是将概率性的大模型收束进可持久、可审计、成本可控的生产级 Agent Runtime；二是把获客、归因、埋点与实验做成低熵增的增长基础设施，让产品与商业决策建立在可信数据之上。
+        做 AI 系统与增长基础设施。<br />
+        比起概念，更在意系统在真实业务与故障边界里的确定性。
       </p>
 
-      <div class="about-actions">
-        <a
-          class="btn-primary-pill"
-          href={SITE.githubUrl}
-          target="_blank"
-          rel="noopener noreferrer"
-        >
-          GitHub @{SITE.handle} ↗
-        </a>
-        <a class="btn-secondary-pill" href="/series/">
-          阅读 {seriesPosts.length} 篇 Agent 专栏 →
-        </a>
-        <a class="btn-secondary-pill" href="/rss.xml">
-          RSS 订阅
-        </a>
-      </div>
+      <blockquote class="about-axiom">
+        “系统能否拿出证据，证明工作真的按预期完成了？”
+      </blockquote>
+
+      <nav class="about-links" aria-label="外部与站内链接">
+        <a href={SITE.githubUrl} target="_blank" rel="noopener noreferrer">GitHub ↗</a>
+        <span class="meta-dot" aria-hidden="true">·</span>
+        <a href="/series/">Agent 专栏</a>
+        <span class="meta-dot" aria-hidden="true">·</span>
+        <a href="/rss.xml">RSS</a>
+      </nav>
     </header>
 
-    <!-- Engineering Anchor Quote -->
-    <section class="about-manifesto" aria-label="工程原则">
-      <p class="about-manifesto-quote">
-        “系统能否拿出证据，证明工作真的按预期完成了？”
-      </p>
-      <p class="about-manifesto-body">
-        增长业务和 AI 应用有一个共通的陷阱：上线初期靠堆功能和调 Prompt 就能做出漂亮曲线，几个月后却容易被脏数据、归因漂移、成本失控和不可复现的线上故障拖垮。我的工程方法论很直接——先看清业务真正要撬动的杠杆，再把最容易失控的环节收束成清晰契约、状态机不变式与自动化故障验证。
-      </p>
-    </section>
+    <section class="about-work" aria-labelledby="selected-work-heading">
+      <h2 id="selected-work-heading" class="about-kicker">SELECTED WORK</h2>
 
-    <!-- 3 Focus Pillars -->
-    <section class="about-section" aria-labelledby="about-focus-heading">
-      <div class="about-section-head">
-        <h2 id="about-focus-heading" class="about-section-title">核心能力与关注领域</h2>
-      </div>
-
-      <div class="focus-grid">
-        {FOCUS_AREAS.map((area) => (
-          <div class="focus-card">
-            <span class="focus-index">{area.index}</span>
-            <h3 class="focus-title">{area.title}</h3>
-            <p class="focus-desc">{area.summary}</p>
-          </div>
-        ))}
-      </div>
-    </section>
-
-    <!-- Featured & Open Source Work -->
-    <section class="about-section" aria-labelledby="about-projects-heading">
-      <div class="about-section-head">
-        <h2 id="about-projects-heading" class="about-section-title">精选项目与开源贡献</h2>
-        <a
-          class="about-section-link"
-          href={`${SITE.githubUrl}?tab=repositories`}
-          target="_blank"
-          rel="noopener noreferrer"
-        >
-          全部仓库 ↗
-        </a>
-      </div>
-
-      {featuredProject && (
-        <article class="project-spotlight">
-          <div class="project-spotlight-top">
-            <div class="project-spotlight-badges">
-              <span class="project-badge-accent">代表项目</span>
-              <span class="project-stack-pill">{featuredProject.stack}</span>
-              {featuredProject.highlight && (
-                <span class="project-highlight">{featuredProject.highlight}</span>
-              )}
-            </div>
-          </div>
-
-          <h3 class="project-spotlight-name">
-            <a href={featuredProject.href} target="_blank" rel="noopener noreferrer">
-              {featuredProject.name} ↗
-            </a>
-          </h3>
-          <p class="project-spotlight-desc">{featuredProject.summary}</p>
-
-          <div class="project-spotlight-links">
-            <a
-              class="project-inline-link"
-              href={featuredProject.href}
-              target="_blank"
-              rel="noopener noreferrer"
-            >
-              查看源码 ↗
-            </a>
-            {featuredProject.postHref && (
-              <a class="project-inline-link is-blue" href={featuredProject.postHref}>
-                {featuredProject.postLabel ?? '阅读相关文章 →'}
-              </a>
-            )}
-          </div>
-        </article>
-      )}
-
-      <div class="project-grid">
-        {otherProjects.map((project) => (
-          <article class="project-card">
-            <div class="project-card-head">
+      <ul class="work-list">
+        {PROJECTS.map((project) => (
+          <li class="work-row">
+            <div class="work-main">
               <a
-                class="project-card-name"
+                class="work-name"
                 href={project.href}
                 target="_blank"
                 rel="noopener noreferrer"
               >
                 {project.name} ↗
               </a>
-              <span class="project-stack-pill">{project.stack}</span>
+              <span class="work-desc">{project.summary}</span>
             </div>
 
-            <p class="project-card-desc">{project.summary}</p>
-
-            {(project.highlight || project.postHref) && (
-              <div class="project-card-foot">
-                {project.highlight && <span class="project-highlight">{project.highlight}</span>}
-                {project.postHref && (
-                  <a class="project-inline-link is-blue" href={project.postHref}>
-                    {project.postLabel ?? '相关文章 →'}
-                  </a>
-                )}
-              </div>
-            )}
-          </article>
+            <div class="work-meta">
+              {project.postHref && (
+                <a class="work-note-link" href={project.postHref}>
+                  {project.postLabel ?? '文章'}
+                </a>
+              )}
+              <span class="work-stack">{project.stack}</span>
+            </div>
+          </li>
         ))}
-      </div>
+      </ul>
     </section>
 
-    <!-- Tech Stack + Blog Colophon -->
-    <section class="about-dual-grid" aria-label="技术取舍与写作沉淀">
-      <div class="about-info-card">
-        <h2 class="about-info-title">技术取舍与主力工具</h2>
-        <p class="about-info-desc">
-          按问题边界而非热点选型：TypeScript、Go 与 Python 覆盖应用与基础层，PostgreSQL、Redis 与对象存储足以稳健承接绝大多数有状态协调，边缘路由与隔离执行交给 Cloudflare Workers 与轻量沙箱。
-        </p>
-        <div class="stack-chips">
-          {TECH_STACK.map((item) => (
-            <span class="stack-chip">{item}</span>
-          ))}
-        </div>
-      </div>
-
-      <div class="about-info-card">
-        <h2 class="about-info-title">写作与沉淀</h2>
-        <p class="about-info-desc">
-          写作是对系统思考的压力测试——把隐性工程经验拆解到边界清晰、代码可验证、权衡经得起推敲。本站目前收录 <strong>{allPosts.length} 篇深度长文</strong>（含 <strong>{seriesPosts.length} 篇</strong>《{seriesConfig.title}》完整专栏）。
-        </p>
-        <p class="about-info-desc">
-          全站内容以纯 Markdown 维护在 GitHub，经 Astro 与 GitHub Actions 自动构建并静态托管于 GitHub Pages，保持极低维护成本与长期可读性。
-        </p>
-        <div class="about-colophon-links">
-          <a href={SITE.repoUrl} target="_blank" rel="noopener noreferrer">
-            博客源码仓库 ↗
-          </a>
-          <span class="meta-dot" aria-hidden="true">·</span>
-          <a href="/posts/hello-github-pages-blog/">搭建记录</a>
-          <span class="meta-dot" aria-hidden="true">·</span>
-          <a href="/rss.xml">RSS Feed</a>
-        </div>
-      </div>
-    </section>
+    <footer class="about-colophon">
+      <span>纯 Markdown 维护于</span>
+      <a href={SITE.repoUrl} target="_blank" rel="noopener noreferrer">GitHub</a>
+      <span>· Astro 静态构建 · GitHub Pages 托管。</span>
+    </footer>
   </section>
 </BaseLayout>
