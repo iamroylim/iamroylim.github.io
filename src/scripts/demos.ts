@@ -13,6 +13,15 @@ import {
   mountPtyProcessDemo,
   mountWebhookAckDemo,
 } from './demos/vol4';
+import {
+  mountEvalCicdGateDemo,
+  mountEvalDatasetPipelineDemo,
+  mountEvalJudgeBiasDemo,
+  mountEvalPassKDemo,
+  mountEvalRagTriadDemo,
+  mountEvalRedteamDemo,
+  mountEvalTrajectoryDemo,
+} from './demos/eval';
 import { StepPlayer, TimerBag, el, escapeHtml } from './demos/shared';
 
 /* ============================================================================
@@ -1005,6 +1014,20 @@ export function initInteractiveDemos(): void {
       mountWebhookAckDemo(mount);
     } else if (kind === 'gateway-ops') {
       mountGatewayOpsDemo(mount);
+    } else if (kind === 'eval-pass-k') {
+      mountEvalPassKDemo(mount);
+    } else if (kind === 'eval-dataset-pipeline') {
+      mountEvalDatasetPipelineDemo(mount);
+    } else if (kind === 'eval-judge-bias') {
+      mountEvalJudgeBiasDemo(mount);
+    } else if (kind === 'eval-trajectory') {
+      mountEvalTrajectoryDemo(mount);
+    } else if (kind === 'eval-rag-triad') {
+      mountEvalRagTriadDemo(mount);
+    } else if (kind === 'eval-redteam') {
+      mountEvalRedteamDemo(mount);
+    } else if (kind === 'eval-cicd-gate') {
+      mountEvalCicdGateDemo(mount);
     }
   }
 }

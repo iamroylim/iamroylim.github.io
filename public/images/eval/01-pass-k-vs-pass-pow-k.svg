@@ -1,0 +1,74 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 960 470" role="img" aria-label="Pass@k 与 Pass^k 的数学分叉及三层评测金字塔">
+  <rect width="960" height="470" rx="16" fill="#f8f8f7" />
+  <rect x="16" y="16" width="928" height="438" rx="14" fill="#ffffff" stroke="#e5e5e3" />
+
+  <text x="42" y="52" fill="#0081f2" font-family="ui-monospace, monospace" font-size="11.5" font-weight="600">EVAL 01 · RELIABILITY METRICS</text>
+  <text x="42" y="80" fill="#1a1a1a" font-family="PingFang SC, sans-serif" font-size="20" font-weight="700">同样单次成功率 p = 80%，为什么 Pass@5 和 Pass^5 差出 67%？</text>
+
+  <!-- Left chart: Pass@k vs Pass^k -->
+  <rect x="42" y="104" width="462" height="320" rx="12" fill="#f8fafc" stroke="#e2e8f0" />
+  <text x="64" y="132" fill="#0f172a" font-family="PingFang SC, sans-serif" font-size="14" font-weight="700">单次成功率 p = 0.80 时，随连续测试次数 k 的走势</text>
+
+  <!-- Axes -->
+  <line x1="94" y1="352" x2="472" y2="352" stroke="#94a3b8" stroke-width="1.5" />
+  <line x1="94" y1="164" x2="94" y2="352" stroke="#94a3b8" stroke-width="1.5" />
+  <!-- Horizontal grid lines -->
+  <line x1="94" y1="172" x2="472" y2="172" stroke="#e2e8f0" stroke-dasharray="4 4" />
+  <line x1="94" y1="262" x2="472" y2="262" stroke="#e2e8f0" stroke-dasharray="4 4" />
+  <text x="86" y="176" text-anchor="end" fill="#64748b" font-family="ui-monospace, monospace" font-size="11">100%</text>
+  <text x="86" y="266" text-anchor="end" fill="#64748b" font-family="ui-monospace, monospace" font-size="11">50%</text>
+  <text x="86" y="356" text-anchor="end" fill="#64748b" font-family="ui-monospace, monospace" font-size="11">0%</text>
+
+  <!-- X labels: k=1,2,3,4,5 -->
+  <text x="124" y="372" text-anchor="middle" fill="#475569" font-family="ui-monospace, monospace" font-size="11">k=1</text>
+  <text x="206" y="372" text-anchor="middle" fill="#475569" font-family="ui-monospace, monospace" font-size="11">k=2</text>
+  <text x="288" y="372" text-anchor="middle" fill="#475569" font-family="ui-monospace, monospace" font-size="11">k=3</text>
+  <text x="370" y="372" text-anchor="middle" fill="#475569" font-family="ui-monospace, monospace" font-size="11">k=4</text>
+  <text x="452" y="372" text-anchor="middle" fill="#475569" font-family="ui-monospace, monospace" font-size="11">k=5</text>
+
+  <!-- Pass@k curve: 80%, 96%, 99.2%, 99.84%, 99.97% (y = 352 - pct * 1.8) -->
+  <polyline points="124,208 206,179 288,173 370,172 452,172" fill="none" stroke="#059669" stroke-width="3" />
+  <circle cx="124" cy="208" r="4.5" fill="#059669" />
+  <circle cx="206" cy="179" r="4.5" fill="#059669" />
+  <circle cx="288" cy="173" r="4.5" fill="#059669" />
+  <circle cx="370" cy="172" r="4.5" fill="#059669" />
+  <circle cx="452" cy="172" r="5" fill="#059669" />
+  <text x="488" y="158" text-anchor="end" fill="#047857" font-family="ui-monospace, monospace" font-size="11.5" font-weight="700">Pass@5 = 99.97%</text>
+
+  <!-- Pass^k curve: 80%, 64%, 51.2%, 40.96%, 32.77% -->
+  <polyline points="124,208 206,237 288,260 370,278 452,293" fill="none" stroke="#dc2626" stroke-width="3" />
+  <circle cx="124" cy="208" r="4.5" fill="#dc2626" />
+  <circle cx="206" cy="237" r="4.5" fill="#dc2626" />
+  <circle cx="288" cy="260" r="4.5" fill="#dc2626" />
+  <circle cx="370" cy="278" r="4.5" fill="#dc2626" />
+  <circle cx="452" cy="293" r="5" fill="#dc2626" />
+  <text x="358" y="316" fill="#b91c1c" font-family="ui-monospace, monospace" font-size="11.5" font-weight="700">Pass^5 = 32.77%</text>
+
+  <!-- Legend bottom -->
+  <rect x="64" y="388" width="204" height="24" rx="6" fill="#ecfdf5" />
+  <text x="74" y="404" fill="#047857" font-family="PingFang SC, sans-serif" font-size="11.5">Pass@k：k 次里至少蒙对 1 次</text>
+  <rect x="278" y="388" width="204" height="24" rx="6" fill="#fef2f2" />
+  <text x="288" y="404" fill="#b91c1c" font-family="PingFang SC, sans-serif" font-size="11.5">Pass^k：连跑 k 次次次不能错</text>
+
+  <!-- Right side: 3-layer Eval Pyramid -->
+  <rect x="524" y="104" width="394" height="320" rx="12" fill="#f8fafc" stroke="#e2e8f0" />
+  <text x="546" y="132" fill="#0f172a" font-family="PingFang SC, sans-serif" font-size="14" font-weight="700">工业级 Agent 评测三层金字塔</text>
+
+  <!-- Top Tier -->
+  <rect x="614" y="154" width="214" height="68" rx="10" fill="#fffbeb" stroke="#f59e0b" />
+  <text x="721" y="178" text-anchor="middle" fill="#b45309" font-family="PingFang SC, sans-serif" font-size="12.5" font-weight="700">顶层 · 端到端 &amp; 人工盲测</text>
+  <text x="721" y="198" text-anchor="middle" fill="#78350f" font-family="PingFang SC, sans-serif" font-size="11.5">线上抽样 + 每周 50 条校准裁判</text>
+  <text x="721" y="214" text-anchor="middle" fill="#92400e" font-family="ui-monospace, monospace" font-size="10.5">最贵最慢 · 定调最终体验</text>
+
+  <!-- Middle Tier -->
+  <rect x="576" y="236" width="290" height="72" rx="10" fill="#eff6ff" stroke="#3b82f6" />
+  <text x="721" y="260" text-anchor="middle" fill="#1d4ed8" font-family="PingFang SC, sans-serif" font-size="12.5" font-weight="700">中层 · 多轮任务、轨迹与 RAG 评测</text>
+  <text x="721" y="280" text-anchor="middle" fill="#1e3a8a" font-family="PingFang SC, sans-serif" font-size="11.5">Mock 外部工具 + 去偏 LLM-as-a-Judge</text>
+  <text x="721" y="298" text-anchor="middle" fill="#1d4ed8" font-family="ui-monospace, monospace" font-size="10.5">PR 核心集 / 夜间全量 · 控成本回归</text>
+
+  <!-- Bottom Tier -->
+  <rect x="546" y="322" width="350" height="82" rx="10" fill="#ecfdf5" stroke="#10b981" />
+  <text x="721" y="347" text-anchor="middle" fill="#047857" font-family="PingFang SC, sans-serif" font-size="12.5" font-weight="700">底层 · 确定性代码断言（地基最厚）</text>
+  <text x="721" y="368" text-anchor="middle" fill="#065f46" font-family="PingFang SC, sans-serif" font-size="11.5">JSON Schema / 必填参数 / 权限越界 / 响应延迟</text>
+  <text x="721" y="388" text-anchor="middle" fill="#047857" font-family="ui-monospace, monospace" font-size="10.5">$0 成本 · 毫秒级 · 每次提交必跑</text>
+</svg>

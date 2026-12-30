@@ -134,7 +134,7 @@ const postByOrder = new Map<number, BlogPost>(
 
     {otherSeries.length > 0 && (
       <section class="series-sibling-wrap" aria-label="其他专栏">
-        <div class="series-sibling-label">搭配阅读另一套专栏</div>
+        <div class="series-sibling-label">搭配阅读其他专栏</div>
         {otherSeries.map(({ config, publishedCount }) => (
           <a class="series-banner" href={getSeriesUrl(config.id)}>
             <div class="series-banner-left">

@@ -1,0 +1,78 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 960 540" role="img" aria-label="AI Agent 评测与迭代工程三卷 7 篇全景地图">
+  <defs>
+    <marker id="arr" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+      <path d="M 0 1 L 10 5 L 0 9 z" fill="#64748b" />
+    </marker>
+    <marker id="arr-green" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+      <path d="M 0 1 L 10 5 L 0 9 z" fill="#059669" />
+    </marker>
+  </defs>
+  <rect width="960" height="540" rx="16" fill="#f8f8f7" />
+  <rect x="16" y="16" width="928" height="508" rx="14" fill="#ffffff" stroke="#e5e5e3" />
+
+  <text x="44" y="54" fill="#0081f2" font-family="ui-monospace, SFMono-Regular, Menlo, monospace" font-size="12" font-weight="600" letter-spacing="1.2">SERIES 03 · AGENT EVAL &amp; ITERATION ENGINEERING</text>
+  <text x="44" y="84" fill="#1a1a1a" font-family="PingFang SC, Inter, system-ui, sans-serif" font-size="22" font-weight="700">AI Agent 评测与迭代工程：三卷 7 篇闭环路线图</text>
+  <text x="44" y="108" fill="#666666" font-family="PingFang SC, Inter, system-ui, sans-serif" font-size="13">别再靠“感觉还行”发版：先立量化标尺，再查过程与安全深水区，最后接进 CI/CD 与线上坏例飞轮</text>
+
+  <!-- Volume 1 -->
+  <rect x="44" y="132" width="276" height="278" rx="12" fill="#f8fafc" stroke="#cbd5e1" />
+  <rect x="60" y="148" width="96" height="22" rx="11" fill="#dbeafe" />
+  <text x="108" y="163" text-anchor="middle" fill="#1d4ed8" font-family="PingFang SC, sans-serif" font-size="11" font-weight="600">卷一 · 建立标尺</text>
+  <text x="60" y="192" fill="#0f172a" font-family="PingFang SC, sans-serif" font-size="15" font-weight="700">先把“变好了”说清楚</text>
+
+  <rect x="60" y="208" width="244" height="56" rx="8" fill="#ffffff" stroke="#e2e8f0" />
+  <text x="74" y="230" fill="#1d4ed8" font-family="ui-monospace, monospace" font-size="11" font-weight="700">01 · 指标与金字塔</text>
+  <text x="74" y="250" fill="#334155" font-family="PingFang SC, sans-serif" font-size="12">Pass@k vs Pass^k · 非确定性验收</text>
+
+  <rect x="60" y="274" width="244" height="56" rx="8" fill="#ffffff" stroke="#e2e8f0" />
+  <text x="74" y="296" fill="#1d4ed8" font-family="ui-monospace, monospace" font-size="11" font-weight="700">02 · 金标准数据集</text>
+  <text x="74" y="316" fill="#334155" font-family="PingFang SC, sans-serif" font-size="12">冷启动 · Bad Case 沉淀 · Holdout</text>
+
+  <rect x="60" y="340" width="244" height="56" rx="8" fill="#ffffff" stroke="#e2e8f0" />
+  <text x="74" y="362" fill="#1d4ed8" font-family="ui-monospace, monospace" font-size="11" font-weight="700">03 · 三大评分器</text>
+  <text x="74" y="382" fill="#334155" font-family="PingFang SC, sans-serif" font-size="12">代码断言 · Judge 消偏 · 人工盲测</text>
+
+  <!-- Arrow 1 -> 2 -->
+  <line x1="320" y1="270" x2="342" y2="270" stroke="#64748b" stroke-width="2" marker-end="url(#arr)" />
+
+  <!-- Volume 2 -->
+  <rect x="346" y="132" width="276" height="278" rx="12" fill="#faf5ff" stroke="#d8b4fe" />
+  <rect x="362" y="148" width="96" height="22" rx="11" fill="#f3e8ff" />
+  <text x="410" y="163" text-anchor="middle" fill="#7e22ce" font-family="PingFang SC, sans-serif" font-size="11" font-weight="600">卷二 · 深水验收</text>
+  <text x="362" y="192" fill="#0f172a" font-family="PingFang SC, sans-serif" font-size="15" font-weight="700">过程、检索与安全红线</text>
+
+  <rect x="362" y="208" width="244" height="56" rx="8" fill="#ffffff" stroke="#e9d5ff" />
+  <text x="376" y="230" fill="#7e22ce" font-family="ui-monospace, monospace" font-size="11" font-weight="700">04 · 轨迹评测</text>
+  <text x="376" y="250" fill="#334155" font-family="PingFang SC, sans-serif" font-size="12">工具选错/绕弯/误操作副作用审计</text>
+
+  <rect x="362" y="274" width="244" height="56" rx="8" fill="#ffffff" stroke="#e9d5ff" />
+  <text x="376" y="296" fill="#7e22ce" font-family="ui-monospace, monospace" font-size="11" font-weight="700">05 · RAG 与记忆归因</text>
+  <text x="376" y="316" fill="#334155" font-family="PingFang SC, sans-serif" font-size="12">把检索漏召回与模型幻觉彻底拆开</text>
+
+  <rect x="362" y="340" width="244" height="56" rx="8" fill="#ffffff" stroke="#e9d5ff" />
+  <text x="376" y="362" fill="#b91c1c" font-family="ui-monospace, monospace" font-size="11" font-weight="700">06 · 红队对抗安全</text>
+  <text x="376" y="382" fill="#334155" font-family="PingFang SC, sans-serif" font-size="12">间接注入 · 越权 · ASR=0% 红线</text>
+
+  <!-- Arrow 2 -> 3 -->
+  <line x1="622" y1="270" x2="644" y2="270" stroke="#64748b" stroke-width="2" marker-end="url(#arr)" />
+
+  <!-- Volume 3 -->
+  <rect x="648" y="132" width="268" height="278" rx="12" fill="#ecfdf5" stroke="#6ee7b7" />
+  <rect x="664" y="148" width="96" height="22" rx="11" fill="#d1fae5" />
+  <text x="712" y="163" text-anchor="middle" fill="#047857" font-family="PingFang SC, sans-serif" font-size="11" font-weight="600">卷三 · 工程闭环</text>
+  <text x="664" y="192" fill="#0f172a" font-family="PingFang SC, sans-serif" font-size="15" font-weight="700">控成本天天自动跑</text>
+
+  <rect x="664" y="208" width="236" height="188" rx="8" fill="#ffffff" stroke="#a7f3d0" />
+  <text x="678" y="232" fill="#047857" font-family="ui-monospace, monospace" font-size="11" font-weight="700">07 · 分层 CI/CD 与飞轮</text>
+  <text x="678" y="258" fill="#0f172a" font-family="PingFang SC, sans-serif" font-size="12.5" font-weight="600">1. PR 30s 极速快评</text>
+  <text x="678" y="276" fill="#475569" font-family="PingFang SC, sans-serif" font-size="11.5">Mock 回放 + 50 题核心冒烟</text>
+  <text x="678" y="304" fill="#0f172a" font-family="PingFang SC, sans-serif" font-size="12.5" font-weight="600">2. 夜间全量 + Holdout</text>
+  <text x="678" y="322" fill="#475569" font-family="PingFang SC, sans-serif" font-size="11.5">测 Pass^k、安全红线与成本漂移</text>
+  <text x="678" y="350" fill="#0f172a" font-family="PingFang SC, sans-serif" font-size="12.5" font-weight="600">3. 线上抽样与点踩回流</text>
+  <text x="678" y="368" fill="#475569" font-family="PingFang SC, sans-serif" font-size="11.5">真实故障沉淀成下周新回归集</text>
+
+  <!-- Feedback Flywheel Loop -->
+  <path d="M 782 410 L 782 468 Q 782 480 770 480 L 194 480 Q 182 480 182 468 L 182 414" fill="none" stroke="#059669" stroke-width="2" stroke-dasharray="6 4" marker-end="url(#arr-green)" />
+  <rect x="330" y="464" width="300" height="30" rx="15" fill="#ecfdf5" stroke="#34d399" />
+  <text x="480" y="484" text-anchor="middle" fill="#047857" font-family="PingFang SC, sans-serif" font-size="12" font-weight="600">线上点踩 &amp; 异常 Trace → 自动回流扩充评测集</text>
+</svg>

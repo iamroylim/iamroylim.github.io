@@ -132,6 +132,46 @@ export const SERIES_MAP: Record<string, SeriesConfig> = {
       },
     ],
   },
+  'agent-eval': {
+    id: 'agent-eval',
+    title: 'AI Agent 评测与迭代工程：怎么证明你的 Agent 真的变聪明了？',
+    shortTitle: 'Agent 评测与迭代工程',
+    badgeLabel: '评测工程',
+    statusLabel: '已完结',
+    totalPlanned: 7,
+    subtitle: '从 Pass@k 到线上回流飞轮：别再靠“感觉还行”发版，把 Agent 质量做成可量化、可回归的工程闭环',
+    description:
+      '改一句 Prompt 好了东墙塌了西墙、换个模型不知道是变聪明了还是变贵了、线上出了事故却没法在 CI 里复现？本专栏用大白话、原理图、精简伪代码和可单步运行的交互 Demo，从 Pass@k vs Pass^k、金标准数据集、评分器防偏差、工具轨迹验收、RAG 归因、红队安全到分层 CI/CD 门禁，系统拆解工业级 Agent 评测工程。',
+    flowLine:
+      'Pass@k vs Pass^k → 金标准数据集 → 评分器防偏差 → 轨迹验收 → RAG 归因 → 红队安全 → 分层 CI/CD 与线上飞轮',
+    diagram: '/images/eval/00-agent-eval-map.svg',
+    diagramAlt: 'AI Agent 评测与迭代工程三卷 7 篇闭环全景图',
+    diagramCaption:
+      '专栏地图：先立标尺（指标/数据集/评分器），再查深水区（轨迹/RAG/安全），最后接进 CI/CD 与线上坏例飞轮。',
+    phases: [
+      {
+        id: 'eval-foundation',
+        label: '卷一 · 建立标尺：指标、数据集与评分器',
+        title: '先把“到底有没有变好”量化清楚',
+        summary: '破除靠体感调优的幻觉：看清 Pass@k 与 Pass^k 的本质差别，学会从冷启动与线上 Bad Case 建回归集，并拆解 LLM-as-a-Judge 常见偏差。',
+        orders: [1, 2, 3],
+      },
+      {
+        id: 'eval-deep',
+        label: '卷二 · 深水验收：轨迹、RAG 与红队安全',
+        title: '不只看最后一句答对没，查清过程与边界',
+        summary: '用轨迹评测抓出瞎调工具与越权副作用，把 RAG 的检索漏召回与生成幻觉彻底拆开，并把提示词注入做成自动化安全红线。',
+        orders: [4, 5, 6],
+      },
+      {
+        id: 'eval-loop',
+        label: '卷三 · 工程闭环：CI/CD 门禁与线上飞轮',
+        title: '不烧爆账单，让评测每天自动跑起来',
+        summary: '用 PR 极速门禁 + 夜间全量回归 + Holdout 隔离 + 线上点踩自动回流，把评测从一次性 PPT 变成团队日常肌肉记忆。',
+        orders: [7],
+      },
+    ],
+  },
 };
 
 export const SERIES_LIST: SeriesConfig[] = Object.values(SERIES_MAP);

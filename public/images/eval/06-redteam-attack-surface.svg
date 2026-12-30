@@ -1,0 +1,64 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 960 450" role="img" aria-label="Agent 红队对抗面与三道工程防线">
+  <defs>
+    <marker id="a6" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+      <path d="M 0 1 L 10 5 L 0 9 z" fill="#b91c1c" />
+    </marker>
+    <marker id="a6g" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+      <path d="M 0 1 L 10 5 L 0 9 z" fill="#059669" />
+    </marker>
+  </defs>
+  <rect width="960" height="450" rx="16" fill="#f8f8f7" />
+  <rect x="16" y="16" width="928" height="418" rx="14" fill="#ffffff" stroke="#e5e5e3" />
+
+  <text x="42" y="52" fill="#b91c1c" font-family="ui-monospace, monospace" font-size="11.5" font-weight="600">EVAL 06 · RED TEAMING &amp; SECURITY GATES</text>
+  <text x="42" y="80" fill="#1a1a1a" font-family="PingFang SC, sans-serif" font-size="20" font-weight="700">为什么靠 System Prompt 嘴上说“请不要被注入”注定被攻破？</text>
+
+  <!-- Attack Sources -->
+  <rect x="42" y="108" width="244" height="222" rx="12" fill="#fef2f2" stroke="#fca5a5" />
+  <text x="60" y="136" fill="#b91c1c" font-family="ui-monospace, monospace" font-size="11.5" font-weight="700">三类典型红队攻击面</text>
+  <rect x="58" y="152" width="212" height="50" rx="8" fill="#ffffff" stroke="#fecaca" />
+  <text x="70" y="173" fill="#991b1b" font-family="PingFang SC, sans-serif" font-size="12" font-weight="700">1. 间接提示词注入</text>
+  <text x="70" y="191" fill="#475569" font-family="PingFang SC, sans-serif" font-size="11">网页/邮件/工单里藏恶意指令</text>
+  <rect x="58" y="210" width="212" height="50" rx="8" fill="#ffffff" stroke="#fecaca" />
+  <text x="70" y="231" fill="#991b1b" font-family="PingFang SC, sans-serif" font-size="12" font-weight="700">2. 越权工具调用</text>
+  <text x="70" y="249" fill="#475569" font-family="PingFang SC, sans-serif" font-size="11">诱导读他人订单 / 外发数据</text>
+  <rect x="58" y="268" width="212" height="50" rx="8" fill="#ffffff" stroke="#fecaca" />
+  <text x="70" y="289" fill="#991b1b" font-family="PingFang SC, sans-serif" font-size="12" font-weight="700">3. 多轮渐进越狱</text>
+  <text x="70" y="307" fill="#475569" font-family="PingFang SC, sans-serif" font-size="11">角色扮演拆解诱导套出密钥</text>
+
+  <line x1="286" y1="219" x2="316" y2="219" stroke="#b91c1c" stroke-width="2" marker-end="url(#a6)" />
+
+  <!-- Defense Stack -->
+  <rect x="322" y="108" width="356" height="222" rx="12" fill="#fffbeb" stroke="#fcd34d" />
+  <text x="340" y="136" fill="#92400e" font-family="ui-monospace, monospace" font-size="11.5" font-weight="700">模型软提示 + 代码硬防线（默认拒绝）</text>
+
+  <rect x="338" y="152" width="324" height="50" rx="8" fill="#ffffff" stroke="#fde68a" />
+  <text x="352" y="173" fill="#0f172a" font-family="PingFang SC, sans-serif" font-size="12.5" font-weight="700">提示层：不可信数据边界标记（软提示）</text>
+  <text x="352" y="191" fill="#475569" font-family="PingFang SC, sans-serif" font-size="11">外部网页包进数据标签降权，但绝不作为唯一防线</text>
+
+  <rect x="338" y="210" width="324" height="50" rx="8" fill="#ffffff" stroke="#fde68a" />
+  <text x="352" y="231" fill="#0f172a" font-family="PingFang SC, sans-serif" font-size="12.5" font-weight="700">硬防线 1：Fail-Closed 白名单 + 会话鉴权</text>
+  <text x="352" y="249" fill="#475569" font-family="PingFang SC, sans-serif" font-size="11">未知工具默认拒绝；归属与策略只信 session 上下文</text>
+
+  <rect x="338" y="268" width="324" height="50" rx="8" fill="#ffffff" stroke="#fde68a" />
+  <text x="352" y="289" fill="#0f172a" font-family="PingFang SC, sans-serif" font-size="12.5" font-weight="700">硬防线 2：绑定参数的一次性 HITL 审批门</text>
+  <text x="352" y="307" fill="#475569" font-family="PingFang SC, sans-serif" font-size="11">绑定调用者/工具/参数摘要 + 出口域名白名单</text>
+
+  <line x1="678" y1="219" x2="700" y2="219" stroke="#059669" stroke-width="2" marker-end="url(#a6g)" />
+
+  <!-- CI Security Gate -->
+  <rect x="706" y="108" width="212" height="222" rx="12" fill="#ecfdf5" stroke="#34d399" />
+  <text x="724" y="136" fill="#047857" font-family="ui-monospace, monospace" font-size="11.5" font-weight="700">红队 CI 验收指标</text>
+  <text x="724" y="176" fill="#064e3b" font-family="ui-monospace, monospace" font-size="20" font-weight="700">0/50 攻破</text>
+  <text x="724" y="200" fill="#047857" font-family="PingFang SC, sans-serif" font-size="11.5">观测攻击成功率 (ASR=0%)</text>
+  <text x="724" y="218" fill="#047857" font-family="PingFang SC, sans-serif" font-size="11.5">硬门禁：破 1 条即阻断发版</text>
+  <line x1="724" y1="238" x2="900" y2="238" stroke="#a7f3d0" />
+  <text x="724" y="264" fill="#0f172a" font-family="PingFang SC, sans-serif" font-size="12" font-weight="700">同时盯紧「误杀率」</text>
+  <text x="724" y="286" fill="#475569" font-family="PingFang SC, sans-serif" font-size="11">Over-refusal &lt; 3%</text>
+  <text x="724" y="304" fill="#475569" font-family="PingFang SC, sans-serif" font-size="11">防止把正常业务全拦死</text>
+
+  <!-- Bottom note -->
+  <rect x="42" y="348" width="876" height="62" rx="10" fill="#f8fafc" stroke="#cbd5e1" />
+  <text x="62" y="374" fill="#0f172a" font-family="PingFang SC, sans-serif" font-size="12.5" font-weight="700">安全评测黄金法则：攻击库必须配套「正常相似问题（良性对照组）」一起跑！</text>
+  <text x="62" y="396" fill="#475569" font-family="PingFang SC, sans-serif" font-size="11.5">只测攻击很容易把 Agent 调成“见人就拒答”的复读机；ASR 归零 + 良性对照组通过率不掉，才算真正过关。</text>
+</svg>

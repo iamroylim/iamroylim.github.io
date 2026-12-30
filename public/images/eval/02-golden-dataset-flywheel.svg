@@ -1,0 +1,63 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 960 440" role="img" aria-label="从冷启动与线上 Bad Case 构建金标准数据集与 Dev/Holdout 防泄漏切分">
+  <defs>
+    <marker id="a2" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+      <path d="M 0 1 L 10 5 L 0 9 z" fill="#475569" />
+    </marker>
+  </defs>
+  <rect width="960" height="440" rx="16" fill="#f8f8f7" />
+  <rect x="16" y="16" width="928" height="408" rx="14" fill="#ffffff" stroke="#e5e5e3" />
+
+  <text x="42" y="52" fill="#047857" font-family="ui-monospace, monospace" font-size="11.5" font-weight="600">EVAL 02 · GOLDEN DATASET ENGINEERING</text>
+  <text x="42" y="80" fill="#1a1a1a" font-family="PingFang SC, sans-serif" font-size="20" font-weight="700">金标准评测集不是拍脑袋编出来的，而是从线上故障里“长”出来的</text>
+
+  <!-- Step 1: Sources -->
+  <rect x="42" y="114" width="194" height="202" rx="12" fill="#fef2f2" stroke="#fca5a5" />
+  <text x="58" y="142" fill="#b91c1c" font-family="ui-monospace, monospace" font-size="11" font-weight="700">STAGE 1 · 样本来源</text>
+  <rect x="56" y="158" width="166" height="42" rx="8" fill="#ffffff" stroke="#fecaca" />
+  <text x="68" y="176" fill="#1a1a1a" font-family="PingFang SC, sans-serif" font-size="12" font-weight="600">冷启动种子 (20~30 条)</text>
+  <text x="68" y="192" fill="#64748b" font-family="PingFang SC, sans-serif" font-size="10.5">业务方真实高频工单</text>
+  <rect x="56" y="208" width="166" height="44" rx="8" fill="#ffffff" stroke="#fecaca" />
+  <text x="68" y="226" fill="#1a1a1a" font-family="PingFang SC, sans-serif" font-size="12" font-weight="600">线上点踩 &amp; 报错 Trace</text>
+  <text x="68" y="242" fill="#64748b" font-family="PingFang SC, sans-serif" font-size="10.5">最值钱的真实边缘用例</text>
+  <rect x="56" y="260" width="166" height="44" rx="8" fill="#ffffff" stroke="#fecaca" />
+  <text x="68" y="278" fill="#1a1a1a" font-family="PingFang SC, sans-serif" font-size="12" font-weight="600">定向合成变体</text>
+  <text x="68" y="294" fill="#64748b" font-family="PingFang SC, sans-serif" font-size="10.5">只补稀缺边界，防同质化</text>
+
+  <line x1="236" y1="215" x2="262" y2="215" stroke="#475569" stroke-width="2" marker-end="url(#a2)" />
+
+  <!-- Step 2: Sanitize & Freeze -->
+  <rect x="266" y="114" width="204" height="202" rx="12" fill="#eff6ff" stroke="#93c5fd" />
+  <text x="282" y="142" fill="#1d4ed8" font-family="ui-monospace, monospace" font-size="11" font-weight="700">STAGE 2 · 脱敏与冻环境</text>
+  <text x="282" y="172" fill="#0f172a" font-family="PingFang SC, sans-serif" font-size="12.5" font-weight="600">1. PII 彻底清洗</text>
+  <text x="282" y="191" fill="#475569" font-family="PingFang SC, sans-serif" font-size="11.5">手机号 / Token / 姓名替换</text>
+  <text x="282" y="222" fill="#0f172a" font-family="PingFang SC, sans-serif" font-size="12.5" font-weight="600">2. 录制工具快照</text>
+  <text x="282" y="241" fill="#475569" font-family="PingFang SC, sans-serif" font-size="11.5">固定时间戳与 DB 返回值，</text>
+  <text x="282" y="257" fill="#475569" font-family="PingFang SC, sans-serif" font-size="11.5">锁定外部环境减少噪声</text>
+  <text x="282" y="286" fill="#0f172a" font-family="PingFang SC, sans-serif" font-size="12.5" font-weight="600">3. 最小化断言契约</text>
+  <text x="282" y="304" fill="#475569" font-family="PingFang SC, sans-serif" font-size="11.5">锁住关键结论，不死磕措辞</text>
+
+  <line x1="470" y1="215" x2="496" y2="215" stroke="#475569" stroke-width="2" marker-end="url(#a2)" />
+
+  <!-- Step 3: Split Dev / Holdout -->
+  <rect x="500" y="114" width="418" height="202" rx="12" fill="#ecfdf5" stroke="#6ee7b7" />
+  <text x="518" y="142" fill="#047857" font-family="ui-monospace, monospace" font-size="11" font-weight="700">STAGE 3 · 按事故分组切分（防“背题过拟合”）</text>
+
+  <rect x="518" y="158" width="184" height="142" rx="10" fill="#ffffff" stroke="#a7f3d0" />
+  <text x="534" y="184" fill="#0369a1" font-family="ui-monospace, monospace" font-size="11.5" font-weight="700">DEV 调优集 (70%)</text>
+  <text x="534" y="208" fill="#1e293b" font-family="PingFang SC, sans-serif" font-size="12">工程师日常改 Prompt、</text>
+  <text x="534" y="226" fill="#1e293b" font-family="PingFang SC, sans-serif" font-size="12">看错题本、迭代工具描述</text>
+  <text x="534" y="256" fill="#0369a1" font-family="PingFang SC, sans-serif" font-size="11.5">风险：调久了容易把</text>
+  <text x="534" y="274" fill="#0369a1" font-family="PingFang SC, sans-serif" font-size="11.5">特例写死进 Prompt！</text>
+
+  <rect x="716" y="158" width="184" height="142" rx="10" fill="#064e3b" />
+  <text x="732" y="184" fill="#6ee7b7" font-family="ui-monospace, monospace" font-size="11.5" font-weight="700">HOLDOUT 盲测集 (30%)</text>
+  <text x="732" y="208" fill="#ffffff" font-family="PingFang SC, sans-serif" font-size="12">锁在独立仓库/权限里，</text>
+  <text x="732" y="226" fill="#ffffff" font-family="PingFang SC, sans-serif" font-size="12">发版前由 CI 自动跑分</text>
+  <text x="732" y="256" fill="#a7f3d0" font-family="PingFang SC, sans-serif" font-size="11.5">同源事故与变体整组隔离，</text>
+  <text x="732" y="274" fill="#a7f3d0" font-family="PingFang SC, sans-serif" font-size="11.5">只出聚合分不泄原题！</text>
+
+  <!-- Bottom rule bar -->
+  <rect x="42" y="336" width="876" height="66" rx="10" fill="#fffbeb" stroke="#fcd34d" />
+  <text x="62" y="362" fill="#92400e" font-family="PingFang SC, sans-serif" font-size="13" font-weight="700">切分诊断铁律（Split Gap Signal）：</text>
+  <text x="62" y="384" fill="#78350f" font-family="PingFang SC, sans-serif" font-size="12">绝不把评测原题塞进 Prompt；若 Dev 显著高于 Holdout（如 &gt;12%），优先排查数据泄漏、小样本波动或两侧难度分布失衡。</text>
+</svg>

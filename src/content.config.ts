@@ -39,6 +39,13 @@ const blog = defineCollection({
         'pty-sandbox',
         'webhook-im',
         'ai-gateway-ops',
+        'eval-pyramid',
+        'eval-dataset',
+        'eval-judge',
+        'eval-trajectory',
+        'eval-rag',
+        'eval-redteam',
+        'eval-cicd',
       ])
       .optional(),
     featured: z.boolean().default(false),
