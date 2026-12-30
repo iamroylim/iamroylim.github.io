@@ -1,9 +1,9 @@
 ---
-title: 03｜运行内核：runLoop 状态机、Doom Loop 护栏与零占用人工审批
-description: 「从零搭建工业级 Agent Runtime」第 03 篇：钻进 tiny-agent 执行心脏（src/core/runtime.ts）——4 种身份 ID 为何绝不能混用、单步 3 个 WAL 提交点、审批暂停时 PG 的真实行数据，以及 Doom Loop 三层保护与 SHA-256 停滞防误报。
+title: 03｜第 4 步编辑为何只问一次模型？逐行看检查点、审批与恢复
+description: 跟踪 edit_file 在 runAgentLoop 中的三处保存和 Worker 等待审批前的额外写入。对照批准、拒绝、租约过期三条路径，再看重复调用、停滞检测、预算和项目复核。
 pubDate: 2026-12-30T01:07:00+08:00
 category: Agent
-tags: [tiny-agent, Runtime, HITL, 状态机, 防脑裂]
+tags: [tiny-agent, Runtime, 人工审批, 状态机, 源码精读]
 coverTheme: notes
 featured: false
 series: industrial-agent
@@ -13,203 +13,479 @@ seriesStage: 卷二 · 运行内核
 
 import RuntimeApprovalDemo from '../../components/demos/RuntimeApprovalDemo.astro';
 
+等待用户批准编辑时，`GET /runs/R` 返回了三个看起来不太一致的数字。`stepsUsed` 是 4，`toolHistory.length` 是 3，`leaseVersion` 是 1。点完「批准本次」，租约版本变成了 2，但完成编辑时，步数仍然是 4。
 
-前两篇我们站在系统外围，立住了全局拓扑和 Control ↔ PG ↔ Redis ↔ Worker 的连接协议。从这篇开始正式进入卷二——钻进五个核心模块的源码，逐个拆开内部状态机。
+先看刚才已经执行完的工具。下面的练习使用 [`tiny-agent@cfd04bc`](https://github.com/iamroylim/tiny-agent/tree/cfd04bc0cc1f4be0e529c23249027e76d45e0421) 的默认配置、连续运行和新的 `demo` 工作区。`R` 仍表示同一个任务 UUID。
 
-第一站就是 Worker 真正驱动 Agent 思考和干活的心脏：**`runLoop` 状态机**（`src/core/runtime.ts`）。
+| 步数 | 工具 | 这次调用得到了什么 |
+| ---: | :--- | :--- |
+| 1 | `load_skill` | 读取 `fix-js` 的操作说明 |
+| 2 | `read_file` | 读到 `function sum(a, b) { return a - b }` |
+| 3 | `check_js` | `sum(2, 3)` 的实际结果为 `-1` |
 
-先用 4 行胶水代码回顾前两篇的接缝——Worker 听到 Redis 门铃、从 PG 抢到单后，正是通过这几步接入 `runLoop` 的：
+第 4 次询问模型，模型提议执行 `edit_file`。**模型已经给出了决定，工具还没有返回结果。** 所以这时有 4 个决策步，只有 3 条完成记录。至于租约版本，它只统计 Worker 成功认领了几次任务。
 
-```ts title="前情回顾 · src/worker/runner.ts 如何从 PG / OSS 接入 runLoop()"
-// ① 听 Redis 门铃或 1s 兜底闹钟 → PG SKIP LOCKED 原子抢单 (epoch + 1)
-const job = await claim(db, workerId, 15_000)
-// ② 从 OSS 恢复最新快照（首轮则从会话基线初始化）
-const state = job.snapshot ? await readSnapshot(objects, job.snapshot) : initState(job)
-// ③ 进入本文主角：三存档点 + 审批 + 死循环护栏
-const end = await runLoop(state.run, decide, execute, journal)
-// ④ 落盘终态 answer、清空 lease_until、推进 Session HEAD
-await release(db, job, 'done', end.answer, undefined, true)
+## 一、先把第 4 步按时间排好
+
+| 时刻 | `stepsUsed` | `toolHistory.length` | `pendingToolCall` | `files["sum.js"]` 中的表达式 |
+| :--- | ---: | ---: | :--- | :--- |
+| 第 3 步完成 | 3 | 3 | 无 | `a - b` |
+| 保存 ①，预留决策步 | 4 | 3 | 无 | `a - b` |
+| 保存 ②，记住提案 | 4 | 3 | `R/4` | `a - b` |
+| Worker 额外保存，等待审批 | 4 | 3 | `R/4` | `a - b` |
+| 第二次认领，读回检查点 | 4 | 3 | `R/4` | `a - b` |
+| 保存 ③，记录批准后的结果 | 4 | 4 | 无 | `a + b` |
+
+**①②③ 指 `runAgentLoop` 在一次正常工具调用中的三处保存。** 这个例子还会经过 Worker 的审批分支。关闭沙箱后，它会再保存一份带最新预算的检查点。因此在只发生一次审批、没有其他中断的这次运行里，第 4 步对应 **4 份**检查点，前三份来自租约 1，最后一份来自租约 2。
+
+![第 4 步三处循环保存、额外审批保存及两种工具结果](/images/tiny-agent-runtime-loop.svg)
+
+## 二、逐行跟踪一次 edit_file
+
+### 1. 谁在调用循环，谁真正读写文件？
+
+打开 [`src/worker/worker.ts`](https://github.com/iamroylim/tiny-agent/blob/cfd04bc0cc1f4be0e529c23249027e76d45e0421/src/worker/worker.ts#L139-L165)。Worker 认领任务后，新建或读回一份 `Checkpoint`。它包含 `loopState` 和 `files`。前者保存执行进度，后者是用文件路径作键、文件内容作值的 JavaScript 对象。
+
+```ts title="src/worker/worker.ts:142-147,154-155 · 源码节选"
+const checkpoint: Checkpoint = run.checkpoint_path
+  ? await readCheckpoint(objectStore, run.checkpoint_path, workSignal, objectTimeoutMs)
+  : {
+      loopState: { ...createLoopState(run.task, run.model, run.shared_note), id: run.id },
+      files: initialFiles ? { ...initialFiles } : await readSessionFiles(objectStore, run.frozen_inputs.base, workSignal, objectTimeoutMs),
+    }
+// ...
+const { loopState } = checkpoint
+if (loopState.id !== run.id || loopState.stepsUsed !== run.steps_used) throw new Error('Invalid checkpoint')
 ```
 
-自己写 Agent 循环时，很快会撞上一个最考验内功的问题：**如果任务跑到第 4 步需要人工审批，Worker A 退出下班了，3 小时后用户点“批准”，全新启动的 Worker B 接棒时，为什么它仍然是第 4 步、不需要重新花钱调大模型、也不会把旧 Worker A 迟到的写入放进来？**
+接着看第 516 行。`runAgentLoop` 接收状态、回调函数集合 `hooks` 和本轮选项。
 
-答案全藏在四个身份标识、三个 WAL 提交点和一套严丝合缝的循环护栏里。
+```ts title="src/worker/worker.ts:516-523 · 源码节选"
+const stopResult = await runAgentLoop(loopState, hooks, {
+  canReplayPendingCall: true,
+  limits: {
+    ...runtime,
+    budgetExceeded: () => budget.exceeded(),
+    beforeFinish: isProject ? beforeFinish : undefined,
+  },
+})
+```
 
-## 一、先定住 4 种身份 ID：换人只改执行权，不改业务进度
+[`LoopHooks`](https://github.com/iamroylim/tiny-agent/blob/cfd04bc0cc1f4be0e529c23249027e76d45e0421/src/core/runtime.ts#L79-L110) 只是 TypeScript 类型，说明每个回调要接收什么、返回什么。具体函数由 Worker 提供。
 
-分布式 Agent 最容易写乱的地方，是把“任务身份”“进程执行权”“预算步数”和“单次审批提案”揉成一团。在 `tiny-agent` 里，这四个字段被彻底切开：
+| 回调 | 在这个例子中做什么 |
+| :--- | :--- |
+| `askModel` | 将已完成的工具记录交给 `mockModel`，得到下一次调用或回答 |
+| `executeTool` | 检查工具权限和审批内容，需要时调用沙箱 |
+| `commitCheckpoint` | 保存循环状态、文件、预算，满足条件时同步写入工具记录 |
+| `recordTrace` | 记录模型或停止事件，工具结果由保存回调写入 |
+| `captureDebugFrame` | 在 `before-model` 等 `LoopBreakpoint` 位置记录调试数据 |
 
-| 字段 | 回答什么问题 | Worker A 首次认领 | 批准后 Worker B 接管 |
-| :--- | :--- | :--- | :--- |
-| **`run.id`** | 这是哪一个任务？ | `8b3c1f20-...` | 仍是 `8b3c1f20-...` |
-| **`epoch`** | 当前归谁执行（房卡编号）？ | `1` | 递增为 `2` |
-| **`steps`** | 已经预留了几次模型决策预算？ | 提出编辑时为 `4` | 恢复执行时**仍为 `4`** |
-| **`pending.id`** | 正在审批哪一次具体工具调用？ | `8b3c1f20-.../4` | `8b3c1f20-.../4`（结果提交后清除） |
+保存时有个容易略过的细节。`const { loopState } = checkpoint` 拿到的是同一个对象的引用。后面执行 `loopState.stepsUsed++`，`checkpoint.loopState.stepsUsed` 也会改变。定义在 Worker 内部的保存函数又能通过闭包读取外层的 `checkpoint`，因此它能连同最新的 `files` 一起保存。
 
-这四个 ID 只要混用任何一个就会立刻出生产事故：
-- 把 `epoch` 拼进审批 ID → Worker B 接手后 `epoch` 变了，永远匹配不上用户刚才点的批准；
-- 每次换 Worker 就重置 `steps` → 一个反复崩溃重启的任务会无限突破 `maxSteps` 预算上限；
-- 只按 `run.id` 放行审批 → 批准过一次 `edit_file` 后，后续模型再提出改别的文件也会被误放行。
+### 2. 保存 ①，先把步数从 3 改为 4
 
-### 追问：有可能同时 `pending` 多个工具调用吗？
-
-在当前的 `tiny-agent` 里，答案是**不能——这是刻意设计成“每次最多只能 `pending` 1 个工具调用”的**：
-
-- **请求层直接关掉并行调用**：向 OpenAI 兼容接口发请求时显式传了 `parallel_tool_calls: false`（`src/llm/gateway.ts`）；
-- **解析与状态机层强制单提案**：哪怕模型忽略参数返回了数组，网关也只取 `tool_calls[0]`，`Decide` 返回值严格是单个 `Call | { answer }`，`run.pending` 也是单个对象而不是数组。
-
-**为什么刻意不做多 `pending`？** 因为单提案把状态机和人工审批的复杂度压到了极致：任意时刻最多只有 1 份文件变更、1 次审批决策，绝不会出现“同一批 3 个工具里，第 1 个已改盘成功、第 2 个被用户拒绝、第 3 个执行到一半进程崩了”的半成品脏态。而真正需要并行提速的只读调研场景（比如同时读 4 个文件、跑 2 项检查），`tiny-agent` 把它放进了第 09 篇的**只读子 Agent 编排（`delegate_agents`）**——让“并行只读探索”和“串行有副作用修改”彻底解耦。
-
-**如果商用 Coding Agent（如 Claude Code / Cursor）必须支持同一步并行多个工具调用，状态机怎么演进？** 思路完全一脉相承，只需把单对象升级成按 `tool_call_id` 索引的列表 **`pending[]`**：
-1. 同一批里的每个工具拿到独立子 ID（如 `runId/step/0`、`runId/step/1`），各自维护 `pending → approved/denied → ok/error`；
-2. 批次里的**只读工具**直接并发执行并先落盘结果，**高危写工具**挂起等待逐项审批；
-3. 必须等到这一批里的**全部 `tool_call_id` 都拿到终态回执（或 `denied`）**，才做一次总提交点 ③ 推进历史——绝不能漏回任何一个 `tool_call_id`，否则大模型接口会直接报 400 协议校验错。
-
-## 二、`runLoop` 源码浓缩：4 个接缝与单步 3 个 WAL 提交点
-
-打开 `src/core/runtime.ts`，整个核心引擎刻意不碰任何 HTTP 或 SQL，只依赖 4 个干净的回调接缝：**`askLLM`**（调用大模型提出下一步动作，源码里叫 `decide` 方便单测注入离线模拟器，**模型只提议、绝无执行权**）、**`execute`**（查权限/审批/跑沙箱）、**`journal.save`**（持久化快照）和 **`journal.trace`**（写观测事件）。
-
-![运行时决策、工具、人工审批、恢复、复核与退出](/images/tiny-agent-runtime-loop.svg)
-
-把 `runLoop()` 的骨架浓缩到 25 行，就能一眼看清工业级 Agent 循环和玩具 `while` 循环的本质区别——**单步内精确切出 3 个 WAL 提交点，并且每次启动先检查有没有未完成的 `run.pending`**：
-
-```ts title="src/core/runtime.ts · runLoop() 核心三提交点与断点恢复（为便于阅读，源码中 decide / replayIsolated 已按语义标出）"
-export async function runLoop(
-  run: Run,
-  askLLM: Decide,              // 调用大模型（源码形参名 decide）：只返回“调工具”或“最终回答”
-  execute: Execute,            // 执行工具：含人工审批门禁与沙箱调用
-  journal: Journal,            // 持久化回调：写 OSS 快照 + 切 PG 指针
-  canSafelyReplayTool = false, // 源码形参名 replayIsolated：崩溃恢复时是否允许直接重跑未完工具
-) {
-  if (run.end) return run.end
-  if (run.pending) { // 接管断点：直接续跑上次已落盘的提案，绝不重花 LLM 费用
-    const recovered = canSafelyReplayTool
-      ? await execute(run.pending.call)
-      : { status: 'interrupted', text: 'Outcome unknown. Read current state before proposing any new edit.' }
-    await complete(run.pending, recovered) // 提交点 ③：追加 Turn、清 pending、存快照
+```ts title="src/core/runtime.ts:219-235,239-243 · 源码节选"
+for (;;) {
+  if (detectStall(loopState.toolHistory).repeatedResults >= limits.stallLimit) {
+    return stop('stalled', `No new evidence in ${limits.stallLimit} consecutive results.`)
   }
-  for (;;) {
-    if (progress(run.turns).count >= limits.stallLimit) return stop('stalled', 'No new evidence.')
-    if (run.steps >= limits.maxSteps) return stop('budget', 'Reached step limit.')
-
-    run.steps++
-    await journal.save(run)                      // 提交点 ①：先扣步数记账再问大模型
-    const next = await askLLM(buildInput(run))   // 问大模型：返回单个工具调用 Call 或最终回答 Answer
-    if ('answer' in next) return stop('done', next.answer)
-    if (isConsecutiveRepeat(run.turns, next)) return stop('repeat', 'Blocked identical call.')
-
-    run.pending = { id: `${run.id}/${run.steps}`, call: next }
-    await journal.save(run)                      // 提交点 ②：先落盘提案再调工具/等审批
-    const result = await execute(next)           // 若缺人工审批，此处抛 Waiting 信号安全退场
-    await complete(run.pending, result)          // 提交点 ③：工具结束落盘 Turn 并清 pending
+  if (loopState.stepsUsed >= limits.maxSteps) {
+    return stop('budget', `Reached the ${limits.maxSteps}-step limit.`)
   }
+  const budgetLimit = limits.budgetExceeded?.()
+  if (budgetLimit) return stop('budget', budgetLimit)
+  loopState.stepsUsed++
+  await commitCheckpoint(loopState)
+  await captureDebugFrame?.('before-model')
+  const started = Date.now()
+  let modelOutput: ModelOutput
+  try {
+    modelOutput = await askModel({
+      task: loopState.task,
+// ...
+      toolHistory: loopState.toolHistory.map(({ id, call, result, reasoning }) => ({
+        id, call, result: { status: result.status, text: result.text },
+        ...(reasoning ? { reasoning } : {}),
+      })),
+    })
+```
+
+第 220–227 行检查停滞、步数和其他预算，稍后单独看。先把注意力放在第 228 和 229 行的时间差上。
+
+- **第 228 行执行完**，JavaScript 内存里的 `loopState.stepsUsed` 已经是 4。数据库中 `runs.steps_used` 仍为 3。如果进程在这里退出，恢复只能从上一次成功提交的检查点开始。
+- **第 229 行成功返回**，数据库里 `steps_used` 已是 4，当前检查点也记着 4。此时还没有模型结果，`model_calls` 中出现一条第 4 步的记录。
+- **第 234 行才调用模型**。若此时中断，第 4 步的计数不会消失。因为还没保存提案，恢复后也没有可直接执行的第 4 步工具调用。
+
+哪一行把步数写进数据库？看 [`src/infra/checkpoints.ts`](https://github.com/iamroylim/tiny-agent/blob/cfd04bc0cc1f4be0e529c23249027e76d45e0421/src/infra/checkpoints.ts#L108-L144) 的提交阶段。
+
+```ts title="src/infra/checkpoints.ts:129-140 · 源码节选"
+await withLease(db, run, async tx => {
+  await tx.query(`UPDATE runs SET checkpoint_path=$2,steps_used=$3,elapsed_ms=GREATEST(elapsed_ms,$5),
+    approval_allowed=CASE WHEN $4 THEN approval_allowed END,
+    approval_request=CASE WHEN $4 THEN approval_request END WHERE id=$1`,
+    [run.id, objectPath, stepsUsed, !!pendingToolCall, persistedElapsedMs])
+  await appendRunEvent(tx, run.id, 'flow.worker.objects.write', '已上传检查点并切换版本指针')
+  await committed?.(tx)
+  if (stepsUsed > run.steps_used) {
+    await tx.query('INSERT INTO model_calls(run_id,step) VALUES ($1,$2)', [run.id, stepsUsed])
+    await appendRunEvent(tx, run.id, 'step_reserved', '第 ' + stepsUsed + ' 次决策步已计入预算')
+  }
+})
+```
+
+`stepsUsed > run.steps_used` 只在步数增加时成立。在同一步继续保存提案、预算和结果，都不会重复插入第 4 步的 `model_calls` 行。这里的 `pending` 若出现在 `model_calls.outcome` 列，表示该步还没记下模型结果，与 `pendingToolCall` 是两个不同字段。
+
+### 3. 保存 ②，记下模型提出的具体调用
+
+这一次，[`mockModel`](https://github.com/iamroylim/tiny-agent/blob/cfd04bc0cc1f4be0e529c23249027e76d45e0421/src/llm/model.ts#L440-L482) 根据前 3 条记录选择了下面的编辑。
+
+```json title="工具提案 · 两个字符串描述要替换的片段"
+{
+  "name": "edit_file",
+  "args": { "path": "sum.js", "before": "a - b", "after": "a + b" }
 }
 ```
 
-### 追问：参数 `replayIsolated`（`canSafelyReplayTool`）到底是干啥的？
+通过连续重复调用检查后，循环执行以下代码。
 
-想象一个棘手的崩溃现场：系统刚写完**提交点 ②（`run.pending` 记下“要改 `sum.js`”）**，在工具跑一半时进程突然 `kill -9` 了。新进程拉起来看到还有个未清掉的 `run.pending`，它必须回答：**“刚才那个工具，崩溃前到底执行成功了没有？”**
+```ts title="src/core/runtime.ts:276-286 · 源码节选"
+loopState.pendingToolCall = {
+  id: loopState.id + '/' + loopState.stepsUsed,
+  call,
+  ...(modelOutput.reasoning ? { reasoning: modelOutput.reasoning } : {}),
+}
+await commitCheckpoint(loopState)
+await recordTrace(loopState.id, { type: 'model', step: loopState.stepsUsed, status: 'call', ms })
+await captureDebugFrame?.('pending-tool-saved')
+const beforeTool = Date.now()
+const toolResult = await executeTool(call)
+await finishToolCall(loopState.pendingToolCall, toolResult, Date.now() - beforeTool)
+```
 
-- **`replayIsolated = true`（集群 Worker 模式，`src/worker/runner.ts`）**：Worker 每次干活都是在**从 OSS 快照拷贝出来的一次性隔离副本**里改文件（不切 PG 指针就不对外生效；外部副作用则靠按 `callId` 落库的幂等回执去重）。所以崩溃后直接重跑 `execute(run.pending.call)` **100% 安全且幂等**。
-- **`replayIsolated = false`（默认值 / 本地 CLI 直改磁盘模式，`src/entrypoints/cli.ts`）**：本地 CLI 是**直接改你硬盘上的真实工作区文件**，重启时根本不知道上次崩溃前文件改了一半还是已经改完了，此时绝不敢盲目重跑。状态机会故意保守，构造一条 `{ status: 'interrupted', text: 'Outcome unknown. Read current state...' }` 交给大模型，让模型先重新读一遍磁盘现状再决定下一步。
+第 277 行把任务 ID 和步数组合成调用 ID。`R/4` 不含 Worker 名称或租约版本，所以换一个进程继续执行，仍能引用同一次调用。
 
-每一个提交点都对应一条可验证的崩溃恢复不变式：
+第 281 行成功后，`pendingToolCall` 已经写入检查点。接下来即使进程退出，接手的 Worker 也能知道原来的工具名和参数。注意这时文件仍然包含 `a - b`，也没有第 4 条工具记录。
 
-| 提交点 | 落盘内容 | 若紧接着进程崩溃，新 Worker 如何接管？ |
-| :--- | :--- | :--- |
-| **① 请求模型前** | `steps++`，写快照 `#1` 并插入 `tiny_dispatches` | 预算已记账防白嫖重试；此时无 `pending`，接管者重新发起决策 |
-| **② 收到工具提案后** | 写入 `pending = { id, call }` 存快照 `#2`，保留旧源码 | 接管者看到 `pending`，**跳过模型调用**，直接核对审批并执行原提案，不再扣步 |
-| **③ 工具执行完成后** | 追加完整 `Turn`、清空 `pending`、发布新源码存快照 `#3` | 消费旧审批记录，无缝进入下一步 `Step + 1` |
+### 4. Worker 为什么又保存一次，然后退出？
+
+第 285 行进入 [`executeTool`](https://github.com/iamroylim/tiny-agent/blob/cfd04bc0cc1f4be0e529c23249027e76d45e0421/src/worker/worker.ts#L294-L340)。它先检查工具是否启用。默认练习只能修改 `sum.js`，只读权限则会直接返回拒绝结果。满足编辑条件后才生成审批内容。
+
+```ts title="src/worker/worker.ts:315-317,328-341 · 源码节选"
+  const change = proposeChange(checkpoint.files, call)
+  if ('error' in change) return { status: 'error', text: change.error }
+  approvalRequest = { id: callId, tool: call.name, ...change }
+// ...
+}
+if (approvalRequest) {
+  const prior = run.approval_request
+  if (!prior || prior.id !== callId || prior.tool !== approvalRequest.tool || prior.path !== approvalRequest.path
+    || prior.before !== approvalRequest.before || prior.after !== approvalRequest.after || run.approval_allowed === null) {
+    await sandbox.close()
+    workSignal.throwIfAborted()
+    loopState.budgetUsage = budget.snapshot()
+    await commitCheckpoint(db, objectStore, run, checkpoint, undefined, workSignal, objectTimeoutMs, measureElapsed)
+    await pauseForApproval(db, run, approvalRequest)
+    throw new RunExecutionStopped()
+  }
+  if (!run.approval_allowed) return { status: 'denied', text: 'User denied this tool call.' }
+}
+```
+
+看第 315 行。[`proposeChange`](https://github.com/iamroylim/tiny-agent/blob/cfd04bc0cc1f4be0e529c23249027e76d45e0421/src/domains/project/files.ts#L94-L155) 要求待替换的片段在原文件中恰好出现一次，并且替换前后内容不同。它再用原文件和替换参数计算改动。API 返回的 `approvalRequest` 因此包含**修改前后的完整文件**，包括结尾的换行符。
+
+```json title="GET /runs/R · approvalRequest 字段"
+{
+  "id": "R/4",
+  "tool": "edit_file",
+  "path": "sum.js",
+  "before": "function sum(a, b) { return a - b }\n",
+  "after": "function sum(a, b) { return a + b }\n"
+}
+```
+
+首次执行时还没有匹配的审批。第 333–336 行关闭沙箱，确认没有收到中断信号，更新 `budgetUsage`，**额外提交一次检查点**。检查点路径又换了，但步数、待执行的调用和旧文件都没有变。接下来才执行 `pauseForApproval`。
+
+```ts title="src/infra/db.ts:229-236 · 源码节选"
+export function pauseForApproval(db: Pool, run: LeasedRun, approvalRequest: ApprovalRequest) {
+  return withLease(db, run, async tx => {
+    await tx.query(`UPDATE runs SET status='waiting',lease_expires_at=NULL,approval_request=$2,approval_allowed=NULL,answer=NULL
+      WHERE id=$1`, [run.id, approvalRequest])
+    await tx.query("UPDATE run_leases SET outcome='waiting',ended_at=now() WHERE run_id=$1 AND lease_version=$2", [run.id, run.lease_version])
+    await appendRunEvent(tx, run.id, 'waiting', '等待确认 ' + approvalRequest.path)
+  })
+}
+```
+
+`withLease` 先在事务里确认版本和有效期，再把 `status` 改成 `waiting`，清空到期时间，写入审批内容。`approval_allowed = NULL` 表示尚未决定，和 `false` 的明确拒绝不同。
+
+事务提交后，Worker 抛出 `RunExecutionStopped`。外层 [`runOne`](https://github.com/iamroylim/tiny-agent/blob/cfd04bc0cc1f4be0e529c23249027e76d45e0421/src/worker/worker.ts#L615-L665) 能识别这种正常退出，清除续租定时器、取消监听并释放并发名额。这段时间不需要保留正在等待的函数调用。隔几个小时再批准也可以从数据库和对象存储恢复。
+
+### 5. 一次批准为什么要经过两次数据库更新？
+
+浏览器向 `POST /runs/R/approve` 发送 `{"id":"R/4","allow":true}`。注意 URL 中是任务 ID，请求体中是工具调用 ID。
+
+```ts title="src/api/server.ts:289-303 · 源码节选"
+if (match[2] === 'approve') {
+  const decision = approvalSchema.parse(input)
+  let checkpointPath: string | undefined
+  if (decision.allow) {
+    const { rows: [row] } = await db.query(
+      "SELECT checkpoint_path FROM runs WHERE id=$1 AND status='waiting' AND approval_request->>'id'=$2",
+      [id, decision.id],
+    )
+    if (!row?.checkpoint_path) throw new Conflict('审批已变化，请刷新')
+    checkpointPath = row.checkpoint_path
+    const { loopState } = await readCheckpoint(objectStore, row.checkpoint_path)
+    if (loopState.id !== id || loopState.pendingToolCall?.id !== decision.id) throw new Conflict('审批与检查点不匹配')
+  }
+  await applyApproval(db, id, { ...decision, checkpointPath })
+  eventBus.publishSignal(id, 'approve')
+```
+
+批准时，API 先查处在 `waiting` 的匹配记录，再按路径读取检查点，确认其中的任务 ID 和待执行调用 ID 都正确。读取对象需要时间，因此真正更新数据库时还要再核对一次路径。
+
+```ts title="src/infra/db.ts:264-273 · 源码节选"
+export function applyApproval(db: Pool, id: string, choice: { id: string, allow: boolean, checkpointPath?: string }) {
+  return transaction(db, async tx => {
+    const changed = await tx.query(`UPDATE runs SET approval_allowed=$3,status='queued'
+      WHERE id=$1 AND status='waiting' AND approval_request->>'id'=$2 AND ($4::text IS NULL OR checkpoint_path=$4) RETURNING lease_version`,
+      [id, choice.id, choice.allow, choice.checkpointPath ?? null])
+    if (!changed.rowCount) throw new Conflict('状态已变化，请刷新')
+    if (choice.checkpointPath) await appendRunEvent(tx, id, 'flow.api.objects.read', '审批前已读取检查点')
+    await appendRunEvent(tx, id, 'approval', choice.allow ? '本次批准' : '本次拒绝')
+    return changed.rows[0]?.lease_version as number | undefined
+  })
+```
+
+`$1` 到 `$4` 对应下一行参数数组里的四个值。`approval_request->>'id'` 从 JSON 中取出 ID 文本。批准会传入刚读过的路径，路径已变化时更新不到任何一行，返回 409。拒绝时不必读取文件，`$4` 是 `NULL`，仍要核对等待状态和调用 ID。
+
+把 **记录决定** 和 **重新认领** 分开看，就知道版本在哪里增加。
+
+| 操作 | `status` | `approval_allowed` | `lease_version` |
+| :--- | :--- | :--- | ---: |
+| 等待决定 | `waiting` | `NULL` | 1 |
+| `applyApproval` 提交批准 | `queued` | `true` | 1 |
+| `claimNextRun` 重新认领 | `running` | `true` | 2 |
+
+`applyApproval` 返回现有版本号，只有新一轮 [`claimNextRun`](https://github.com/iamroylim/tiny-agent/blob/cfd04bc0cc1f4be0e529c23249027e76d45e0421/src/infra/db.ts#L183-L193) 才把它加 1。审批接口本身没有修改 `sum.js`。
+
+### 6. 第二次认领后，代码从哪一行继续？
+
+```ts title="src/core/runtime.ts:208-219 · 源码节选"
+if (loopState.stopResult) return loopState.stopResult
+if (loopState.pendingToolCall) {
+  // Replaying is safe only for disposable copies or tools with durable call receipts.
+  const started = Date.now()
+  await captureDebugFrame?.('recover-pending-tool')
+  const recovered: ToolResult = canReplayPendingCall
+    ? await executeTool(loopState.pendingToolCall.call)
+    : { status: 'interrupted', text: 'Outcome unknown. Read current state before proposing any new edit.' }
+  await finishToolCall(loopState.pendingToolCall, recovered, Date.now() - started)
+}
+
+for (;;) {
+```
+
+这里先判断已有的 `stopResult`，接着才判断 `pendingToolCall`。这两段都在 `for (;;)` **之前**。Worker 第 517 行传入了 `canReplayPendingCall: true`，因此循环把原来的调用交还给 `executeTool`。这条路径没有 `stepsUsed++`，也没有 `askModel`。
+
+恢复时，Worker 重新计算文件改动，逐项核对调用 ID、工具名、路径、修改前内容、修改后内容以及决定。
+
+- **批准**时，沙箱接收工作区副本。Worker 用同一份提案算出预期文件，比较沙箱返回的文件后才接纳结果。
+- **拒绝**时，直接返回 `{ status: 'denied', text: 'User denied this tool call.' }`。文件仍然是减法。
+
+```ts title="src/worker/worker.ts:396-403 · 源码节选"
+const out = await sandbox.execute(input)
+await capture('sandbox', { sandboxId: sandbox.id, output: { result: out.result }, input })
+const expected = approved && approvalRequest && out.result.status === 'ok'
+  ? applyApprovedChange(checkpoint.files, call)
+  : checkpoint.files
+if (!isDeepStrictEqual(expected, out.files)) throw new Error('Unexpected workspace changes.')
+checkpoint.files = expected
+return out.result
+```
+
+### 7. 保存 ③，追加回执并清除待执行调用
+
+```ts title="src/core/runtime.ts:196-205 · 源码节选"
+async function finishToolCall(pendingToolCall: PendingToolCall, result: ToolResult, ms?: number) {
+  await captureDebugFrame?.('tool-result-received', { call: pendingToolCall.call, result })
+  loopState.toolHistory.push({ ...pendingToolCall, result })
+  delete loopState.pendingToolCall
+  await commitCheckpoint(loopState)
+  await recordTrace(loopState.id, {
+    type: 'tool', step: loopState.stepsUsed, status: result.status, callId: pendingToolCall.id,
+    tool: pendingToolCall.call.name, ms,
+  })
+  await captureDebugFrame?.('tool-result-saved')
+```
+
+第 198 行把调用和结果合在一起，`toolHistory.length` 从 3 变成 4。第 199 行删除 `pendingToolCall`。第 200 行成功后，文件与这条回执才一起成为可恢复的进度。
+
+回看保存 ① 中的 SQL。现在 `!!pendingToolCall` 为 `false`，两个 `CASE WHEN $4 THEN … END` 都没有匹配分支，结果为 `NULL`，所以旧的 `approval_request` 和 `approval_allowed` 一同清空。
 
 <RuntimeApprovalDemo />
 
-## 三、零占用人工审批与僵尸 Worker 防脑裂（真实数据 Case）
+## 三、批准和拒绝的最后一步为什么不同？
 
-把上面的提交点放到多 Worker 集群里，**零占用 HITL（Human-in-the-Loop）人工审批**与**防脑裂拦截**就自然涌现出来了：
+[`mockModel` 第 452–453 行](https://github.com/iamroylim/tiny-agent/blob/cfd04bc0cc1f4be0e529c23249027e76d45e0421/src/llm/model.ts#L451-L453) 先看最后一条工具结果。非 `ok` 时直接返回 `'Stopped: ' + last.text`。因此拒绝也需要第 5 次询问模型，但无需再执行第 5 个工具。
 
-![Worker 调度、审批断点交接与僵尸 Worker 栅栏拦截](/images/tiny-agent-worker-lifecycle.svg)
+| 路径 | `stepsUsed` | `toolHistory.length` | `answer` | `verification.status` |
+| :--- | ---: | ---: | :--- | :--- |
+| 批准 | 6 | 5 | `Verified both cases.` | `passed` |
+| 拒绝 | 5 | 4 | `Stopped: User denied this tool call.` | `not_required` |
 
-当第 4 步模型提出把 `example/sum.js` 从 `return a - b` 改成 `return a + b` 时，Worker A 完成提交点 ② 写完 OSS 快照 `#2`，接着把 `tiny_runs` 更新为下面这行真实状态后，**直接清空租约退出去服务别的任务（内存零挂起 Promise）**。这里的 **`lease_until`** 记录的是**当前 Worker 持有这条任务执行权的到期时间戳**（类似酒店房卡有效期：认领时签发 `+15s`，Worker 存活期间每 5 秒续期一次，暂停等审批或完成时必须主动置 `NULL` 退房）：
+两条路径都能得到 `status = 'done'`，因为模型都给出了回答。批准分支的第 5 步执行 `check_js`，第 6 步回答。Worker 随后调用 [`verifySumSolution`](https://github.com/iamroylim/tiny-agent/blob/cfd04bc0cc1f4be0e529c23249027e76d45e0421/src/domains/demo/verify-sum.ts) 独立验证两个算例。这次复核有自己的循环状态，主循环仍然只有 6 步。
 
-```json title="真实数据 Case · 第 4 步暂停等人工审批时 PG tiny_runs 的真实行数据"
-{
-  "id": "8b3c1f20-4d1e-4a7b-9c2a-91f0a6d4c3e2",
-  "status": "waiting",
-  "epoch": 1,
-  "lease_until": null,
-  "steps": 4,
-  "snapshot": "state/8b3c1f20-.../1/7c3d9b4e.json.gz",
-  "approval": {
-    "id": "8b3c1f20-4d1e-4a7b-9c2a-91f0a6d4c3e2/4",
-    "tool": "edit_file",
-    "path": "example/sum.js",
-    "before": "export const sum = (a, b) => a - b",
-    "after": "export const sum = (a, b) => a + b"
-  },
-  "decision": null
+![审批后的重新认领，以及延迟上传的旧 Worker 如何被拒绝](/images/tiny-agent-worker-lifecycle.svg)
+
+<details>
+<summary>如果旧 Worker 在上传时失去租约，还能覆盖新的检查点吗？</summary>
+
+每次上传使用独立对象路径。上传完成后，[`withLease`](https://github.com/iamroylim/tiny-agent/blob/cfd04bc0cc1f4be0e529c23249027e76d45e0421/src/infra/db.ts#L204-L212) 还要锁定任务行并检查任务 ID、版本、`running` 状态和有效期。假设旧进程持有版本 1，新进程已认领版本 2，就会抛出 `LeaseLostError`。上传的旧对象可能还在存储中，但数据库的当前路径不会改回去。
+
+</details>
+
+<details>
+<summary>所有工具都可以在重启后重新执行吗？</summary>
+
+`runAgentLoop` 默认把 `canReplayPendingCall` 设为 `false`。调用方未开启重放时，恢复分支会记录 `interrupted`，提示先读取当前状态。这里的文件编辑针对可重新构建的工作区副本。若工具会修改外部系统，进程可能在外部操作成功后、保存回执前退出。此时需要外部系统支持按调用 ID 去重或查询执行结果，单凭检查点无法确认外部操作是否已经完成。
+
+</details>
+
+## 四、模型一直重复时，循环怎样停止？
+
+### 1. 连续相同的调用，在执行之前拦截
+
+```ts title="src/core/runtime.ts:117-122,262-267,272-275 · 源码节选"
+function toolCallSignature({ name, args }: ToolCall) {
+  return JSON.stringify([name, args], (_, value) => {
+    if (!value || typeof value !== 'object' || Array.isArray(value)) return value
+    return Object.fromEntries(Object.entries(value).sort(([a], [b]) => a.localeCompare(b)))
+  })
 }
+// ...
+    const call: ToolCall = { name: modelOutput.name, args: modelOutput.args }
+    const prior = limits.repeatLimit - 1
+    const recent = loopState.toolHistory.slice(-prior)
+    const candidate = toolCallSignature(call)
+    const matches = recent.map(t => toolCallSignature(t.call) === candidate)
+    const blocked = recent.length === prior && matches.every(Boolean)
+// ...
+    if (blocked) {
+      await recordTrace(loopState.id, { type: 'model', step: loopState.stepsUsed, status: 'repeat', ms })
+      return stop('repeat', `Blocked identical consecutive call #${limits.repeatLimit}.`)
+    }
 ```
 
-3 小时后用户在网页点下“批准”时，全链路会发生三件严谨的事：
+`toolCallSignature` 把工具名和参数转成字符串。对象字段按名称排序，因而 `{path, expression}` 与 `{expression, path}` 在值相同时得到相同签名，数组的顺序则保留。
 
-1. **Control 原子验快照再入队，同样经 Redis 门铃唤醒**：先读取 OSS 快照 `#2` 核对 `pending` 一致，再用带 `WHERE status='waiting' AND approval->>'id'=$2 AND snapshot=$4` 的 SQL 把 `decision` 设为 `true`、`status` 改回 `queued`，随后立刻调用 `bus.emit(id, 'approve')` 往 Redis 敲响 `tiny:wake` 门铃叫醒空闲 Worker；
-2. **Worker B 跨机无缝接力**：全新 Worker B 认领任务拿到 `epoch = 2`，解压快照 `#2` 看到 `run.pending`，**跳过模型推理**，核对 `decision === true` 且提案内容分毫不差后，拉起沙箱直接改代码并完成提交点 ③；
-3. **防脑裂拦截僵尸 Worker**：如果 Worker A 不是正常退场，而是卡死 20 秒超过 15 秒租约 TTL，Worker B 早已用 `epoch = 2` 接管。等 A 醒来把旧快照传上 OSS（随机键 + `IfNoneMatch: '*'`，只是无害孤儿文件），准备切 PG 指针时会被短事务 `owned()` 强校验 `(id, epoch, status='running', lease_until > clock_timestamp())` 立刻甩出 `LostLease` 拦截。
+默认 `repeatLimit = 3`，代码只需取最后两条记录，与当前候选比较。前两次如果都是用相同参数读取 `sum.js`，第三次同样的请求就会停止。此时已经问过模型并记过步数，但尚未写入新的 `pendingToolCall`，所以不会执行第三次读取。
 
-> **外部副作用的诚实边界**：对于沙箱副本里的文件修改，传 `replayIsolated = true` 重放一次完全安全；但如果工具换成“发邮件”或“调支付扣款”，则必须设为 `replayIsolated = false`（收到 `interrupted` 后先查远端状态再决策），或由工具自带远端幂等键。
+### 2. 调用参数变了，结果却没有新信息
 
-## 四、四种用户控制操作的精确语义
+假设两种检查轮流执行，结果证据依次是 A、B、A、B、A。连续相同调用检查不会命中，但从第三项起，后面的结果都已经出现过。
 
-工程落地时，产品经常把“暂停、拒绝、取消、撤销”混为一谈，但在 `tiny-agent` 的状态机里它们作用的对象和后续路径完全不同：
-
-| 用户操作 | 变更对象 | 状态机行为 |
-| :--- | :--- | :--- |
-| **打断 / 继续**（`/pause` · `/resume`） | 当前 Run | 切 `paused` 并清空租约让旧 Worker 失租；继续时若仍有未决审批回 `waiting`，否则回 `queued`，**保留已耗步数** |
-| **拒绝修改**（审批拒绝） | 当前工具提案 | 构造一条 `denied` 工具回执喂回模型，允许模型向用户解释或换方案 |
-| **取消任务**（`/cancel`） | 当前 Run | 进入终态 `cancelled`，不可继续，未发布修改全部作废 |
-| **撤销上一轮**（`/undo`） | 整个 Session | 像 `git reset` 把会话头指针拨回上一轮，工作区与对话历史同步回退，旧 Run 保留审计 |
-
-## 五、Doom Loop（死循环）的三层保护与一个真实误报坑
-
-真实大模型在长程任务里经常陷入三种“烧钱空转”：反复用相同参数调失败工具、在两个动作间来回横跳、或者一直探索却永不收敛。`runLoop` 里内置了三层可配置护栏：
-
-| 护栏 | 默认阈值 | 触发条件与停止码 |
-| :--- | :--- | :--- |
-| **同参重复拦截**（`repeatLimit`） | 连续 `3` 次 | 连续提出相同工具名与规范化参数签名（`A → A → A`）→ 工具未执行前直接拦截，返回 `repeat` |
-| **无新证据停滞拦截**（`stallLimit`） | 连续 `3` 次 | 连续多步工具执行没有产出新证据（如 `A → B → A → B → A`）→ 返回 `stalled` |
-| **硬步数预算**（`maxSteps`） | `12` 步 | 即使每步都有新证据，达到总决策上限强制止损，返回 `budget` |
-
-### 真实踩坑：为什么连续有效编辑会误触发 `stalled`？
-
-早期版本遇到过一个极隐蔽的误报：Agent 连续三次有效编辑同一个文件（分别改成 `a + b`、`Number(a) + b`、`Number(a) + Number(b)`），每次改完跑一次 `check_js` 校验。由于 `edit_file` 返回的成功回执文本每次都是同一句 `"已更新 example/sum.js"`，旧版停滞检测看到三次一模一样的回执文字，误判成了“无新证据空转”，直接提前掐断了正常任务。
-
-看看 `src/core/runtime.ts` 里短短 15 行的真实修复：
-
-```ts title="src/core/runtime.ts · progress() 基于文件内容 SHA-256 的停滞检测"
-export function progress(turns: Turn[]) {
+```ts title="src/core/runtime.ts:134-137,172-176 · 源码节选"
+export function detectStall(toolHistory: ToolExecution[]) {
   const seen = new Set<string>()
-  let count = 0
-  for (const { call, result } of turns) {
-    // 同样返回 true 的回归测试，不同表达式代表不同验证证据
-    const check = call.name === 'check_js' && result.status === 'ok'
-      ? [call.args.path, String(call.args.expression).trim()] : null
-    // 编辑成功回执文字恒定，改用写入后文件内容的 SHA-256（editDigest）作为证据键
-    const evidence = call.name === 'edit_file' && result.status === 'ok' && result.editDigest
-      ? JSON.stringify(['edit_file', call.args.path, result.editDigest])
-      : JSON.stringify([check, result.status, result.text.trim().replaceAll('\r\n', '\n')])
-    count = seen.has(evidence) ? count + 1 : 0
+  let repeatedResults = 0
+  let workspaceVersion = 'initial'
+// ...
+    repeatedResults = seen.has(evidence) ? repeatedResults + 1 : 0
     seen.add(evidence)
   }
-  return { count, distinct: seen.size }
+  return { repeatedResults, distinctResults: seen.size }
 }
 ```
 
-加上 `editDigest`（写入后文件内容的 SHA-256，并在组装发给大模型的上下文前剥离该内部字段）之后：
-- 三次改出**不同内容**会产生三个不同哈希，顺利推进；
-- 把同一文件来回改回旧内容（`A → B → A → B → A`）命中已有哈希，依然在第 5 步被精准拦停为 `stalled`。
+`seen` 是一个 JavaScript `Set`，用来记录已出现的证据。遇到旧证据，`repeatedResults` 加 1。出现新证据，就清零。上面五次的计数依次是 **0、0、1、2、3**。下次进入循环顶部，达到默认 `stallLimit = 3`，停止原因为 `stalled`。
 
-*(切记：绝不能把 `step`、时间戳或随机数放进证据键，否则停滞检测会形同虚设。)*
+[证据的构造](https://github.com/iamroylim/tiny-agent/blob/cfd04bc0cc1f4be0e529c23249027e76d45e0421/src/core/runtime.ts#L138-L171) 也很重要。两个表达式都算出 `true`，可能是在检查不同条件，所以 `check_js` 会把路径和表达式一起纳入比较。写文件时，相同的成功提示也可能对应不同内容，代码会比较目标与 `editDigest`。项目测试输出中的耗时会先规范化，避免毫秒数变化被当成新证据。
 
----
+### 3. 即使每次都有新信息，预算仍然生效
 
-看懂了 `runLoop` 如何在单轮任务里稳健推进、安全停等并跨机接力，下一个核心模块就是**状态与存储**：PG 里那几张表到底各自存了什么真实字段？OSS 里的 `.json.gz` 解压开长什么样？多个 Run 又如何像 Git 分支一样拼成可无损 Undo 的多轮 Session？我们下一篇直接拆开数据层看。
+默认 `maxSteps = 12`。除此之外，[`RunBudget`](https://github.com/iamroylim/tiny-agent/blob/cfd04bc0cc1f4be0e529c23249027e76d45e0421/src/core/budget.ts#L9-L76) 还检查请求总数、Token 总量以及执行时间。默认配置见 [`settings.ts`](https://github.com/iamroylim/tiny-agent/blob/cfd04bc0cc1f4be0e529c23249027e76d45e0421/src/infra/settings.ts#L21-L25)。
+
+```ts title="src/core/budget.ts:34-45 · 源码节选"
+exceeded(now = Date.now()): string | undefined {
+  if (this.usage.calls >= this.limits.maxTotalCalls) {
+    return `Reached the ${this.limits.maxTotalCalls}-call run budget.`
+  }
+  if (this.usage.totalTokens >= this.limits.maxTotalTokens) {
+    return `Reached the ${this.limits.maxTotalTokens}-token run budget.`
+  }
+  if (this.elapsedMs(now) >= this.limits.maxWallMs) {
+    return `Reached the ${Math.round(this.limits.maxWallMs / 1000)}s wall-clock run budget.`
+  }
+  return undefined
+}
+```
+
+默认上限分别是 24 次、200000 个 Token 和 300000 毫秒。一次决策可能涉及多次模型请求，因此 `calls` 和 `stepsUsed` 要独立记录。时间从前几次执行已用的毫秒数继续累计，等待人工审批的间隔不算进这 5 分钟。Worker 还会设置定时器，处理正在执行的操作超时。
+
+### 4. 模型已经回答，为什么还可能要求它继续修复？
+
+这里切换到 `workspaceMode: "project"`。回看 Worker 的第 521 行，只有项目模式才把 `beforeFinish` 传给循环。模型返回 `answer` 时，先执行以下分支。
+
+```ts title="src/core/runtime.ts:249-260 · 源码节选"
+if ('answer' in modelOutput) {
+  if (!limits.beforeFinish) return stop('done', modelOutput.answer, ms, modelOutput.reasoning)
+  const verdict = await limits.beforeFinish(modelOutput.answer, loopState)
+  if (verdict.accept) return stop('done', verdict.answer ?? modelOutput.answer, ms, modelOutput.reasoning)
+  if ('finalAnswer' in verdict) return stop('done', verdict.finalAnswer, ms, modelOutput.reasoning)
+  loopState.repairAttempts = (loopState.repairAttempts ?? 0) + 1
+  loopState.feedback ??= []
+  loopState.feedback.push({ step: loopState.stepsUsed, message: verdict.feedback })
+  await commitCheckpoint(loopState)
+  await recordTrace(loopState.id, { type: 'model', step: loopState.stepsUsed, status: 'repair', ms })
+  continue
+}
+```
+
+[`verifyProjectState`](https://github.com/iamroylim/tiny-agent/blob/cfd04bc0cc1f4be0e529c23249027e76d45e0421/src/domains/project/verify.ts#L27) 会检查当前项目。`BeforeFinishDecision` 有三种结果。
+
+1. `accept: true`，接受本次回答或回调提供的替代回答。
+2. `accept: false` 且有 `feedback`，把失败信息加入 `loopState.feedback`，递增 `repairAttempts`，保存后进入下一轮。下一次模型请求会收到这些反馈。
+3. `accept: false` 且有 `finalAnswer`，使用包含验证失败信息的回答结束，不推进未通过验证的会话版本。
+
+[Worker 的判断条件](https://github.com/iamroylim/tiny-agent/blob/cfd04bc0cc1f4be0e529c23249027e76d45e0421/src/worker/worker.ts#L478-L514) 很具体。复核结果必须是 `failed`，已经尝试的修复少于 2 次，还要有剩余步数和预算。进入下一轮后仍需通过停滞检查。**上限是两次修复机会，实际可用次数可能更少。**
+
+## 五、用两个请求核对批准和拒绝
+
+沿用[第 01 篇的本地启动方式](/posts/tiny-agent-architecture/)，在另一个终端运行下面的 Node.js 24 脚本。它会创建两条独立的练习任务，从响应中读取实际的 `approvalRequest.id`，分别提交批准和拒绝。每次运行都生成新的幂等键。
+
+```bash title="在本机运行两次默认练习，打印等待状态和最终结果"
+node --input-type=module <<'NODE'
+const api = 'http://127.0.0.1:4317/runs'
+async function request(url, body) {
+  const res = await fetch(url, body && {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', 'Idempotency-Key': crypto.randomUUID() },
+    body: JSON.stringify(body)
+  })
+  if (!res.ok) throw Error(await res.text())
+  return res.json()
+}
+async function waitFor(url, status) {
+  for (let i = 0; i < 120; i++) {
+    const run = await request(url)
+    if (run.status === status) return run
+    if (['done', 'failed', 'cancelled'].includes(run.status)) throw Error(run.answer || run.status)
+    await new Promise(resolve => setTimeout(resolve, 250))
+  }
+  throw Error('等待超时，请检查 Worker 和运行配置')
+}
+for (const allow of [true, false]) {
+  const { id } = await request(api, { task: '修复 sum.js', workspaceMode: 'demo' })
+  const url = api + '/' + id
+  const run = await waitFor(url, 'waiting')
+  console.log(run.leaseVersion, run.stepsUsed, run.toolHistory.length, run.approvalRequest)
+  await request(url + '/approve', { id: run.approvalRequest.id, allow })
+  const end = await waitFor(url, 'done')
+  console.log(end.leaseVersion, end.stepsUsed, end.toolHistory.length, end.answer, end.files['sum.js'])
+}
+NODE
+```
+
+两次等待时都应读到 `1 4 3`。结束时对照 `2 6 5` 和 `2 5 4`，再看文件里的运算符是否与选择一致。下一篇会继续讨论同一个问题在多轮会话里的变化。[第 04 篇 · 检查点和会话版本](/posts/agent-git-session-and-snapshot-storage/) 将区分当前任务的文件与下一轮实际读取的文件。

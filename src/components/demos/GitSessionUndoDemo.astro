@@ -5,49 +5,49 @@ import DemoFrame from './DemoFrame.astro';
 <DemoFrame
   id="git-session-undo"
   kicker="INTERACTIVE LAB · CH 04"
-  title="可运行演示：Git 式多轮 Session、HEAD 指针、无损 Undo 与孤儿 GC"
-  subtitle="自由追加多轮对话、点击 Undo 回退再分叉，观察 PG 递归父链与 OSS 对象哪些被回收、哪些永久受保护。"
-  badge="Git Commit 链表"
+  title="可运行演示：版本化多轮会话、head_run_id 指针、无损撤销与孤儿 GC"
+  subtitle="自由追加多轮任务、点击撤销回退再开启新分叉，观察 PG 递归父链与对象存储 checkpoints/ 哪些会被回收、哪些永久受保护。"
+  badge="sessions · checkpoints.ts"
 >
   <div data-lab-root="git-session-undo">
     <div class="lab-controls">
       <button type="button" class="lab-btn is-primary" data-act="commit">+ 发起新一轮 Run</button>
-      <button type="button" class="lab-btn is-danger" data-act="undo" disabled>↶ Undo 撤销最新轮</button>
-      <button type="button" class="lab-btn" data-act="gc">🧹 运行 1h 孤儿 GC</button>
+      <button type="button" class="lab-btn is-danger" data-act="undo" disabled>↶ undoSessionHead 撤销最新轮</button>
+      <button type="button" class="lab-btn" data-act="gc">运行 1h 孤儿回收</button>
       <span class="lab-spacer"></span>
       <button type="button" class="lab-btn" data-act="reset">↺ 重置</button>
     </div>
 
     <div class="lab-stage">
-      <svg class="lab-svg" data-dag viewBox="0 0 640 198" role="img" aria-label="Git 式多轮 Session Commit DAG 图"></svg>
+      <svg class="lab-svg" data-dag viewBox="0 0 640 198" role="img" aria-label="版本化多轮会话父链 DAG 图"></svg>
     </div>
 
     <div class="lab-status-bar">
-      <span class="lab-step-pill" data-pill>v0 基线</span>
-      <span data-caption>点击 <strong>+ 发起新一轮 Run</strong> 推进 <code>HEAD</code>；执行两轮后点 <strong>Undo</strong> 再发新任务，就能看到无损旁支分叉！</span>
+      <span class="lab-step-pill" data-pill>initial_files 基线</span>
+      <span data-caption>点击 <strong>+ 发起新一轮 Run</strong> 推进 <code>head_run_id</code>；执行两轮后点 <strong>undoSessionHead</strong> 再发新任务，即可看到无损旁支分叉。</span>
     </div>
 
     <div class="lab-inspectors">
       <div class="lab-pane">
         <div class="lab-pane-head">
-          <span class="lab-pane-title">PG · tiny_sessions &amp; WITH RECURSIVE</span>
+          <span class="lab-pane-title">PG · sessions &amp; loadConversationHistory</span>
           <span class="lab-pane-tag" data-rev-tag>revision = 0</span>
         </div>
         <dl class="lab-kv">
-          <dt>head_run_id</dt><dd data-kv="head">NULL (读 v0 基线)</dd>
+          <dt>head_run_id</dt><dd data-kv="head">NULL (读 initial_files)</dd>
           <dt>revision</dt><dd data-kv="rev">0</dd>
           <dt>模型可见父链</dt><dd data-kv="chain">[ 空 ]</dd>
-          <dt>工作区代码</dt><dd data-kv="code">sum = (a,b) =&gt; a - b</dd>
+          <dt>工作区 files["sum.js"]</dt><dd data-kv="code">function sum(a, b) &#123; return a - b &#125;</dd>
         </dl>
       </div>
 
       <div class="lab-pane">
         <div class="lab-pane-head">
-          <span class="lab-pane-title">OSS 对象桶（点击节点可切换查看）</span>
+          <span class="lab-pane-title">stored_objects &amp; checkpoints/</span>
           <span class="lab-pane-tag" data-oss-count>0 个对象</span>
         </div>
         <ul class="lab-log" data-oss-list>
-          <li><span class="log-t">v0</span>尚无 OSS 快照，首轮回退读取 PG project_files。</li>
+          <li><span class="log-t">v0</span>尚无检查点对象，首轮回退读取 PG sessions.initial_files。</li>
         </ul>
       </div>
     </div>
@@ -61,12 +61,12 @@ import DemoFrame from './DemoFrame.astro';
     parent: string | null;
     label: string;
     code: string;
-    snapshot: string;
+    checkpointPath: string;
     undone: boolean;
     col: number;
     row: number;
   };
-  type OssObj = { key: string; runId: string; kind: 'temp' | 'final'; gcRemoved: boolean };
+  type StoredObj = { objectPath: string; runId: string; kind: 'temp' | 'final'; gcRemoved: boolean };
 
   document.querySelectorAll<HTMLElement>('[data-lab-root="git-session-undo"]').forEach((root) => {
     const svg = root.querySelector<SVGSVGElement>('[data-dag]')!;
@@ -81,14 +81,31 @@ import DemoFrame from './DemoFrame.astro';
     const ossList = root.querySelector<HTMLUListElement>('[data-oss-list]')!;
 
     const templates = [
-      { label: '修复减号 Bug', code: 'sum = (a,b) => a + b' },
-      { label: '加入参数校验', code: 'sum = (a,b) => Number(a) + Number(b)' },
-      { label: '新增边界单测', code: 'sum(2,3)===5 && sum(-2,3)===1' },
-      { label: '补充 JSDoc 注释', code: '/** 求和 */ export const sum = ...' },
+      { label: '修复减号错误', code: 'function sum(a, b) { return a + b }' },
+      { label: '加入参数校验', code: 'function sum(a, b) { return Number(a) + Number(b) }' },
+      { label: '新增边界单测', code: 'sum(2,3)===5 && sum(-2,2)===0' },
+      { label: '补充函数注释', code: '/** sum */ function sum(a, b) { return a + b }' },
+      { label: '提取求和工具', code: 'export function sum(a, b) { return a + b }' },
+      { label: '处理空值输入', code: 'export function sum(a = 0, b = 0) { return a + b }' },
     ];
 
+    const MAX_NODES = 12;
+    const INIT_X = 18;
+    const INIT_W = 96;
+    const INIT_H = 62;
+    const BASE_CY = 82;
+    const ROW_GAP = 92;
+    const COL_X0 = 150;
+    const COL_STEP = 124;
+    const NODE_W = 102;
+    const NODE_H = 56;
+    const PAD_X = 24;
+    const PAD_Y = 24;
+    const MIN_VB_W = 640;
+    const MIN_VB_H = 198;
+
     let nodes: RunNode[] = [];
-    let ossObjs: OssObj[] = [];
+    let storedObjs: StoredObj[] = [];
     let headId: string | null = null;
     let revision = 0;
     let nextNum = 1;
@@ -117,16 +134,21 @@ import DemoFrame from './DemoFrame.astro';
       const lineageIds = new Set(lineage.map((n) => n.id));
       const head = nodes.find((n) => n.id === headId);
 
-      // Update KV
       revTag.textContent = `revision = ${revision}`;
-      setKv('head', head ? head.id : 'NULL (读 v0 基线)', head ? 'v-blue' : '');
+      setKv('head', head ? head.id : 'NULL (读 initial_files)', head ? 'v-blue' : '');
       setKv('rev', String(revision));
       setKv('chain', lineage.length ? lineage.map((n) => n.id).join(' → ') : '[ 空 · 无历史对话 ]', lineage.length ? 'v-green' : '');
-      setKv('code', head ? head.code : 'sum = (a,b) => a - b  (v0)');
+      setKv('code', head ? head.code : 'function sum(a, b) { return a - b }  (initial_files)');
       btnUndo.disabled = !head;
-      btnCommit.disabled = nodes.length >= 5;
+      btnCommit.disabled = nodes.length >= MAX_NODES;
 
-      // Render SVG DAG
+      const maxRight = nodes.reduce((m, n) => Math.max(m, COL_X0 + (n.col - 1) * COL_STEP + NODE_W), INIT_X + INIT_W);
+      const maxBottom = nodes.reduce((m, n) => Math.max(m, BASE_CY + n.row * ROW_GAP + NODE_H / 2), BASE_CY + INIT_H / 2);
+      const vbWidth = Math.max(MIN_VB_W, maxRight + PAD_X);
+      const vbHeight = Math.max(MIN_VB_H, maxBottom + PAD_Y);
+      svg.setAttribute('viewBox', `0 0 ${vbWidth} ${vbHeight}`);
+      svg.style.minWidth = vbWidth > MIN_VB_W ? `${vbWidth}px` : '';
+
       const parts: string[] = [
         `<defs>
           <marker id="gs-arr-b" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto"><path d="M0 1L9 5L0 9Z" fill="#0081f2"/></marker>
@@ -134,27 +156,26 @@ import DemoFrame from './DemoFrame.astro';
         </defs>`,
       ];
 
-      // v0 Base box
+      const initY = BASE_CY - INIT_H / 2;
       parts.push(`
-        <rect x="18" y="66" width="96" height="62" rx="9" fill="#faf9f6" stroke="${!head ? '#0081f2' : '#1a1a1a'}" stroke-width="${!head ? 2 : 1.4}"/>
-        <text x="66" y="92" text-anchor="middle" font-size="11.5" font-weight="600" font-family="ui-monospace, monospace" fill="#1a1a1a">v0 基线</text>
-        <text x="66" y="110" text-anchor="middle" font-size="9.5" fill="#737373">PG 终身只读</text>
+        <rect x="${INIT_X}" y="${initY}" width="${INIT_W}" height="${INIT_H}" rx="9" fill="#faf9f6" stroke="${!head ? '#0081f2' : '#1a1a1a'}" stroke-width="${!head ? 2 : 1.4}"/>
+        <text x="${INIT_X + INIT_W / 2}" y="${initY + 26}" text-anchor="middle" font-size="11" font-weight="600" font-family="ui-monospace, monospace" fill="#1a1a1a">initial_files</text>
+        <text x="${INIT_X + INIT_W / 2}" y="${initY + 44}" text-anchor="middle" font-size="9.5" fill="#737373">PG 只读基线</text>
       `);
       if (!head) {
-        parts.push(`<rect x="34" y="42" width="64" height="18" rx="9" fill="#0081f2"/><text x="66" y="54" text-anchor="middle" font-size="9.5" font-weight="600" font-family="ui-monospace, monospace" fill="#ffffff">HEAD ▼</text>`);
+        parts.push(`<rect x="${INIT_X + 16}" y="${initY - 24}" width="64" height="18" rx="9" fill="#0081f2"/><text x="${INIT_X + INIT_W / 2}" y="${initY - 12}" text-anchor="middle" font-size="9.5" font-weight="600" font-family="ui-monospace, monospace" fill="#ffffff">HEAD ▼</text>`);
       }
 
       const posOf = (id: string | null) => {
-        if (!id) return { x: 114, y: 97 };
+        if (!id) return { x: INIT_X + INIT_W, y: BASE_CY };
         const n = nodes.find((x) => x.id === id)!;
-        return { x: 150 + (n.col - 1) * 124, y: n.row === 0 ? 97 : 156 };
+        return { x: COL_X0 + (n.col - 1) * COL_STEP, y: BASE_CY + n.row * ROW_GAP };
       };
 
-      // Edges first
       for (const n of nodes) {
-        const from = n.parent ? posOf(n.parent) : { x: 114, y: 97 };
-        const to = { x: 150 + (n.col - 1) * 124, y: n.row === 0 ? 97 : 156 };
-        const x1 = n.parent ? from.x + 102 : from.x;
+        const from = n.parent ? posOf(n.parent) : { x: INIT_X + INIT_W, y: BASE_CY };
+        const to = { x: COL_X0 + (n.col - 1) * COL_STEP, y: BASE_CY + n.row * ROW_GAP };
+        const x1 = n.parent ? from.x + NODE_W : from.x;
         const y1 = from.y;
         const x2 = to.x - 4;
         const y2 = to.y;
@@ -163,43 +184,41 @@ import DemoFrame from './DemoFrame.astro';
         parts.push(`<path d="M${x1} ${y1} C${mid} ${y1} ${mid} ${y2} ${x2} ${y2}" fill="none" stroke="${onMain ? '#0081f2' : '#b4b4ae'}" stroke-width="${onMain ? 2 : 1.5}" ${onMain ? '' : 'stroke-dasharray="4 3"'} marker-end="url(#${onMain ? 'gs-arr-b' : 'gs-arr-m'})"/>`);
       }
 
-      // Nodes
       for (const n of nodes) {
-        const x = 150 + (n.col - 1) * 124;
-        const cy = n.row === 0 ? 97 : 156;
-        const y = cy - 28;
+        const x = COL_X0 + (n.col - 1) * COL_STEP;
+        const cy = BASE_CY + n.row * ROW_GAP;
+        const y = cy - NODE_H / 2;
         const isHead = n.id === headId;
         const onMain = lineageIds.has(n.id);
         const fill = isHead ? '#eff6ff' : onMain ? '#ffffff' : '#f4f4f2';
         const stroke = isHead ? '#0081f2' : onMain ? '#1a1a1a' : '#a3a3a3';
         parts.push(`
-          <rect x="${x}" y="${y}" width="102" height="56" rx="9" fill="${fill}" stroke="${stroke}" stroke-width="${isHead ? 2 : 1.3}" ${onMain ? '' : 'stroke-dasharray="4 3"'}/>
-          <text x="${x + 51}" y="${y + 22}" text-anchor="middle" font-size="11.5" font-weight="600" font-family="ui-monospace, monospace" fill="${isHead ? '#0081f2' : onMain ? '#1a1a1a' : '#737373'}">${n.id}</text>
-          <text x="${x + 51}" y="${y + 40}" text-anchor="middle" font-size="9.5" fill="${onMain ? '#525252' : '#929292'}">${onMain ? n.label : '已 Undo 旁支'}</text>
+          <rect x="${x}" y="${y}" width="${NODE_W}" height="${NODE_H}" rx="9" fill="${fill}" stroke="${stroke}" stroke-width="${isHead ? 2 : 1.3}" ${onMain ? '' : 'stroke-dasharray="4 3"'}/>
+          <text x="${x + NODE_W / 2}" y="${y + 22}" text-anchor="middle" font-size="11.5" font-weight="600" font-family="ui-monospace, monospace" fill="${isHead ? '#0081f2' : onMain ? '#1a1a1a' : '#737373'}">${n.id}</text>
+          <text x="${x + NODE_W / 2}" y="${y + 40}" text-anchor="middle" font-size="9.5" fill="${onMain ? '#525252' : '#929292'}">${onMain ? n.label : '已撤销旁支'}</text>
         `);
         if (isHead) {
-          parts.push(`<rect x="${x + 19}" y="${y - 24}" width="64" height="18" rx="9" fill="#0081f2"/><text x="${x + 51}" y="${y - 12}" text-anchor="middle" font-size="9.5" font-weight="600" font-family="ui-monospace, monospace" fill="#ffffff">HEAD ▼</text>`);
+          parts.push(`<rect x="${x + 19}" y="${y - 24}" width="64" height="18" rx="9" fill="#0081f2"/><text x="${x + NODE_W / 2}" y="${y - 12}" text-anchor="middle" font-size="9.5" font-weight="600" font-family="ui-monospace, monospace" fill="#ffffff">HEAD ▼</text>`);
         }
       }
       svg.innerHTML = parts.join('');
 
-      // Render OSS list
-      const alive = ossObjs.filter((o) => !o.gcRemoved);
+      const alive = storedObjs.filter((o) => !o.gcRemoved);
       ossCount.textContent = `${alive.length} 个存活对象`;
-      if (!ossObjs.length) {
-        ossList.innerHTML = '<li><span class="log-t">v0</span>尚无 OSS 快照，首轮回退读取 PG project_files。</li>';
+      if (!storedObjs.length) {
+        ossList.innerHTML = '<li><span class="log-t">v0</span>尚无检查点对象，首轮回退读取 PG sessions.initial_files。</li>';
       } else {
-        ossList.innerHTML = ossObjs
+        ossList.innerHTML = storedObjs
           .slice()
           .reverse()
           .map((o) => {
             if (o.gcRemoved) {
-              return `<li class="log-warn"><span class="log-t">GC 已删</span><s>${o.key}</s>（过期中间步骤）</li>`;
+              return `<li class="log-warn"><span class="log-t">GC 已删</span><s>${o.objectPath}</s>（过期中间检查点）</li>`;
             }
             if (o.kind === 'final') {
-              return `<li class="log-ok"><span class="log-t">受保护</span>${o.key}（终态快照 · 支持 Undo）</li>`;
+              return `<li class="log-ok"><span class="log-t">受保护</span>${o.objectPath}（runs.checkpoint_path · 支持回退）</li>`;
             }
-            return `<li><span class="log-t">中间态</span>${o.key}（可被 1h GC 回收）</li>`;
+            return `<li><span class="log-t">中间态</span>${o.objectPath}（超 1h 可被 deleteOrphanObjects 回收）</li>`;
           })
           .join('');
       }
@@ -207,37 +226,39 @@ import DemoFrame from './DemoFrame.astro';
 
     const reset = () => {
       nodes = [];
-      ossObjs = [];
+      storedObjs = [];
       headId = null;
       revision = 0;
       nextNum = 1;
-      pill.textContent = 'v0 基线';
+      pill.textContent = 'initial_files 基线';
       pill.className = 'lab-step-pill';
-      caption.innerHTML = '点击 <strong>+ 发起新一轮 Run</strong> 推进 <code>HEAD</code>；执行两轮后点 <strong>Undo</strong> 再发新任务，就能看到无损旁支分叉！';
+      caption.innerHTML = '点击 <strong>+ 发起新一轮 Run</strong> 推进 <code>head_run_id</code>；执行两轮后点 <strong>undoSessionHead</strong> 再发新任务，即可看到无损旁支分叉。';
       render();
     };
 
     btnCommit.addEventListener('click', () => {
-      if (nodes.length >= 5) return;
+      if (nodes.length >= MAX_NODES) return;
       const parentNode = nodes.find((n) => n.id === headId);
       const col = parentNode ? parentNode.col + 1 : 1;
-      const collision = nodes.some((n) => n.col === col && n.row === 0);
-      const row = collision ? 1 : 0;
+      const occupiedRows = new Set(nodes.filter((n) => n.col === col).map((n) => n.row));
+      let row = 0;
+      while (occupiedRows.has(row)) row++;
+      const branched = row > 0;
       const tpl = templates[(nextNum - 1) % templates.length];
       const id = `run-${nextNum++}`;
-      const snap = `state/${id}/1/final.json.gz`;
+      const checkpointPath = `checkpoints/${id}/1/final.json.gz`;
 
-      nodes.push({ id, num: nextNum - 1, parent: headId, label: tpl.label, code: tpl.code, snapshot: snap, undone: false, col, row });
-      ossObjs.push({ key: `state/${id}/1/step1-tmp.json.gz`, runId: id, kind: 'temp', gcRemoved: false });
-      ossObjs.push({ key: snap, runId: id, kind: 'final', gcRemoved: false });
+      nodes.push({ id, num: nextNum - 1, parent: headId, label: tpl.label, code: tpl.code, checkpointPath, undone: false, col, row });
+      storedObjs.push({ objectPath: `checkpoints/${id}/1/step1-tmp.json.gz`, runId: id, kind: 'temp', gcRemoved: false });
+      storedObjs.push({ objectPath: checkpointPath, runId: id, kind: 'final', gcRemoved: false });
       headId = id;
       revision++;
 
-      pill.textContent = `HEAD → ${id}`;
+      pill.textContent = `head_run_id → ${id}`;
       pill.className = 'lab-step-pill is-ok';
-      caption.innerHTML = collision
-        ? `<strong>从回退点开启新分叉 ${id}！</strong><code>WITH RECURSIVE</code> 仅沿 <code>parent_run_id</code> 爬回主线，被 Undo 的旁支绝不污染新对话上下文。`
-        : `<strong>乐观锁推进 HEAD → ${id}</strong>（<code>revision = ${revision}</code>）：本轮产生的临时快照稍后会被 1h GC 清理，终态快照受 <code>tiny_runs.snapshot</code> 指针永久保护。`;
+      caption.innerHTML = branched
+        ? `<strong>从回退点开启新分叉 ${id}：</strong><code>loadConversationHistory()</code> 仅沿 <code>parent_run_id</code> 递归回溯主线，已撤销旁支不会混入后续上下文。`
+        : `<strong>finishLease() 乐观锁推进 head_run_id → ${id}</strong>（<code>revision = ${revision}</code>，<code>published = true</code>）：过期中间检查点可被 1h GC 回收，终态检查点受 <code>runs.checkpoint_path</code> 保护。`;
       render();
     });
 
@@ -247,15 +268,15 @@ import DemoFrame from './DemoFrame.astro';
       head.undone = true;
       headId = head.parent;
       revision++;
-      pill.textContent = `Undo → ${headId ?? 'v0'}`;
+      pill.textContent = `撤销 → ${headId ?? 'initial_files'}`;
       pill.className = 'lab-step-pill is-warn';
-      caption.innerHTML = `<strong>非破坏性 Undo！</strong>仅把 <code>head_run_id</code> 拨回 <code>${headId ?? 'NULL (v0)'}</code>，<strong>绝不删除 ${head.id} 与它的 OSS 快照</strong>（留作审计旁支）。再点“+ 发起新一轮 Run”看分叉！`;
+      caption.innerHTML = `<strong>非破坏性撤销（undoSessionHead）：</strong>仅把 <code>sessions.head_run_id</code> 拨回 <code>${headId ?? 'NULL (initial_files)'}</code>、<code>revision = ${revision}</code>，<strong>保留 ${head.id} 行与终态检查点供审计</strong>。再点“+ 发起新一轮 Run”观察新分叉。`;
       render();
     });
 
     btnGc.addEventListener('click', () => {
       let count = 0;
-      for (const o of ossObjs) {
+      for (const o of storedObjs) {
         if (o.kind === 'temp' && !o.gcRemoved) {
           o.gcRemoved = true;
           count++;
@@ -264,8 +285,8 @@ import DemoFrame from './DemoFrame.astro';
       pill.textContent = count ? `GC 回收 ${count} 个中间对象` : '无可回收孤儿对象';
       pill.className = 'lab-step-pill';
       caption.innerHTML = count
-        ? `<strong>1 小时孤儿 GC 完成！</strong>精准回收了 ${count} 个过期中间快照，而<strong>所有轮次的终态快照（包括已 Undo 旁支）全部安然无恙</strong>。`
-        : '当前所有存活对象都被 <code>tiny_runs.snapshot</code> 指针引用，GC 不会误删任何终态快照。';
+        ? `<strong>deleteOrphanObjects() 执行完成：</strong>删除了 ${count} 个不再被引用的中间检查点，<strong>所有轮次的终态检查点（含已撤销旁支）全部保留</strong>。`
+        : '当前存活对象均被 <code>runs.checkpoint_path</code> 引用，GC 不会误删终态检查点。';
       render();
     });
 

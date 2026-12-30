@@ -138,7 +138,7 @@ const uid = `${coverTheme}-${Math.abs(
         font-size="13"
         letter-spacing="1.6"
       >
-        CONTROL · PG · OSS · REDIS · SANDBOX
+        API SERVER · PG · S3/OSS · REDIS · SANDBOX
       </text>
     </svg>
   ) : coverTheme === 'context' ? (
@@ -172,7 +172,7 @@ const uid = `${coverTheme}-${Math.abs(
       <circle cx="164" cy="192" r="4.5" fill="#ffffff" />
       <circle cx="164" cy="254" r="4.5" fill="#9ca3af" />
       <circle cx="164" cy="316" r="4.5" fill="#4ba8ff" />
-      <text x="184" y="135" fill="#ffffff" fill-opacity="0.7" font-family="JetBrains Mono Variable, ui-monospace, monospace" font-size="14">01 · stable_system_prefix  [KV HIT 94%]</text>
+      <text x="184" y="135" fill="#ffffff" fill-opacity="0.7" font-family="JetBrains Mono Variable, ui-monospace, monospace" font-size="14">01 · stable_system_prefix  [STABLE PREFIX]</text>
       <text x="184" y="197" fill="#ffffff" fill-opacity="0.95" font-family="JetBrains Mono Variable, ui-monospace, monospace" font-size="14">02 · append_only_events   [LOCKED]</text>
       <text x="184" y="259" fill="#ffffff" fill-opacity="0.7" font-family="JetBrains Mono Variable, ui-monospace, monospace" font-size="14">03 · compacted_artifacts  [POINTERS]</text>
       <text x="184" y="321" fill="#cfe6ff" font-family="JetBrains Mono Variable, ui-monospace, monospace" font-size="14">04 · active_turn_budget</text>
@@ -307,18 +307,18 @@ const uid = `${coverTheme}-${Math.abs(
       </g>
       <text x="56" y="54" fill="#94a3b8" font-family="JetBrains Mono Variable, ui-monospace, monospace" font-size="12" letter-spacing="1.6">SSE · PUB/SUB · LAST-EVENT-ID</text>
       <rect x="64" y="114" width="230" height="76" rx="10" fill="#ffffff" fill-opacity="0.06" stroke="#34d399" stroke-opacity="0.55" />
-      <text x="84" y="144" fill="#34d399" font-family="JetBrains Mono Variable, ui-monospace, monospace" font-size="12" font-weight="600">PG tiny_events</text>
+      <text x="84" y="144" fill="#34d399" font-family="JetBrains Mono Variable, ui-monospace, monospace" font-size="12" font-weight="600">PG run_events</text>
       <text x="84" y="168" fill="#e2e8f0" font-family="JetBrains Mono Variable, ui-monospace, monospace" font-size="12">id: 4 · seq &gt; cursor</text>
       <rect x="64" y="254" width="230" height="76" rx="10" fill="#ffffff" fill-opacity="0.06" stroke="#38bdf8" stroke-opacity="0.55" />
-      <text x="84" y="284" fill="#38bdf8" font-family="JetBrains Mono Variable, ui-monospace, monospace" font-size="12" font-weight="600">Redis tiny:delta</text>
-      <text x="84" y="308" fill="#e2e8f0" font-family="JetBrains Mono Variable, ui-monospace, monospace" font-size="12">offset === prefix.len</text>
+      <text x="84" y="284" fill="#38bdf8" font-family="JetBrains Mono Variable, ui-monospace, monospace" font-size="12" font-weight="600">Redis tiny:text-delta</text>
+      <text x="84" y="308" fill="#e2e8f0" font-family="JetBrains Mono Variable, ui-monospace, monospace" font-size="12">offset === prefix.length</text>
       <path d="M294 152 C 370 152, 370 222, 444 222" fill="none" stroke="#34d399" stroke-width="2" />
       <path d="M294 292 C 370 292, 370 222, 444 222" fill="none" stroke="#38bdf8" stroke-width="2" stroke-dasharray="5 4" />
       <circle cx="444" cy="222" r="6" fill="#ffffff" />
       <rect x="468" y="164" width="268" height="116" rx="12" fill="#0b0f19" stroke="#ffffff" stroke-opacity="0.22" />
       <text x="492" y="198" fill="#ffffff" font-family="Inter Variable, system-ui, sans-serif" font-size="18" font-weight="600">Unified SSE Stream</text>
       <text x="492" y="226" fill="#94a3b8" font-family="JetBrains Mono Variable, ui-monospace, monospace" font-size="12">event: delta · replace: true</text>
-      <text x="492" y="252" fill="#34d399" font-family="JetBrains Mono Variable, ui-monospace, monospace" font-size="12">✓ Zero loss on reconnect</text>
+      <text x="492" y="252" fill="#34d399" font-family="JetBrains Mono Variable, ui-monospace, monospace" font-size="12">✓ Replay persisted events</text>
     </svg>
   ) : coverTheme === 'git-session' ? (
     <svg
@@ -334,7 +334,7 @@ const uid = `${coverTheme}-${Math.abs(
         <path d="M0 90H800M0 180H800M0 270H800M0 360H800" />
         <path d="M160 0V450M320 0V450M480 0V450M640 0V450" />
       </g>
-      <text x="56" y="56" fill="#737373" font-family="JetBrains Mono Variable, ui-monospace, monospace" font-size="12" letter-spacing="1.5">GIT-STYLE SESSION · IMMUTABLE SNAPSHOTS</text>
+      <text x="56" y="56" fill="#737373" font-family="JetBrains Mono Variable, ui-monospace, monospace" font-size="12" letter-spacing="1.5">VERSIONED SESSIONS · IMMUTABLE CHECKPOINTS</text>
       <text x="56" y="94" fill="#1a1a1a" font-family="Lora Variable, Georgia, serif" font-size="25" font-weight="600">Parent Lineage &amp; Non-Destructive Undo</text>
       <path d="M132 250 H322" fill="none" stroke="#1a1a1a" stroke-width="2.5" />
       <path d="M322 250 C 386 250, 396 172, 474 172 H578" fill="none" stroke="#a3a3a3" stroke-width="2" stroke-dasharray="6 5" />
@@ -344,13 +344,13 @@ const uid = `${coverTheme}-${Math.abs(
       <circle cx="516" cy="172" r="13" fill="#ffffff" stroke="#a3a3a3" stroke-width="2" />
       <circle cx="574" cy="316" r="15" fill="#0081f2" />
       <circle cx="574" cy="316" r="6" fill="#ffffff" />
-      <text x="132" y="294" text-anchor="middle" fill="#525252" font-family="JetBrains Mono Variable, ui-monospace, monospace" font-size="12">project_files v0</text>
+      <text x="132" y="294" text-anchor="middle" fill="#525252" font-family="JetBrains Mono Variable, ui-monospace, monospace" font-size="12">initial_files v0</text>
       <text x="322" y="294" text-anchor="middle" fill="#1a1a1a" font-family="JetBrains Mono Variable, ui-monospace, monospace" font-size="12" font-weight="600">run-1 (done)</text>
       <rect x="546" y="156" width="144" height="32" rx="7" fill="#f1f0ec" stroke="#d4d4d0" />
       <text x="618" y="176" text-anchor="middle" fill="#737373" font-family="JetBrains Mono Variable, ui-monospace, monospace" font-size="11.5">run-2 · undone</text>
       <rect x="608" y="298" width="128" height="36" rx="8" fill="#1a1a19" />
       <text x="672" y="320" text-anchor="middle" fill="#ffffff" font-family="JetBrains Mono Variable, ui-monospace, monospace" font-size="12" font-weight="600">run-3 ◀ HEAD</text>
-      <text x="56" y="400" fill="#737373" font-family="JetBrains Mono Variable, ui-monospace, monospace" font-size="12">PG: WITH RECURSIVE lineage()  ·  OSS: .json.gz snapshot ptr</text>
+      <text x="56" y="400" fill="#737373" font-family="JetBrains Mono Variable, ui-monospace, monospace" font-size="12">PG: loadConversationHistory() · Object: checkpoints/*.json.gz</text>
     </svg>
   ) : coverTheme === 'multimodal' ? (
     <svg
@@ -382,7 +382,7 @@ const uid = `${coverTheme}-${Math.abs(
         <text x="130" y="226" fill="#737373" font-size="10.5">01 · UPLOAD</text>
         <text x="130" y="252" fill="#1a1a1a" font-size="13" font-weight="600">Presigned PUT</text>
         <text x="130" y="276" fill="#525252" font-size="11">Direct to OSS</text>
-        <text x="130" y="296" fill="#0081f2" font-size="11">Bypass Control</text>
+        <text x="130" y="296" fill="#0081f2" font-size="11">Bypass API Server</text>
         <rect x="316" y="196" width="166" height="124" rx="10" fill="#1a1a19" />
         <text x="334" y="226" fill="#a3a3a3" font-size="10.5">02 · SNAPSHOT</text>
         <text x="334" y="252" fill="#ffffff" font-size="13" font-weight="600">asset_id ptr</text>
@@ -422,15 +422,15 @@ const uid = `${coverTheme}-${Math.abs(
       <rect x="56" y="168" width="166" height="106" rx="10" fill="#ffffff" fill-opacity="0.08" stroke="#ffffff" stroke-opacity="0.2" />
       <text x="76" y="202" fill="#a78bfa" font-family="JetBrains Mono Variable, ui-monospace, monospace" font-size="11.5">ROUTE:CODE</text>
       <text x="76" y="228" fill="#ffffff" font-family="JetBrains Mono Variable, ui-monospace, monospace" font-size="13.5" font-weight="600">step = 1</text>
-      <text x="76" y="252" fill="#cbd5e1" font-family="JetBrains Mono Variable, ui-monospace, monospace" font-size="11">max 2 attempts</text>
+      <text x="76" y="252" fill="#cbd5e1" font-family="JetBrains Mono Variable, ui-monospace, monospace" font-size="11">max 2 HTTP tries</text>
       <path d="M222 204 C 276 204, 276 154, 332 154" fill="none" stroke="#f87171" stroke-width="2" stroke-dasharray="5 4" />
       <path d="M222 238 C 276 238, 276 296, 332 296" fill="none" stroke="#34d399" stroke-width="2.4" />
       <rect x="336" y="118" width="404" height="72" rx="10" fill="#ef4444" fill-opacity="0.12" stroke="#f87171" stroke-opacity="0.55" />
-      <text x="358" y="148" fill="#fca5a5" font-family="JetBrains Mono Variable, ui-monospace, monospace" font-size="12.5" font-weight="600">attempt 1 · primary (128K) → HTTP 503</text>
+      <text x="358" y="148" fill="#fca5a5" font-family="JetBrains Mono Variable, ui-monospace, monospace" font-size="12.5" font-weight="600">try 1 · primary (128K) → HTTP 503</text>
       <text x="358" y="172" fill="#e2e8f0" font-family="JetBrains Mono Variable, ui-monospace, monospace" font-size="11.5">Switch allowed only on explicit 429 / 503</text>
       <rect x="336" y="260" width="404" height="76" rx="10" fill="#10b981" fill-opacity="0.14" stroke="#34d399" stroke-opacity="0.65" />
-      <text x="358" y="290" fill="#6ee7b7" font-family="JetBrains Mono Variable, ui-monospace, monospace" font-size="12.5" font-weight="600">attempt 2 · backup (8K) → HTTP 200 ✓</text>
-      <text x="358" y="315" fill="#e2e8f0" font-family="JetBrains Mono Variable, ui-monospace, monospace" font-size="11.5">Re-compile context for 8K + cl100k_base</text>
+      <text x="358" y="290" fill="#6ee7b7" font-family="JetBrains Mono Variable, ui-monospace, monospace" font-size="12.5" font-weight="600">try 2 · backup (8K) → HTTP 200 ✓</text>
+      <text x="358" y="315" fill="#e2e8f0" font-family="JetBrains Mono Variable, ui-monospace, monospace" font-size="11.5">fitContextToBudget() for 8K + cl100k_base</text>
     </svg>
   ) : coverTheme === 'memory' ? (
     <svg
@@ -500,7 +500,7 @@ const uid = `${coverTheme}-${Math.abs(
       <text x="544" y="236" fill="#065f46" font-family="JetBrains Mono Variable, ui-monospace, monospace" font-size="12">✓ zombie-worker</text>
       <text x="544" y="262" fill="#065f46" font-family="JetBrains Mono Variable, ui-monospace, monospace" font-size="12">✓ handoff</text>
       <text x="544" y="288" fill="#065f46" font-family="JetBrains Mono Variable, ui-monospace, monospace" font-size="12">✓ routing / loop</text>
-      <text x="544" y="314" fill="#065f46" font-family="JetBrains Mono Variable, ui-monospace, monospace" font-size="12">✓ 163 tests + Trace</text>
+      <text x="544" y="314" fill="#065f46" font-family="JetBrains Mono Variable, ui-monospace, monospace" font-size="12">✓ npm run check + Evals</text>
       <path d="M274 214H306M274 306H306M488 214H520M488 306H520" stroke="#64748b" stroke-width="1.6" stroke-linecap="round" />
     </svg>
   ) : coverTheme === 'sse-wire' ? (
@@ -1051,22 +1051,22 @@ const uid = `${coverTheme}-${Math.abs(
       <g font-family="JetBrains Mono Variable, ui-monospace, monospace">
         <rect x="58" y="168" width="152" height="96" rx="10" fill="#ffffff" stroke="#1a1a1a" stroke-opacity="0.14" />
         <text x="76" y="198" fill="#737373" font-size="10.5">COMMIT #1</text>
-        <text x="76" y="224" fill="#1a1a1a" font-size="13.5" font-weight="600">steps++</text>
+        <text x="76" y="224" fill="#1a1a1a" font-size="13.5" font-weight="600">stepsUsed++</text>
         <text x="76" y="246" fill="#525252" font-size="11">Reserve budget</text>
 
         <rect x="248" y="168" width="152" height="96" rx="10" fill="#1a1a19" />
         <text x="266" y="198" fill="#a3a3a3" font-size="10.5">COMMIT #2</text>
-        <text x="266" y="224" fill="#ffffff" font-size="13.5" font-weight="600">run.pending</text>
+        <text x="266" y="224" fill="#ffffff" font-size="13" font-weight="600">pendingToolCall</text>
         <text x="266" y="246" fill="#93c5fd" font-size="11">HITL waiting</text>
 
         <rect x="438" y="168" width="152" height="96" rx="10" fill="#ffffff" stroke="#1a1a1a" stroke-opacity="0.14" />
         <text x="456" y="198" fill="#737373" font-size="10.5">EXECUTE</text>
         <text x="456" y="224" fill="#1a1a1a" font-size="13.5" font-weight="600">Worker B</text>
-        <text x="456" y="246" fill="#525252" font-size="11">epoch = 2</text>
+        <text x="456" y="246" fill="#525252" font-size="11">lease v2</text>
 
         <rect x="628" y="168" width="114" height="96" rx="10" fill="#ffffff" stroke="#047857" stroke-opacity="0.4" />
         <text x="644" y="198" fill="#047857" font-size="10.5">COMMIT #3</text>
-        <text x="644" y="224" fill="#1a1a1a" font-size="13.5" font-weight="600">turns[]</text>
+        <text x="644" y="224" fill="#1a1a1a" font-size="12.5" font-weight="600">toolHistory</text>
         <text x="644" y="246" fill="#047857" font-size="11">Next step</text>
       </g>
       <path d="M210 216H242M400 216H432M590 216H622" stroke="#1a1a1a" stroke-opacity="0.4" stroke-width="1.8" stroke-linecap="round" />

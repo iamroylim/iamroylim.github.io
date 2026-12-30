@@ -5,9 +5,9 @@ import DemoFrame from './DemoFrame.astro';
 <DemoFrame
   id="model-gateway"
   kicker="INTERACTIVE LAB · CH 06"
-  title="可运行演示：模型网关故障注入——切换门禁、冷却熔断与跨窗口重编"
-  subtitle="先选一种线上故障（含 RouteBreaker 冷却熔断），再点“下一步 →”逐拍观察门禁裁决、128K→8K 重编及 tiny_dispatches 账本（含 cached_tokens 与 retryAfterMs）。"
-  badge="ADR 0005 · router.ts"
+  title="可运行演示：模型网关故障注入——429/503 切换门禁、冷却熔断与跨窗口重编"
+  subtitle="选择一种线上故障（含 RouteBreaker 冷却跳过），点击“下一步 →”逐步观察门禁裁决、targetPolicy() 128K→8K 重编与 model_calls.route_tries 记录。"
+  badge="createModelRouter · router.ts"
 >
   <div data-lab-root="model-gateway">
     <div class="lab-controls">
@@ -16,7 +16,7 @@ import DemoFrame from './DemoFrame.astro';
       <button type="button" class="lab-btn" data-fault="cooling">冷却熔断</button>
       <button type="button" class="lab-btn" data-fault="401">HTTP 401</button>
       <button type="button" class="lab-btn" data-fault="midstream">200 断流</button>
-      <button type="button" class="lab-btn" data-fault="lostlease">LostLease</button>
+      <button type="button" class="lab-btn" data-fault="lostlease">LeaseLostError</button>
       <button type="button" class="lab-btn is-primary" data-act="step">下一步 →</button>
       <span class="lab-spacer"></span>
       <button type="button" class="lab-btn" data-act="reset">↺ 重置</button>
@@ -44,22 +44,22 @@ import DemoFrame from './DemoFrame.astro';
         <!-- Runtime Box -->
         <g class="d-node" data-node="rt">
           <rect class="d-box" x="18" y="48" width="126" height="100" rx="10" fill="#1a1a19" stroke="#3f3f46" stroke-width="1.4" />
-          <text x="81" y="74" text-anchor="middle" font-size="11.5" font-weight="600" fill="#93c5fd">Runtime</text>
-          <text data-sub="rt-step" x="81" y="96" text-anchor="middle" font-size="10.5" font-family="ui-monospace, monospace" fill="#ffffff">step = 4</text>
-          <text x="81" y="114" text-anchor="middle" font-size="9.5" font-family="ui-monospace, monospace" fill="#a3a3a3">epoch = 1</text>
+          <text x="81" y="74" text-anchor="middle" font-size="11.5" font-weight="600" fill="#93c5fd">Worker</text>
+          <text data-sub="rt-step" x="81" y="96" text-anchor="middle" font-size="10.2" font-family="ui-monospace, monospace" fill="#ffffff">stepsUsed = 4</text>
+          <text x="81" y="114" text-anchor="middle" font-size="9.2" font-family="ui-monospace, monospace" fill="#a3a3a3">lease_version = 1</text>
           <text data-sub="rt" x="81" y="135" text-anchor="middle" font-size="9.5" font-family="ui-monospace, monospace" fill="#fde68a">route:code</text>
         </g>
 
         <!-- Candidate 0: Skipped -->
         <g class="d-node" data-node="c0">
           <rect class="d-box" x="208" y="16" width="180" height="36" rx="8" fill="#f4f4f2" stroke="#d4d4d0" stroke-dasharray="4 3" />
-          <text x="298" y="38" text-anchor="middle" font-size="9.8" font-family="ui-monospace, monospace" fill="#737373">text-fast (tools:false) → SKIP</text>
+          <text x="298" y="38" text-anchor="middle" font-size="9.6" font-family="ui-monospace, monospace" fill="#737373">text-only (tools:false) → SKIP</text>
         </g>
 
         <!-- Candidate 1: Primary -->
         <g class="d-node" data-node="c1">
           <rect class="d-box" x="208" y="64" width="180" height="68" rx="10" fill="#ffffff" stroke="#d4d4d0" stroke-width="1.4" />
-          <text x="298" y="86" text-anchor="middle" font-size="11" font-weight="600" font-family="ui-monospace, monospace" fill="#1a1a1a">attempt=1 · primary</text>
+          <text data-title="c1" x="298" y="86" text-anchor="middle" font-size="10.8" font-weight="600" font-family="ui-monospace, monospace" fill="#1a1a1a">tryNumber=1 · primary</text>
           <text x="298" y="103" text-anchor="middle" font-size="9.5" font-family="ui-monospace, monospace" fill="#737373">128K · o200k_base</text>
           <text data-sub="c1" x="298" y="121" text-anchor="middle" font-size="10" font-family="ui-monospace, monospace" fill="#525252">待触发</text>
         </g>
@@ -75,8 +75,8 @@ import DemoFrame from './DemoFrame.astro';
         <!-- Candidate 2: Backup + Recompile -->
         <g class="d-node" data-node="c2">
           <rect class="d-box" x="150" y="158" width="238" height="74" rx="10" fill="#f7fbf9" stroke="#d4d4d0" stroke-width="1.4" />
-          <text x="269" y="180" text-anchor="middle" font-size="11" font-weight="600" font-family="ui-monospace, monospace" fill="#065f46">attempt=2 · qwen-backup</text>
-          <text x="269" y="197" text-anchor="middle" font-size="9.5" font-family="ui-monospace, monospace" fill="#1d4ed8">重编上下文：8K · B=6,486</text>
+          <text data-title="c2" x="269" y="180" text-anchor="middle" font-size="10.8" font-weight="600" font-family="ui-monospace, monospace" fill="#065f46">tryNumber=2 · qwen-backup</text>
+          <text x="269" y="197" text-anchor="middle" font-size="9.5" font-family="ui-monospace, monospace" fill="#1d4ed8">targetPolicy：8K · limit=6,486</text>
           <text data-sub="c2" x="269" y="218" text-anchor="middle" font-size="10" font-family="ui-monospace, monospace" fill="#737373">备用待命</text>
         </g>
 
@@ -90,16 +90,16 @@ import DemoFrame from './DemoFrame.astro';
 
     <div class="lab-status-bar">
       <span class="lab-step-pill" data-pill>STEP 0 / 3</span>
-      <span data-caption>当前选中故障：<strong>HTTP 503</strong>。点击 <strong>下一步 →</strong> 逐拍观察门禁裁决与账本变化。</span>
+      <span data-caption>当前选中故障：<strong>HTTP 503</strong>。点击 <strong>下一步 →</strong> 逐步观察门禁裁决与 <code>model_calls</code> 记录变化。</span>
     </div>
 
     <div class="lab-inspectors">
       <div class="lab-pane">
         <div class="lab-pane-head">
-          <span class="lab-pane-title">PG · tiny_dispatches 实时账本</span>
+          <span class="lab-pane-title">PG · model_calls 实时记录</span>
           <span class="lab-pane-tag">step=4 · 逻辑步不变</span>
         </div>
-        <pre class="lab-code" data-routes>// 点击「下一步 →」发起 attempt=1 ...</pre>
+        <pre class="lab-code" data-routes>// 点击「下一步 →」发起 tryNumber=1 ...</pre>
       </div>
 
       <div class="lab-pane">
@@ -108,7 +108,7 @@ import DemoFrame from './DemoFrame.astro';
           <span class="lab-pane-tag" data-verdict-tag>待裁决</span>
         </div>
         <ul class="lab-log" data-log>
-          <li><span class="log-t">RULE</span>候选 0 (text-fast) 因 tools=false 在发请求前已被直接跳过。</li>
+          <li><span class="log-t">FILTER</span>候选 0 (text-only-fast) 因 tools=false 在发请求前已被直接过滤。</li>
         </ul>
       </div>
     </div>
@@ -128,6 +128,7 @@ import DemoFrame from './DemoFrame.astro';
     const pkt = root.querySelector<SVGGElement>('[data-pkt]')!;
     const pktText = root.querySelector<SVGTextElement>('[data-pkt-text]')!;
 
+    const setTitle = (n: string, t: string) => { const e = root.querySelector(`[data-title="${n}"]`); if (e) e.textContent = t; };
     const setSub = (n: string, t: string) => { const e = root.querySelector(`[data-sub="${n}"]`); if (e) e.textContent = t; };
     const setNode = (n: string, c: string) => {
       const e = root.querySelector(`[data-node="${n}"]`);
@@ -153,12 +154,12 @@ import DemoFrame from './DemoFrame.astro';
     let token = 0;
 
     const faultNames: Record<string, string> = {
-      '503': 'HTTP 503 过载',
+      '503': 'HTTP 503 服务繁忙',
       '429': 'HTTP 429 限流 (Retry-After: 15s)',
-      cooling: 'RouteBreaker 冷却中 (零请求跳过主模型)',
-      '401': 'HTTP 401 鉴权失效',
-      midstream: 'HTTP 200 吐半句断流',
-      lostlease: '租约丢失 LostLease',
+      cooling: 'RouteBreaker 冷却中（0 请求跳过主模型）',
+      '401': 'HTTP 401 鉴权失败',
+      midstream: 'HTTP 200 流式输出中途断流',
+      lostlease: '租约丢失 LeaseLostError',
     };
 
     const fly = (x1: number, y1: number, x2: number, y2: number, label: string, color: string, t: number, ms = 480) =>
@@ -184,35 +185,46 @@ import DemoFrame from './DemoFrame.astro';
 
     const isFallback = () => fault === '503' || fault === '429';
     const isCooling = () => fault === 'cooling';
-    const firstAttemptObj = () =>
+    const syncCandidateTitles = () => {
+      if (isCooling()) {
+        setTitle('c1', 'skipped · primary (冷却中)');
+        setTitle('c2', 'tryNumber=1 · qwen-backup');
+      } else {
+        setTitle('c1', 'tryNumber=1 · primary');
+        setTitle('c2', 'tryNumber=2 · qwen-backup');
+      }
+    };
+
+    const firstTryObj = () =>
       fault === '503'
-        ? { model: 'openai:gpt-primary', provider: 'openai', attempt: 1, outcome: 'busy', http: 503, ms: 342 }
+        ? { model: 'openai:gpt-primary', provider: 'openai', tryNumber: 1, outcome: 'busy', http: 503, ms: 342 }
         : fault === '429'
-          ? { model: 'openai:gpt-primary', provider: 'openai', attempt: 1, outcome: 'busy', http: 429, ms: 215, retryAfterMs: 15000 }
+          ? { model: 'openai:gpt-primary', provider: 'openai', tryNumber: 1, outcome: 'busy', http: 429, ms: 215, retryAfterMs: 15000 }
           : fault === '401'
-            ? { model: 'openai:gpt-primary', provider: 'openai', attempt: 1, outcome: 'error', http: 401, ms: 180 }
+            ? { model: 'openai:gpt-primary', provider: 'openai', tryNumber: 1, outcome: 'error', http: 401, ms: 180 }
             : fault === 'midstream'
-              ? { model: 'openai:gpt-primary', provider: 'openai', attempt: 1, outcome: 'error', http: 200, ms: 1420 }
-              : { model: 'openai:gpt-primary', provider: 'openai', attempt: 1, outcome: 'aborted', ms: 5012 };
+              ? { model: 'openai:gpt-primary', provider: 'openai', tryNumber: 1, outcome: 'error', http: 200, ms: 1420 }
+              : { model: 'openai:gpt-primary', provider: 'openai', tryNumber: 1, outcome: 'started' };
 
     const reset = () => {
       token++;
       step = 0;
       busy = false;
       clearAll();
+      syncCandidateTitles();
       pkt.classList.remove('is-visible');
       btnStep.disabled = false;
       btnStep.textContent = '下一步 →';
-      setSub('c1', '待触发');
+      setSub('c1', isCooling() ? '冷却中 (不分配 tryNumber)' : '待触发');
       setSub('gate', '等待响应');
-      setSub('c2', '备用待命');
+      setSub('c2', isCooling() ? '首候选待命 (tryNumber=1)' : '备用待命');
       verdictTag.textContent = '待裁决';
       const total = isFallback() ? 3 : 2;
       pill.textContent = `STEP 0 / ${total}`;
       pill.className = 'lab-step-pill';
-      caption.innerHTML = `当前选中故障：<strong>${faultNames[fault]}</strong>。点击 <strong>下一步 →</strong> 逐拍观察门禁裁决与账本变化。`;
+      caption.innerHTML = `当前选中故障：<strong>${faultNames[fault]}</strong>。点击 <strong>下一步 →</strong> 逐步观察门禁裁决与 <code>model_calls</code> 记录变化。`;
       routesEl.textContent = '// 点击「下一步 →」发起请求...';
-      logList.innerHTML = '<li><span class="log-t">RULE</span>候选 0 (text-fast) 因 tools=false 在发请求前已被直接跳过。</li>';
+      logList.innerHTML = '<li><span class="log-t">FILTER</span>候选 0 (text-only-fast) 因 tools=false 在发请求前已被直接过滤。</li>';
     };
 
     btnStep.addEventListener('click', async () => {
@@ -234,22 +246,22 @@ import DemoFrame from './DemoFrame.astro';
           setNode('c1', 'is-offline');
           setSub('c1', '冷却中 (剩 12s) → 0 请求');
           setNode('gate', 'is-ok');
-          setSub('gate', '跳过主模型 · 直奔备用');
+          setSub('gate', '0 槽位跳过 · 直发备用');
           verdictTag.textContent = '熔断跳过 ✓';
           routesEl.textContent = JSON.stringify({
             step: 4,
             outcome: 'pending',
-            routes: [{ model: 'qwen-backup', provider: 'ollama', attempt: 1, outcome: 'started', skipped: ['openai:gpt-primary'] }],
+            route_tries: [{ model: 'qwen-backup', provider: 'ollama', tryNumber: 1, outcome: 'started', skipped: ['openai:gpt-primary'] }],
           }, null, 2);
-          caption.innerHTML = '<strong>① 进程级冷却生效（零请求跳过！）</strong>：上一步 <code>429 Retry-After</code> 让 <code>openai:gpt-primary</code> 进入冷却，<code>RouteBreaker.select()</code> 直接跳过它、不轰炸上游，并记录 <code>skipped</code>！';
-          log('BREAKER', 'openai:gpt-primary 尚在冷却期（剩余 12s）→ 零请求跳过', 'log-warn');
-          log('RECOMPILE', '直接按备用模型 8K / B=6,486 编译上下文', 'log-blue');
+          caption.innerHTML = '<strong>① 进程级冷却生效（0 请求跳过）：</strong>上一步 <code>429 Retry-After</code> 已将 <code>openai:gpt-primary</code> 标为冷却，<code>RouteBreaker.select()</code> 直接跳过且不占 <code>RunBudget</code> 槽位，写入 <code>skipped</code>。';
+          log('BREAKER', 'openai:gpt-primary 尚在冷却期（剩余 12s）→ 0 HTTP 跳过', 'log-warn');
+          log('RECOMPILE', 'targetPolicy() 直接按备用模型 8K / limit=6,486 编译上下文', 'log-blue');
         } else {
           setNode('c1', 'is-offline');
-          setSub('c1', '冷却中 (零请求)');
+          setSub('c1', '冷却中 (0 请求)');
           setNode('gate', 'is-ok');
           setWire('gate-recomp', 'is-ok');
-          await fly(530, 150, 388, 192, '跳过主模型 → attempt=1', '#059669', t, 500);
+          await fly(530, 150, 388, 192, '跳过主模型 → tryNumber=1', '#059669', t, 500);
           if (t !== token) return;
           setNode('c2', 'is-ok');
           setSub('c2', '✓ HTTP 200 · outcome=call');
@@ -259,14 +271,15 @@ import DemoFrame from './DemoFrame.astro';
             outcome: 'call',
             input_tokens: 4120,
             output_tokens: 164,
-            cached_tokens: 2860,
-            routes: [{ model: 'qwen-backup', provider: 'ollama', attempt: 1, outcome: 'ok', http: 200, ms: 1840, skipped: ['openai:gpt-primary'] }],
+            cached_tokens: null,
+            reasoning_tokens: null,
+            route_tries: [{ model: 'qwen-backup', provider: 'ollama', tryNumber: 1, outcome: 'ok', http: 200, ms: 1840, skipped: ['openai:gpt-primary'] }],
           }, null, 2);
-          pill.textContent = 'STEP 2 / 2 · 直通备选收敛 ✓';
+          pill.textContent = 'STEP 2 / 2 · 备选一次收敛 ✓';
           pill.className = 'lab-step-pill is-ok';
           btnStep.textContent = '重新开始 ↺';
-          caption.innerHTML = '<strong>② 一次 HTTP 即收敛！</strong>主模型未受二次轰炸，备用模型直接返回合法提案并记入 <code>cached_tokens: 2860</code>（若全员冷却则会零请求直接抛 <code>RouteCoolingError</code>）。';
-          log('DONE ✓', 'RouteBreaker 零请求跳过繁忙主模型，全程仅发 1 次 HTTP！', 'log-ok');
+          caption.innerHTML = '<strong>② 一次 HTTP 即完成：</strong>主模型被跳过（无 <code>tryNumber</code>），备用 Ollama 节点以 <code>tryNumber=1</code> 返回合法决策；因 Ollama 仅上报 <code>{ input, output }</code>，<code>worker.ts:451-453</code> 将 <code>cached_tokens</code> 与 <code>reasoning_tokens</code> 落库为 <code>null</code>（仅 OpenAI 兼容端点上报这两项扩展用量）。';
+          log('DONE ✓', 'RouteBreaker 0 请求跳过冷却主模型，备用以 tryNumber=1 一次收敛。', 'log-ok');
         }
         if (t === token) { busy = false; btnStep.disabled = false; }
         return;
@@ -274,22 +287,27 @@ import DemoFrame from './DemoFrame.astro';
 
       if (step === 1) {
         logList.innerHTML = '';
-        pill.textContent = `STEP 1 / ${total} · 主模型 attempt=1`;
+        pill.textContent = `STEP 1 / ${total} · 主模型 tryNumber=1`;
         setNode('rt', 'is-active');
         setWire('rt-c1', 'is-hot');
-        await fly(144, 98, 208, 98, 'step=4, attempt=1', '#0081f2', t);
+        await fly(144, 98, 208, 98, 'step=4, tryNumber=1', '#0081f2', t);
         if (t !== token) return;
-        const a1 = firstAttemptObj();
+        const a1 = firstTryObj();
         setNode('c1', isFallback() ? 'is-warn' : 'is-error');
-        setSub('c1', fault === 'midstream' ? 'HTTP 200 吐半句断流!' : fault === 'lostlease' ? 'AbortSignal 掐断' : `返回 HTTP ${fault}`);
-        routesEl.textContent = JSON.stringify({ step: 4, outcome: 'pending', routes: [a1] }, null, 2);
-        caption.innerHTML = `<strong>① 主模型异常</strong>：<code>attempt=1</code>（128K 主模型）触发 <strong>${faultNames[fault]}</strong>，已先写入 PG <code>tiny_dispatches.routes[0]</code>。点「下一步 →」进入切换门禁裁决。`;
-        log('ATTEMPT 1', `主模型返回 ${faultNames[fault]}，记入 routes[0]`, isFallback() ? 'log-warn' : 'log-err');
+        setSub('c1', fault === 'midstream' ? 'HTTP 200 中途断流' : fault === 'lostlease' ? 'AbortSignal 中止' : `返回 HTTP ${fault}`);
+        routesEl.textContent = JSON.stringify({ step: 4, outcome: 'pending', route_tries: [a1] }, null, 2);
+        if (fault === 'lostlease') {
+          caption.innerHTML = '<strong>① 发网前已写入 started，途中租约丢失：</strong>发起请求前 PG 已提交 <code>route_tries[0].outcome = "started"</code>；请求途中租约失效触发 <code>AbortSignal</code> / <code>LeaseLostError</code>，点击「下一步 →」观察 <code>withLease()</code> 如何阻断旧 Worker 回写 PG。';
+          log('TRY 1', '发网前已写入 PG route_tries[0]={outcome:"started"}；途中租约丢失触发中断', 'log-err');
+        } else {
+          caption.innerHTML = `<strong>① 主模型异常：</strong><code>tryNumber=1</code>（128K 主模型）触发 <strong>${faultNames[fault]}</strong>，已先写入 PG <code>model_calls.route_tries[0]</code>。点击「下一步 →」进入切换门禁裁决。`;
+          log('TRY 1', `主模型返回 ${faultNames[fault]}，写入 route_tries[0]`, isFallback() ? 'log-warn' : 'log-err');
+        }
       } else if (step === 2) {
-        const a1 = firstAttemptObj();
+        const a1 = firstTryObj();
         setNode('c1', isFallback() ? 'is-warn' : 'is-error');
         setWire('c1-gate', 'is-error');
-        await fly(388, 98, 444, 98, fault === 'midstream' ? '200 + EOF' : fault === 'lostlease' ? 'LostLease' : `HTTP ${fault}`, '#dc2626', t);
+        await fly(388, 98, 444, 98, fault === 'midstream' ? '200 + EOF' : fault === 'lostlease' ? 'LeaseLostError' : `HTTP ${fault}`, '#dc2626', t);
         if (t !== token) return;
 
         if (isFallback()) {
@@ -298,36 +316,49 @@ import DemoFrame from './DemoFrame.astro';
           setNode('gate', 'is-ok');
           setSub('gate', `✓ 放行切备用 (${fault})`);
           verdictTag.textContent = '放行切备选 ✓';
-          caption.innerHTML = `<strong>② 门禁放行 &amp; 跨窗口重算</strong>：明确 <code>HTTP ${fault}</code> 且无已吐内容 → 允许切备用！联动第 05 篇按 <code>8K / cl100k_base</code> 重算上限 <code>B = 6,486</code>。点「下一步 →」发出 <code>attempt=2</code>。`;
-          log('GATE ✓', `显式 HTTP ${fault} 且无输出 → 放行切备选（仅此一次）`, 'log-ok');
-          log('RECOMPILE', '128K → 8K：safetyMargin 缩为 682，B=6,486 重新编译裁剪', 'log-blue');
+          caption.innerHTML = `<strong>② 门禁放行与跨窗口重编：</strong>明确 <code>HTTP ${fault}</code> 且无已输出内容 → 允许切备用（总 HTTP ≤ 2）。调用 <code>targetPolicy()</code> 按 <code>8K / cl100k_base</code> 重算上限 <code>limit = 6,486</code>。点击「下一步 →」发出 <code>tryNumber=2</code>。`;
+          log('GATE ✓', `显式 HTTP ${fault} 且无输出 → 放行切备选（最多 1 次）`, 'log-ok');
+          log('RECOMPILE', '128K → 8K：safetyMargin 缩为 682，limit=6,486 重新编译裁剪', 'log-blue');
         } else {
-          pill.textContent = 'STEP 2 / 2 · 门禁熔断 ✕';
+          pill.textContent = 'STEP 2 / 2 · 门禁拦截 ✕';
           pill.className = 'lab-step-pill is-error';
           setNode('gate', 'is-error');
           setSub('gate', '✕ 禁止切换，立刻报错');
           setNode('c2', 'is-offline');
           setSub('c2', '未触达 (被门禁拦住)');
           verdictTag.textContent = '禁止切换 ✕';
-          routesEl.textContent = JSON.stringify({ step: 4, outcome: 'error', routes: [a1] }, null, 2);
           btnStep.textContent = '重新开始 ↺';
-          if (fault === '401') {
-            caption.innerHTML = '<strong>② 严禁切备用！</strong><code>HTTP 401</code> 是密钥/鉴权错误，静默切备用只会掩盖配置 Bug，必须立刻显式暴露。';
-            log('GATE ✕', 'HTTP 401 非 429/503 → 立刻抛错暴露密钥问题', 'log-err');
-          } else if (fault === 'midstream') {
-            caption.innerHTML = '<strong>② 严禁切备用！</strong>主模型已返回 <code>HTTP 200</code> 并向前端吐了半截字，绝不把两个模型的半截回答缝在一起！';
-            log('GATE ✕', 'HTTP 200 建流后中断 → 禁止双模型拼接乱码，立刻失败', 'log-err');
+          if (fault === 'lostlease') {
+            routesEl.textContent = JSON.stringify({
+              pg_committed: {
+                step: 4,
+                outcome: 'pending',
+                route_tries: [{ model: 'openai:gpt-primary', provider: 'openai', tryNumber: 1, outcome: 'started' }],
+              },
+              worker_in_memory: {
+                route_try_outcome: 'aborted',
+                write_blocked_by: 'withLease() -> LeaseLostError',
+              },
+            }, null, 2);
+            caption.innerHTML = '<strong>② 失租中止且无法回写 PG：</strong>租约丢失后旧 Worker 仅在内存中把尝试记为 <code>aborted</code>；因 <code>worker.ts:239-245</code> 与 <code>449-453</code> 的数据库写入均受 <code>withLease()</code> 保护，回写 <code>aborted</code> / <code>error</code> 均被拒绝，PG 实际最后提交状态仍为 <code>outcome: "pending"</code> 与 <code>route_tries[0].outcome: "started"</code>。';
+            log('ABORT ✕', 'worker 内存记为 aborted；withLease() 拒绝旧租约回写，PG 停在 pending / started', 'log-err');
           } else {
-            caption.innerHTML = '<strong>② 立刻中止！</strong>租约已丢失（<code>signal.aborted</code>），当前 Worker 已失权，直接掐断不再重试。';
-            log('ABORT ✕', 'signal.aborted 置位 → 跳过全部候选，防止脑裂浪费 Token', 'log-err');
+            routesEl.textContent = JSON.stringify({ step: 4, outcome: 'error', route_tries: [a1] }, null, 2);
+            if (fault === '401') {
+              caption.innerHTML = '<strong>② 严禁切备用：</strong><code>HTTP 401</code> 属于鉴权配置错误，切备用只会掩盖真实故障，必须立刻抛错。';
+              log('GATE ✕', 'HTTP 401 非 429/503 → 立刻抛错暴露密钥问题', 'log-err');
+            } else {
+              caption.innerHTML = '<strong>② 严禁切备用：</strong>主模型已返回 <code>HTTP 200</code> 并向前端推送部分输出，绝不拼接两个不同模型的半截响应。';
+              log('GATE ✕', 'HTTP 200 建流后中断 → 禁止跨模型拼接输出，立刻失败', 'log-err');
+            }
           }
         }
       } else if (step === 3) {
-        const a1 = firstAttemptObj();
-        const a2 = { model: 'qwen-backup', provider: 'ollama', attempt: 2, outcome: 'ok', http: 200, ms: 1890 };
+        const a1 = firstTryObj();
+        const a2 = { model: 'qwen-backup', provider: 'ollama', tryNumber: 2, outcome: 'ok', http: 200, ms: 1890 };
         setNode('gate', 'is-ok');
         setWire('gate-recomp', 'is-ok');
-        await fly(530, 150, 388, 192, '重编 8K → attempt=2', '#059669', t, 520);
+        await fly(530, 150, 388, 192, '重编 8K → tryNumber=2', '#059669', t, 520);
         if (t !== token) return;
         setNode('c2', 'is-ok');
         setSub('c2', '✓ HTTP 200 · outcome=call');
@@ -337,14 +368,15 @@ import DemoFrame from './DemoFrame.astro';
           outcome: 'call',
           input_tokens: 4120,
           output_tokens: 164,
-          cached_tokens: 2860,
-          routes: [a1, a2],
+          cached_tokens: null,
+          reasoning_tokens: null,
+          route_tries: [a1, a2],
         }, null, 2);
         pill.textContent = 'STEP 3 / 3 · 安全降级成功 ✓';
         pill.className = 'lab-step-pill is-ok';
         btnStep.textContent = '重新开始 ↺';
-        caption.innerHTML = '<strong>③ 备选收敛！</strong><code>qwen-backup</code>（无 <code>ollama:</code> 前缀）按 <code>8K / B=6,486</code> 返回合法决策并记入 <code>cached_tokens: 2860</code>，总逻辑步数仍只记 <strong>1 步（step=4）</strong>！';
-        log('DONE ✓', 'attempt=2 成功返回，不续租、不放宽审批、不重置 Doom Loop', 'log-ok');
+        caption.innerHTML = '<strong>③ 备选收敛：</strong><code>qwen-backup</code>（无 <code>ollama:</code> 前缀）按 <code>8K / limit=6,486</code> 返回合法决策；因 Ollama 仅返回 <code>{ input, output }</code>，PG 中 <code>cached_tokens</code> 与 <code>reasoning_tokens</code> 均记为 <code>null</code>。逻辑步仍为 <strong>stepsUsed = 4</strong>，租约代次 <strong>lease_version = 1</strong> 不变。';
+        log('DONE ✓', 'tryNumber=2 成功返回（Ollama 扩展用量为 null），不续租、不放宽审批、不重置 detectStall()', 'log-ok');
       }
 
       if (t === token) {
