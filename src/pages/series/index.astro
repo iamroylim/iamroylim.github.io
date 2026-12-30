@@ -1,99 +1,85 @@
 ---
 import BaseLayout from '../../layouts/BaseLayout.astro';
-import { SERIES_MAP, SITE } from '../../config/site';
-import {
-  estimateReadingMinutes,
-  formatOrder,
-  getPublishedPosts,
-  getSeriesPosts,
-} from '../../lib/posts';
+import { SERIES_LIST, SITE } from '../../config/site';
+import { getPublishedPosts, getSeriesPosts, getSeriesUrl } from '../../lib/posts';
 
 const allPosts = await getPublishedPosts();
-const series = SERIES_MAP['industrial-agent'];
-const seriesPosts = getSeriesPosts(series.id, allPosts);
-const firstPost = seriesPosts[0];
+
+const seriesCards = SERIES_LIST.map((series) => {
+  const posts = getSeriesPosts(series.id, allPosts);
+  return {
+    series,
+    posts,
+    firstPost: posts[0],
+    href: getSeriesUrl(series.id),
+  };
+});
 ---
 
 <BaseLayout
-  title={`${series.title} · 专栏`}
-  description={series.description}
+  title="技术专栏"
+  description="两套互补的 AI Agent 长篇工程专栏：纵向拆解工业级 Agent Runtime，横向深挖周边生态里大家天天用却忽略的底层技术。"
 >
-  <section class="series-page">
+  <section class="series-hub-page">
     <header class="series-hero">
       <div class="series-eyebrow">
         <span>技术专栏</span>
         <span class="meta-dot" aria-hidden="true">·</span>
-        <span>共 {seriesPosts.length} 篇</span>
-        <span class="meta-dot" aria-hidden="true">·</span>
-        <span>持续演进</span>
+        <span>共 {seriesCards.length} 套体系</span>
       </div>
-      <h1 class="series-h1">{series.title}</h1>
-      <p class="series-lead">{series.description}</p>
-      <div class="series-hero-actions">
-        {firstPost && (
-          <a class="pill-btn" href={`/posts/${firstPost.id}/`}>
-            从第 01 篇开始阅读 →
-          </a>
-        )}
-        <a
-          class="ghost-btn"
-          href={series.repoUrl}
-          target="_blank"
-          rel="noopener noreferrer"
-        >
-          查看开源源码 {series.repoLabel} ↗
-        </a>
-      </div>
+      <h1 class="series-h1">系统与生态：两套 AI Agent 专栏</h1>
+      <p class="series-lead">
+        一套<strong>纵向搭骨架</strong>（从零搭建工业级 Agent Runtime），一套<strong>横向拆盲区</strong>（追问每天顺手在用的 SSE、Markdown、MCP、向量检索与沙箱，为什么赢下的是它而不是隔壁方案）。
+      </p>
     </header>
 
-    <figure class="series-diagram">
-      <img src={series.diagram} alt={series.diagramAlt} loading="eager" />
-      <figcaption>
-        专栏蓝本：Tiny Agent 宏观架构图——先立全局边界，再逐篇拆解模块内部机制与跨模块连接协议。
-      </figcaption>
-    </figure>
-
-    <div class="series-phases">
-      {series.phases.map((phase) => {
-        const chapterItems = seriesPosts.filter((p) =>
-          phase.orders.includes(p.data.seriesOrder ?? -1)
-        );
+    <div class="series-hub-grid">
+      {seriesCards.map(({ series, posts, firstPost, href }) => {
+        const isOngoing = posts.length < series.totalPlanned;
         return (
-          <section class="series-phase">
-            <div class="series-phase-head">
-              <span class="series-phase-label">{phase.label}</span>
-              <h2 class="series-phase-title">{phase.title}</h2>
-              <p class="series-phase-summary">{phase.summary}</p>
-            </div>
+          <article class="series-hub-card">
+            <a class="series-hub-media" href={href}>
+              <img src={series.diagram} alt={series.diagramAlt} loading="eager" />
+            </a>
 
-            <ol class="series-chapter-list">
-              {chapterItems.map((post) => {
-                const order = formatOrder(post.data.seriesOrder ?? 0);
-                const mins = estimateReadingMinutes(post.body);
-                return (
-                  <li>
-                    <a class="series-chapter-card" href={`/posts/${post.id}/`}>
-                      <div class="series-chapter-num">{order}</div>
-                      <div class="series-chapter-body">
-                        <div class="series-chapter-meta">
-                          {post.data.seriesStage && (
-                            <>
-                              <span>{post.data.seriesStage}</span>
-                              <span class="meta-dot" aria-hidden="true">·</span>
-                            </>
-                          )}
-                          <span>约 {mins} 分钟阅读</span>
-                        </div>
-                        <h3 class="series-chapter-title">{post.data.title}</h3>
-                        <p class="series-chapter-desc">{post.data.description}</p>
-                      </div>
-                      <span class="series-chapter-arrow" aria-hidden="true">→</span>
-                    </a>
-                  </li>
-                );
-              })}
-            </ol>
-          </section>
+            <div class="series-hub-body">
+              <div class="series-hub-meta">
+                <span class:list={['series-status-pill', isOngoing && 'is-ongoing']}>
+                  {series.statusLabel}
+                </span>
+                <span class="meta-dot" aria-hidden="true">·</span>
+                <span>
+                  {isOngoing
+                    ? `已更新 ${posts.length} / ${series.totalPlanned} 篇`
+                    : `全 ${posts.length} 篇`}
+                </span>
+                <span class="meta-dot" aria-hidden="true">·</span>
+                <span>{series.phases.length} 卷</span>
+              </div>
+
+              <h2 class="series-hub-title">
+                <a href={href}>{series.title}</a>
+              </h2>
+              <p class="series-hub-desc">{series.description}</p>
+
+              <div class="series-hub-volumes">
+                {series.phases.map((phase) => (
+                  <span class="series-volume-chip">{phase.label}</span>
+                ))}
+              </div>
+
+              <div class="series-hub-actions">
+                <a class="pill-btn" href={href}>
+                  查看完整路线 →
+                </a>
+                {firstPost && (
+                  <a class="ghost-btn" href={`/posts/${firstPost.id}/`}>
+                    从第 01 篇读起
+                  </a>
+                )}
+              </div>
+            </div>
+          </article>
         );
       })}
     </div>

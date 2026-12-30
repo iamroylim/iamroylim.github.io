@@ -1,0 +1,74 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 960 550" width="960" height="550" role="img" aria-label="混合检索 BM25 加 HNSW 向量与 RRF 融合及 pgvector 后过滤空召回对比图">
+  <defs>
+    <style>
+      .sans { font-family: -apple-system, BlinkMacSystemFont, "PingFang SC", "Hiragino Sans GB", "Microsoft YaHei", sans-serif; }
+      .mono { font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; }
+      .h1:not([fill]) { fill: #1a1a1a; } .h1 { font-size: 16px; font-weight: 700; }
+      .h2:not([fill]) { fill: #1a1a1a; } .h2 { font-size: 13px; font-weight: 600; }
+      .sub:not([fill]) { fill: #525252; } .sub { font-size: 11.5px; }
+      .muted:not([fill]) { fill: #737373; } .muted { font-size: 10.5px; }
+      .tag { font-size: 11px; font-weight: 600; }
+    </style>
+    <marker id="arr-h" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6.5" markerHeight="6.5" orient="auto">
+      <path d="M0 1L9 5L0 9Z" fill="#047857" />
+    </marker>
+  </defs>
+  <rect width="960" height="550" rx="14" fill="#ffffff" />
+  <rect x="0.5" y="0.5" width="959" height="549" rx="13.5" fill="none" stroke="#e7e5e0" />
+
+  <text x="32" y="38" class="sans h1">一、为什么纯向量检索在生产里老翻车？—— BM25 + 向量 + RRF 双路融合</text>
+
+  <!-- Query -->
+  <rect x="32" y="64" width="174" height="196" rx="10" fill="#1a1a19" />
+  <text x="48" y="92" class="mono tag" fill="#93c5fd">用户查询 Query</text>
+  <text x="48" y="122" class="sans h2" fill="#ffffff">“报错 ERR_4092</text>
+  <text x="48" y="144" class="sans h2" fill="#ffffff">怎么防重复扣款？”</text>
+  <line x1="48" y1="164" x2="190" y2="164" stroke="#ffffff" stroke-opacity="0.16" />
+  <text x="48" y="188" class="sans muted" fill="#d4d4d4">既含精确错误码，</text>
+  <text x="48" y="208" class="sans muted" fill="#d4d4d4">又含语义概念（幂等）</text>
+  <text x="48" y="236" class="sans muted" fill="#6ee7b7">单靠哪一路都会漏！</text>
+
+  <!-- Two lanes -->
+  <rect x="242" y="64" width="320" height="90" rx="10" fill="#eff6ff" stroke="#93c5fd" />
+  <text x="258" y="88" class="sans h2" fill="#1e3a8a">路① BM25 关键词检索（精确狙击）</text>
+  <text x="258" y="110" class="mono muted" fill="#1d4ed8">#1 文档A (含 ERR_4092) · score = 14.8</text>
+  <text x="258" y="130" class="sans muted">长处：错误码/函数名/人名绝不漏；短板：不懂同义词</text>
+
+  <rect x="242" y="170" width="320" height="90" rx="10" fill="#f7fbf9" stroke="#86efac" />
+  <text x="258" y="194" class="sans h2" fill="#065f46">路② HNSW 向量检索（语义理解）</text>
+  <text x="258" y="216" class="mono muted" fill="#047857">#1 文档B (讲幂等键) · cosine = 0.89</text>
+  <text x="258" y="236" class="sans muted">长处：懂“重复扣款≈幂等”；短板：不认识 ERR_4092</text>
+
+  <path d="M206 112H236M206 212H236M562 112C592 112 592 162 612 162M562 212C592 212 592 162 612 162" fill="none" stroke="#047857" stroke-width="1.8" marker-end="url(#arr-h)" />
+
+  <!-- RRF Merger -->
+  <rect x="618" y="64" width="310" height="196" rx="10" fill="#ecfdf5" stroke="#10b981" stroke-width="1.6" />
+  <text x="634" y="90" class="sans h2" fill="#065f46">RRF 倒数排名融合（不直接加分数！）</text>
+  <rect x="634" y="106" width="278" height="44" rx="7" fill="#ffffff" stroke="#a7f3d0" />
+  <text x="773" y="133" text-anchor="middle" class="mono tag" fill="#047857" style="font-size:10px">RRF = 1/(60+rank_bm25) + 1/(60+rank_vec)</text>
+  <text x="634" y="174" class="sans sub">BM25 是 0~30，Cosine 是 0~1，量纲不同</text>
+  <text x="634" y="194" class="sans sub">不能硬相加；按“名次”投票融合最稳！</text>
+  <text x="634" y="226" class="mono muted" fill="#065f46">✓ Top-20 候选可选过一遍 Cross-Encoder Rerank</text>
+  <text x="634" y="246" class="mono muted" fill="#065f46">✓ 兼得精确命中 + 语义召回</text>
+
+  <line x1="32" y1="284" x2="928" y2="284" stroke="#eceae4" />
+  <text x="32" y="316" class="sans h1">二、pgvector 最隐蔽的坑：为什么加了一句 WHERE tenant_id = 42，结果突然变成 0 条？</text>
+
+  <rect x="32" y="334" width="436" height="186" rx="10" fill="#fef2f2" stroke="#fecaca" />
+  <text x="48" y="360" class="sans h2" fill="#991b1b">✕ HNSW 默认“先搜图、后过滤”（Post-Filtering）</text>
+  <text x="48" y="384" class="mono muted" fill="#7f1d1d">SELECT * FROM docs WHERE tenant_id = 42</text>
+  <text x="48" y="402" class="mono muted" fill="#7f1d1d">ORDER BY emb &lt;=&gt; $1 LIMIT 5;</text>
+  <text x="48" y="432" class="sans sub">① HNSW 先不看租户，在全库里捞出最像的 40 条 (ef_search)</text>
+  <text x="48" y="454" class="sans sub">② 再用 WHERE tenant_id = 42 把这 40 条过一遍筛子</text>
+  <text x="48" y="476" class="sans sub" fill="#b91c1c">③ 万一这 40 条全属于别的大客户 → 筛完剩下 0 条！</text>
+  <text x="48" y="502" class="mono muted" fill="#b91c1c">库里明明有文档，用户却搜不到任何结果</text>
+
+  <rect x="492" y="334" width="436" height="186" rx="10" fill="#f7fbf9" stroke="#86efac" />
+  <text x="508" y="360" class="sans h2" fill="#065f46">✓ 生产解法：开启 iterative_scan 或按租户分区</text>
+  <rect x="508" y="376" width="404" height="50" rx="7" fill="#ffffff" stroke="#86efac" />
+  <text x="520" y="396" class="mono muted" fill="#065f46">SET LOCAL hnsw.iterative_scan = strict_order;</text>
+  <text x="520" y="415" class="sans muted">在 max_scan_tuples 上限内自动沿图扩搜，大幅减少假空！</text>
+  <text x="508" y="452" class="sans sub">• 高隔离大租户：按 tenant_id 建分区表或部分索引</text>
+  <text x="508" y="474" class="sans sub">• 降内存成本：用 halfvec(1536) 砍半内存，或二值量化降 32×</text>
+  <text x="508" y="500" class="mono muted" fill="#047857">✓ pgvector 0.8+ 已经原生支持迭代扫描</text>
+</svg>

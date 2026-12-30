@@ -1,0 +1,66 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 960 550" width="960" height="550" role="img" aria-label="BPE 分词原理与精确前缀缓存命中断裂对比图">
+  <defs>
+    <style>
+      .sans { font-family: -apple-system, BlinkMacSystemFont, "PingFang SC", "Hiragino Sans GB", "Microsoft YaHei", sans-serif; }
+      .mono { font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; }
+      .h1:not([fill]) { fill: #1a1a1a; } .h1 { font-size: 16px; font-weight: 700; }
+      .h2:not([fill]) { fill: #1a1a1a; } .h2 { font-size: 13px; font-weight: 600; }
+      .sub:not([fill]) { fill: #525252; } .sub { font-size: 11.5px; }
+      .muted:not([fill]) { fill: #737373; } .muted { font-size: 10.5px; }
+      .tag { font-size: 11px; font-weight: 600; }
+    </style>
+  </defs>
+  <rect width="960" height="550" rx="14" fill="#ffffff" />
+  <rect x="0.5" y="0.5" width="959" height="549" rx="13.5" fill="none" stroke="#e7e5e0" />
+
+  <text x="32" y="38" class="sans h1">一、为什么是 BPE 子词切分，而不是“按字母”或“按整个词”？</text>
+  <rect x="32" y="54" width="286" height="156" rx="10" fill="#fef2f2" stroke="#fecaca" />
+  <text x="48" y="80" class="sans h2" fill="#991b1b">✕ 按字母切（太碎）</text>
+  <text x="48" y="106" class="mono muted" fill="#7f1d1d" style="font-size:9.2px">["s","t","r","a","w","b","e","r","r","y"]</text>
+  <text x="48" y="132" class="sans sub">序列长度暴涨 4~5 倍，</text>
+  <text x="48" y="152" class="sans sub">注意力计算量 O(N²) 直接爆显存</text>
+  <text x="48" y="184" class="mono muted" fill="#b91c1c">词表极小，但推理慢到不能用</text>
+
+  <rect x="336" y="54" width="288" height="156" rx="10" fill="#eff6ff" stroke="#0081f2" stroke-width="1.6" />
+  <text x="352" y="80" class="sans h2" fill="#0081f2">✓ BPE 子词合并（黄金平衡）</text>
+  <text x="352" y="106" class="mono muted" fill="#1e3a8a">["straw", "berry"]  → 仅 2 Tokens</text>
+  <text x="352" y="132" class="sans sub">常见词整块存，生僻词拆成高频词根；</text>
+  <text x="352" y="152" class="sans sub">副作用：模型看不见内部字母，数不清 r</text>
+  <text x="352" y="184" class="mono muted" fill="#047857">词表 ~100K，兼顾速度与泛化</text>
+
+  <rect x="642" y="54" width="286" height="156" rx="10" fill="#fef2f2" stroke="#fecaca" />
+  <text x="658" y="80" class="sans h2" fill="#991b1b">✕ 按整词切（词表爆炸）</text>
+  <text x="658" y="106" class="mono muted" fill="#7f1d1d">遇到拼写错/新变量名 → [UNK]</text>
+  <text x="658" y="132" class="sans sub">全球词形+代码标识符数百万，</text>
+  <text x="658" y="152" class="sans sub">Softmax 输出层参数大到训不动</text>
+  <text x="658" y="184" class="mono muted" fill="#b91c1c">遇到新词直接变瞎子</text>
+
+  <line x1="32" y1="232" x2="928" y2="232" stroke="#eceae4" />
+  <text x="32" y="264" class="sans h1">二、为什么工业 Agent 靠“精确前缀 KV 缓存”，一行动态时间怎么把 90% 命中率干到 0？</text>
+
+  <!-- Good Prefix Cache -->
+  <rect x="32" y="282" width="896" height="114" rx="10" fill="#f7fbf9" stroke="#86efac" />
+  <text x="48" y="306" class="sans tag" fill="#065f46">✓ 正确排布：静态内容锁死在头部，动态时间戳放到最后一条 User 消息</text>
+  <rect x="48" y="320" width="180" height="44" rx="7" fill="#d1fae5" stroke="#10b981" />
+  <text x="138" y="346" text-anchor="middle" class="mono tag" fill="#065f46">System [HIT ✓]</text>
+  <rect x="240" y="320" width="210" height="44" rx="7" fill="#d1fae5" stroke="#10b981" />
+  <text x="345" y="346" text-anchor="middle" class="mono tag" fill="#065f46">Tools (固定排序) [HIT ✓]</text>
+  <rect x="462" y="320" width="210" height="44" rx="7" fill="#d1fae5" stroke="#10b981" />
+  <text x="567" y="346" text-anchor="middle" class="mono tag" fill="#065f46">History 1..8 [HIT ✓]</text>
+  <rect x="684" y="320" width="228" height="44" rx="7" fill="#eff6ff" stroke="#60a5fa" />
+  <text x="798" y="346" text-anchor="middle" class="mono muted" fill="#1e3a8a">新问题 + 时间 (仅算这截)</text>
+  <text x="48" y="384" class="sans muted" fill="#047857">结果：GPU 直接复用前面 92% 已算好的 KV 矩阵，首字快 3~5 倍，输入账单直接打 1~2.5 折！</text>
+
+  <!-- Bad Prefix Cache -->
+  <rect x="32" y="410" width="896" height="114" rx="10" fill="#fef2f2" stroke="#fecaca" />
+  <text x="48" y="434" class="sans tag" fill="#b91c1c">✕ 经典自杀排布：在 System Prompt 第一行塞了“当前时间: 12:30:05”</text>
+  <rect x="48" y="448" width="180" height="44" rx="7" fill="#fee2e2" stroke="#ef4444" />
+  <text x="138" y="474" text-anchor="middle" class="mono tag" fill="#b91c1c">时间变了 [MISS ✕]</text>
+  <rect x="240" y="448" width="210" height="44" rx="7" fill="#fee2e2" stroke="#fca5a5" />
+  <text x="345" y="474" text-anchor="middle" class="mono tag" fill="#b91c1c">Tools [连坐失效 ✕]</text>
+  <rect x="462" y="448" width="210" height="44" rx="7" fill="#fee2e2" stroke="#fca5a5" />
+  <text x="567" y="474" text-anchor="middle" class="mono tag" fill="#b91c1c">History [连坐失效 ✕]</text>
+  <rect x="684" y="448" width="228" height="44" rx="7" fill="#fee2e2" stroke="#fca5a5" />
+  <text x="798" y="474" text-anchor="middle" class="mono tag" fill="#b91c1c">新问题 [全量重算 ✕]</text>
+  <text x="48" y="512" class="sans muted" fill="#991b1b">原理：Transformer 每个后续 Token 的注意力都依赖前面所有 Token，第 1 字节一变，后面全部作废！</text>
+</svg>

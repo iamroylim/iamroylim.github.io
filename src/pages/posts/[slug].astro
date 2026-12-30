@@ -8,7 +8,9 @@ import {
   formatOrder,
   formatZhDate,
   getPublishedPosts,
+  getSeriesBadge,
   getSeriesContext,
+  getSeriesUrl,
   resolveCoverTheme,
   type BlogPost,
   type SeriesContext,
@@ -77,11 +79,11 @@ const jsonLd = {
   <article class="article-page">
     <header class="article-header">
       {seriesCtx && (
-        <a class="series-crumb" href="/series/">
+        <a class="series-crumb" href={getSeriesUrl(seriesCtx.config.id)}>
           <span>专栏 · {seriesCtx.config.title}</span>
           <span class="meta-dot" aria-hidden="true">·</span>
           <span>
-            第 {formatOrder(seriesCtx.index + 1)} / {formatOrder(seriesCtx.posts.length)} 篇
+            第 {formatOrder(post.data.seriesOrder ?? seriesCtx.index + 1)} / {formatOrder(seriesCtx.config.totalPlanned)} 篇
           </span>
         </a>
       )}
@@ -154,7 +156,7 @@ const jsonLd = {
             <span>
               <strong>{seriesCtx.config.title}</strong>
               <span class="series-toc-count">
-                （第 {formatOrder(seriesCtx.index + 1)} / {formatOrder(seriesCtx.posts.length)} 篇）
+                （已更 {seriesCtx.posts.length} / {seriesCtx.config.totalPlanned} 篇）
               </span>
             </span>
           </summary>
@@ -188,9 +190,9 @@ const jsonLd = {
               <span class="series-nav-title">{seriesCtx.prev.data.title}</span>
             </a>
           ) : (
-            <a class="series-nav-card is-muted" href="/series/">
+            <a class="series-nav-card is-muted" href={getSeriesUrl(seriesCtx.config.id)}>
               <span class="series-nav-dir">专栏首页</span>
-              <span class="series-nav-title">查看完整 {seriesCtx.posts.length} 篇架构阅读路线</span>
+              <span class="series-nav-title">查看完整 {seriesCtx.config.totalPlanned} 篇阅读路线</span>
             </a>
           )}
 
@@ -200,9 +202,11 @@ const jsonLd = {
               <span class="series-nav-title">{seriesCtx.next.data.title}</span>
             </a>
           ) : (
-            <a class="series-nav-card is-next is-muted" href="/series/">
-              <span class="series-nav-dir">系列完结</span>
-              <span class="series-nav-title">回到专栏全景目录 →</span>
+            <a class="series-nav-card is-next is-muted" href={getSeriesUrl(seriesCtx.config.id)}>
+              <span class="series-nav-dir">
+                {seriesCtx.posts.length < seriesCtx.config.totalPlanned ? '连载中' : '系列完结'}
+              </span>
+              <span class="series-nav-title">回到专栏全景路线 →</span>
             </a>
           )}
         </nav>
@@ -242,11 +246,9 @@ const jsonLd = {
               <div class="post-card-body">
                 <h3 class="post-card-title">{item.data.title}</h3>
                 <div class="meta-line post-card-meta">
-                  {item.data.seriesOrder && (
+                  {getSeriesBadge(item) && (
                     <>
-                      <span class="series-tag">
-                        专栏 {formatOrder(item.data.seriesOrder)}
-                      </span>
+                      <span class="series-tag">{getSeriesBadge(item)}</span>
                       <span class="meta-dot" aria-hidden="true">·</span>
                     </>
                   )}

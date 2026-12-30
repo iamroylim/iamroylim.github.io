@@ -1,0 +1,108 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 960 560" width="960" height="560" role="img" aria-label="流式 Markdown 渲染性能对比：全量重算 O(N^2) 闪屏 vs 块级冻结与未闭合语法自动补全">
+  <defs>
+    <style>
+      .sans { font-family: -apple-system, BlinkMacSystemFont, "PingFang SC", "Hiragino Sans GB", "Microsoft YaHei", sans-serif; }
+      .mono { font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; }
+      .h1:not([fill]) { fill: #1a1a1a; }
+      .h1 { font-size: 16px; font-weight: 700; }
+      .h2:not([fill]) { fill: #1a1a1a; }
+      .h2 { font-size: 13px; font-weight: 600; }
+      .sub:not([fill]) { fill: #525252; }
+      .sub { font-size: 11.5px; }
+      .muted:not([fill]) { fill: #737373; }
+      .muted { font-size: 10.6px; }
+      .tag { font-size: 11px; font-weight: 600; }
+    </style>
+    <marker id="arr-k" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6.5" markerHeight="6.5" orient="auto">
+      <path d="M0 1L9 5L0 9Z" fill="#525252" />
+    </marker>
+    <marker id="arr-bl" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6.5" markerHeight="6.5" orient="auto">
+      <path d="M0 1L9 5L0 9Z" fill="#0081f2" />
+    </marker>
+  </defs>
+
+  <rect width="960" height="560" rx="14" fill="#ffffff" />
+  <rect x="0.5" y="0.5" width="959" height="559" rx="13.5" fill="none" stroke="#e7e5e0" />
+
+  <text x="32" y="38" class="sans h1">为什么流式聊到第 2000 字页面就卡成 PPT？—— 暴力全量渲染 vs 块级“塑封”冻结</text>
+
+  <!-- Top Panel: Naive O(N^2) -->
+  <rect x="32" y="56" width="896" height="190" rx="11" fill="#fef2f2" stroke="#fecaca" />
+  <rect x="48" y="70" width="176" height="22" rx="11" fill="#fee2e2" />
+  <text x="136" y="85" text-anchor="middle" class="sans tag" fill="#b91c1c">✕ 新手默认写法：O(N²) 卡顿</text>
+  <text x="236" y="86" class="sans sub" fill="#7f1d1d">每收到 1 个新字，就把从头到尾整篇文章重新解析 + 代码高亮 + DOM Diff 一遍</text>
+
+  <rect x="48" y="106" width="248" height="122" rx="8" fill="#ffffff" stroke="#fca5a5" />
+  <text x="64" y="128" class="mono tag" fill="#b91c1c">第 500 个 Token 到达时：</text>
+  <text x="64" y="150" class="sans sub">• 重算第 1 段标题 AST</text>
+  <text x="64" y="170" class="sans sub">• 重跑第 2 段 80 行 Shiki 高亮</text>
+  <text x="64" y="190" class="sans sub">• 重建第 3 段大表格 DOM</text>
+  <text x="64" y="210" class="sans sub">• 再加上刚刚来的 1 个字...</text>
+
+  <path d="M296 167H334" stroke="#525252" stroke-width="1.6" marker-end="url(#arr-k)" />
+
+  <rect x="340" y="106" width="276" height="122" rx="8" fill="#ffffff" stroke="#fca5a5" />
+  <text x="356" y="128" class="sans h2" fill="#991b1b">加上“半截语法”疯狂闪屏</text>
+  <text x="356" y="152" class="mono sub" fill="#b91c1c">输入: "**重要结论"</text>
+  <text x="356" y="172" class="sans muted">→ 还没吐闭合 **，先裸露出星号</text>
+  <text x="356" y="194" class="mono sub" fill="#b91c1c">输入: "[点我看文档](htt"</text>
+  <text x="356" y="214" class="sans muted">→ 先渲染成纯文本，突然闪成蓝字链接</text>
+
+  <path d="M616 167H654" stroke="#525252" stroke-width="1.6" marker-end="url(#arr-k)" />
+
+  <rect x="660" y="106" width="252" height="122" rx="8" fill="#991b1b" />
+  <text x="678" y="134" class="sans h2" fill="#ffffff">结果：体验直接崩坏</text>
+  <text x="678" y="160" class="sans sub" fill="#fecaca">• 2000 字 ≈ 解析 100 万字符</text>
+  <text x="678" y="182" class="sans sub" fill="#fecaca">• 手机/低配本掉到 10fps</text>
+  <text x="678" y="204" class="sans sub" fill="#fecaca">• 页面高度乱跳、选中的文字消失</text>
+
+  <!-- Bottom Panel: Block Memoization + Syntax Auto-Close -->
+  <rect x="32" y="264" width="896" height="272" rx="11" fill="#f7fbf9" stroke="#bbf7d0" />
+  <rect x="48" y="278" width="224" height="22" rx="11" fill="#d1fae5" />
+  <text x="160" y="293" text-anchor="middle" class="sans tag" fill="#065f46">✓ 生产级写法：块级冻结 + 尾块补全</text>
+  <text x="284" y="294" class="sans sub" fill="#064e3b">大白话：写完一段就“塑封”缓存不动，永远只折腾正在冒字的最后一块</text>
+
+  <!-- Left: Token stream into block splitter -->
+  <rect x="48" y="314" width="206" height="202" rx="9" fill="#ffffff" stroke="#a7f3d0" />
+  <text x="64" y="338" class="sans h2" fill="#065f46">① 按块切片 + 帧批处理</text>
+  <text x="64" y="362" class="mono muted">rAF / 16ms 合并 Token</text>
+  <text x="64" y="382" class="sans sub">不用每个字都 setState</text>
+  <line x1="64" y1="396" x2="238" y2="396" stroke="#d1fae5" />
+  <text x="64" y="418" class="sans sub">用轻词法器按空行/围栏切块：</text>
+  <text x="64" y="440" class="mono muted">blocks[0..k-1] 已封口</text>
+  <text x="64" y="460" class="mono muted" fill="#0081f2">blocks[k]      正在吐字</text>
+  <text x="64" y="492" class="sans muted" fill="#047857">✓ 每帧工作量降为 O(1)</text>
+
+  <path d="M254 415H288" stroke="#0081f2" stroke-width="1.8" marker-end="url(#arr-bl)" />
+
+  <!-- Middle: Frozen blocks + Active tail -->
+  <rect x="294" y="314" width="328" height="202" rx="9" fill="#ffffff" stroke="#d4d4d0" />
+  <text x="310" y="338" class="sans h2">② 前面块 React.memo 冻死，只算尾块</text>
+
+  <rect x="310" y="352" width="296" height="36" rx="6" fill="#f3f3f1" stroke="#d4d4d0" />
+  <text x="322" y="374" class="mono muted">Block 0 · # 标题段落</text>
+  <rect x="524" y="360" width="72" height="20" rx="10" fill="#e5e7eb" />
+  <text x="560" y="374" text-anchor="middle" class="mono tag" fill="#374151">0ms 跳过</text>
+
+  <rect x="310" y="396" width="296" height="36" rx="6" fill="#f3f3f1" stroke="#d4d4d0" />
+  <text x="322" y="418" class="mono muted">Block 1 · ```ts 80行代码```</text>
+  <rect x="524" y="404" width="72" height="20" rx="10" fill="#e5e7eb" />
+  <text x="560" y="418" text-anchor="middle" class="mono tag" fill="#374151">0ms 跳过</text>
+
+  <rect x="310" y="442" width="296" height="60" rx="7" fill="#eff6ff" stroke="#0081f2" stroke-width="1.5" />
+  <text x="322" y="463" class="mono tag" fill="#0081f2">Block 2 · 唯一活跃尾块（每帧仅重算它）</text>
+  <text x="322" y="485" class="mono muted" fill="#1e3a8a">原文本: "这里有个 **核心原"</text>
+
+  <path d="M622 472H656" stroke="#0081f2" stroke-width="1.8" marker-end="url(#arr-bl)" />
+
+  <!-- Right: Auto-close syntax healer -->
+  <rect x="662" y="314" width="250" height="202" rx="9" fill="#1a1a19" />
+  <text x="678" y="340" class="sans h2" fill="#ffffff">③ 尾块“临时缝合器”</text>
+  <text x="678" y="362" class="sans muted" fill="#a3a3a3">渲染前临时补齐未闭合符号：</text>
+  <rect x="678" y="376" width="218" height="34" rx="6" fill="#ffffff" fill-opacity="0.08" />
+  <text x="690" y="397" class="mono muted" fill="#93c5fd">**核心原 → **核心原**</text>
+  <rect x="678" y="418" width="218" height="34" rx="6" fill="#ffffff" fill-opacity="0.08" />
+  <text x="690" y="439" class="mono muted" fill="#6ee7b7">```ts\nconst → 补 ```</text>
+  <rect x="678" y="460" width="218" height="40" rx="6" fill="#10b981" fill-opacity="0.18" stroke="#34d399" stroke-opacity="0.5" />
+  <text x="690" y="484" class="sans tag" fill="#6ee7b7">✓ 全程 60fps · 不露星号不跳屏</text>
+</svg>

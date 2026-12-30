@@ -1,0 +1,111 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 960 560" width="960" height="560" role="img" aria-label="AI Agent 周边生态四层 12 项核心技术全景对比图">
+  <defs>
+    <style>
+      .sans { font-family: -apple-system, BlinkMacSystemFont, "PingFang SC", "Hiragino Sans GB", "Microsoft YaHei", sans-serif; }
+      .mono { font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; }
+      .h1:not([fill]) { fill: #1a1a1a; }
+      .h1 { font-size: 16.5px; font-weight: 700; }
+      .h2:not([fill]) { fill: #1a1a1a; }
+      .h2 { font-size: 13px; font-weight: 600; }
+      .sub:not([fill]) { fill: #525252; }
+      .sub { font-size: 11.5px; }
+      .muted:not([fill]) { fill: #737373; }
+      .muted { font-size: 10.5px; }
+      .tag { font-size: 11px; font-weight: 600; }
+    </style>
+  </defs>
+
+  <rect width="960" height="560" rx="14" fill="#ffffff" />
+  <rect x="0.5" y="0.5" width="959" height="559" rx="13.5" fill="none" stroke="#e7e5e0" />
+
+  <text x="32" y="38" class="sans h1">AI Agent 周边生态四层地图：每一层都追问“为什么是它，而不是隔壁方案？”</text>
+  <text x="32" y="59" class="sans sub">从浏览器屏幕一路钻到操作系统与线上网关——把大家每天默认在用、却少有人拆开的 12 个黑盒排成一张总表</text>
+
+  <!-- Row 1: Volume 1 (Published) -->
+  <rect x="28" y="76" width="904" height="106" rx="11" fill="#f0f7ff" stroke="#bfdbfe" />
+  <rect x="44" y="90" width="144" height="78" rx="8" fill="#0081f2" />
+  <text x="58" y="114" class="mono tag" fill="#dbeafe">VOLUME 01 · 01-03</text>
+  <text x="58" y="137" class="sans h2" fill="#ffffff">通信、呈现与接口</text>
+  <text x="58" y="156" class="sans muted" fill="#e0f2fe">模型如何稳稳流到屏幕</text>
+
+  <rect x="204" y="90" width="228" height="78" rx="8" fill="#ffffff" stroke="#93c5fd" />
+  <text x="218" y="111" class="mono tag" fill="#0081f2">01 · 流式传输</text>
+  <text x="218" y="132" class="sans h2">SSE 胜出的真相</text>
+  <text x="218" y="152" class="sans muted">vs WebSocket / gRPC / NDJSON / 轮询</text>
+
+  <rect x="446" y="90" width="228" height="78" rx="8" fill="#ffffff" stroke="#93c5fd" />
+  <text x="460" y="111" class="mono tag" fill="#0081f2">02 · 前端呈现</text>
+  <text x="460" y="132" class="sans h2">Markdown + 增量 JSON</text>
+  <text x="460" y="152" class="sans muted">vs HTML / XML · 块冻结与括号栈</text>
+
+  <rect x="688" y="90" width="228" height="78" rx="8" fill="#ffffff" stroke="#93c5fd" />
+  <text x="702" y="111" class="mono tag" fill="#0081f2">03 · 模型协议</text>
+  <text x="702" y="132" class="sans h2">OpenAI 伪兼容 → Responses</text>
+  <text x="702" y="152" class="sans muted">7 大方言裂缝与加密思维链签名</text>
+
+  <!-- Row 2: Volume 2 -->
+  <rect x="28" y="196" width="904" height="106" rx="11" fill="#faf9f6" stroke="#e5e2da" />
+  <rect x="44" y="210" width="144" height="78" rx="8" fill="#1a1a19" />
+  <text x="58" y="234" class="mono tag" fill="#a3a3a3">VOLUME 02 · 04-06</text>
+  <text x="58" y="257" class="sans h2" fill="#ffffff">编码、约束与检索</text>
+  <text x="58" y="276" class="sans muted" fill="#d4d4d4">读懂世界并吐准格式</text>
+
+  <rect x="204" y="210" width="228" height="78" rx="8" fill="#ffffff" stroke="#dedbd3" />
+  <text x="218" y="231" class="mono tag" fill="#525252">04 · 分词与缓存</text>
+  <text x="218" y="252" class="sans h2">BPE + 精确前缀缓存</text>
+  <text x="218" y="272" class="sans muted">vs 按字切分 / Semantic Cache</text>
+
+  <rect x="446" y="210" width="228" height="78" rx="8" fill="#ffffff" stroke="#dedbd3" />
+  <text x="460" y="231" class="mono tag" fill="#525252">05 · 结构化输出</text>
+  <text x="460" y="252" class="sans h2">JSON Schema + 受限解码</text>
+  <text x="460" y="272" class="sans muted">vs Prompt 催眠 / 失败重试 / XML</text>
+
+  <rect x="688" y="210" width="228" height="78" rx="8" fill="#ffffff" stroke="#dedbd3" />
+  <text x="702" y="231" class="mono tag" fill="#525252">06 · 检索底座</text>
+  <text x="702" y="252" class="sans h2">Hybrid Search (BM25+RRF)</text>
+  <text x="702" y="272" class="sans muted">vs 纯向量库 / 1M 长上下文</text>
+
+  <!-- Row 3: Volume 3 -->
+  <rect x="28" y="316" width="904" height="106" rx="11" fill="#f7fbf9" stroke="#cde9db" />
+  <rect x="44" y="330" width="144" height="78" rx="8" fill="#065f46" />
+  <text x="58" y="354" class="mono tag" fill="#a7f3d0">VOLUME 03 · 07-09</text>
+  <text x="58" y="377" class="sans h2" fill="#ffffff">互操作与界面感知</text>
+  <text x="58" y="396" class="sans muted" fill="#d1fae5">Agent 长出手和眼</text>
+
+  <rect x="204" y="330" width="228" height="78" rx="8" fill="#ffffff" stroke="#bbf7d0" />
+  <text x="218" y="351" class="mono tag" fill="#047857">07 · 工具协议</text>
+  <text x="218" y="372" class="sans h2">MCP 底层与边界</text>
+  <text x="218" y="392" class="sans muted">vs OpenAPI Plugin / 直接给 CLI</text>
+
+  <rect x="446" y="330" width="228" height="78" rx="8" fill="#ffffff" stroke="#bbf7d0" />
+  <text x="460" y="351" class="mono tag" fill="#047857">08 · 协议全景</text>
+  <text x="460" y="372" class="sans h2">MCP / AG-UI / A2A / ACP</text>
+  <text x="460" y="392" class="sans muted">为何分裂成四层，不是大一统</text>
+
+  <rect x="688" y="330" width="228" height="78" rx="8" fill="#ffffff" stroke="#bbf7d0" />
+  <text x="702" y="351" class="mono tag" fill="#047857">09 · GUI 操控</text>
+  <text x="702" y="372" class="sans h2">CDP + Accessibility Tree</text>
+  <text x="702" y="392" class="sans muted">vs 纯截图点击 VLM / 裸 DOM</text>
+
+  <!-- Row 4: Volume 4 -->
+  <rect x="28" y="436" width="904" height="106" rx="11" fill="#fdf8f3" stroke="#f0dcc4" />
+  <rect x="44" y="450" width="144" height="78" rx="8" fill="#9a3412" />
+  <text x="58" y="474" class="mono tag" fill="#fed7aa">VOLUME 04 · 10-12</text>
+  <text x="58" y="497" class="sans h2" fill="#ffffff">执行、集成与护航</text>
+  <text x="58" y="516" class="sans muted" fill="#ffedd5">进入真实 OS 与流量</text>
+
+  <rect x="204" y="450" width="228" height="78" rx="8" fill="#ffffff" stroke="#f5d0a9" />
+  <text x="218" y="471" class="mono tag" fill="#b45309">10 · 命令与隔离</text>
+  <text x="218" y="492" class="sans h2">PTY + PGID + MicroVM</text>
+  <text x="218" y="512" class="sans muted">vs child_process.exec / 裸 Docker</text>
+
+  <rect x="446" y="450" width="228" height="78" rx="8" fill="#ffffff" stroke="#f5d0a9" />
+  <text x="460" y="471" class="mono tag" fill="#b45309">11 · 外部生态</text>
+  <text x="460" y="492" class="sans h2">Webhook 3秒ACK / 出站WS</text>
+  <text x="460" y="512" class="sans muted">vs 同步等待 / 轮询 · 防3次重试</text>
+
+  <rect x="688" y="450" width="228" height="78" rx="8" fill="#ffffff" stroke="#f5d0a9" />
+  <text x="702" y="471" class="mono tag" fill="#b45309">12 · 线上治理</text>
+  <text x="702" y="492" class="sans h2">TPM 限流 + OTel GenAI</text>
+  <text x="702" y="512" class="sans muted">vs QPS / 固定总超时 / 常规 APM</text>
+</svg>

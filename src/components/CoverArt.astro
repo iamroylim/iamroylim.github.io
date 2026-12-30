@@ -11,7 +11,19 @@ export type CoverTheme =
   | 'multimodal'
   | 'gateway'
   | 'memory'
-  | 'orchestration';
+  | 'orchestration'
+  | 'sse-wire'
+  | 'stream-ui'
+  | 'api-compat'
+  | 'bpe-cache'
+  | 'constrained-json'
+  | 'hybrid-search'
+  | 'mcp-cli'
+  | 'protocol-layers'
+  | 'cdp-axtree'
+  | 'pty-sandbox'
+  | 'webhook-im'
+  | 'ai-gateway-ops';
 
 interface Props {
   cover?: string;
@@ -483,6 +495,325 @@ const uid = `${coverTheme}-${Math.abs(
       <text x="544" y="288" fill="#065f46" font-family="JetBrains Mono Variable, ui-monospace, monospace" font-size="12">✓ routing / loop</text>
       <text x="544" y="314" fill="#065f46" font-family="JetBrains Mono Variable, ui-monospace, monospace" font-size="12">✓ 163 tests + Trace</text>
       <path d="M274 214H306M274 306H306M488 214H520M488 306H520" stroke="#64748b" stroke-width="1.6" stroke-linecap="round" />
+    </svg>
+  ) : coverTheme === 'sse-wire' ? (
+    <svg
+      class="cover-svg"
+      viewBox="0 0 800 450"
+      preserveAspectRatio="xMidYMid slice"
+      role="img"
+      aria-label={alt}
+      xmlns="http://www.w3.org/2000/svg"
+    >
+      <defs>
+        <linearGradient id={`${uid}-bg`} x1="0" y1="0" x2="1" y2="1">
+          <stop offset="0%" stop-color="#0b1324" />
+          <stop offset="55%" stop-color="#111d36" />
+          <stop offset="100%" stop-color="#0f2438" />
+        </linearGradient>
+        <radialGradient id={`${uid}-glow`} cx="24%" cy="22%" r="55%">
+          <stop offset="0%" stop-color="#38bdf8" stop-opacity="0.26" />
+          <stop offset="100%" stop-color="#0b1324" stop-opacity="0" />
+        </radialGradient>
+      </defs>
+      <rect width="800" height="450" fill={`url(#${uid}-bg)`} />
+      <rect width="800" height="450" fill={`url(#${uid}-glow)`} />
+      <g stroke="#ffffff" stroke-opacity="0.06" stroke-width="1">
+        <path d="M0 112H800M0 225H800M0 338H800" />
+        <path d="M200 0V450M400 0V450M600 0V450" />
+      </g>
+      <text x="56" y="56" fill="#7dd3fc" font-family="JetBrains Mono Variable, ui-monospace, monospace" font-size="12" letter-spacing="1.6">ECOSYSTEM 01 · STREAMING WIRE</text>
+      <text x="56" y="96" fill="#ffffff" font-family="Inter Variable, system-ui, sans-serif" font-size="27" font-weight="600">Why SSE Won LLM Streaming</text>
+      <rect x="56" y="132" width="328" height="248" rx="12" fill="#0f172a" fill-opacity="0.72" stroke="#38bdf8" stroke-opacity="0.55" />
+      <text x="80" y="166" fill="#38bdf8" font-family="JetBrains Mono Variable, ui-monospace, monospace" font-size="12" font-weight="600">WINNER · text/event-stream</text>
+      <text x="80" y="198" fill="#f8fafc" font-family="JetBrains Mono Variable, ui-monospace, monospace" font-size="13">HTTP/2 · Stateless Proxy Friendly</text>
+      <text x="80" y="228" fill="#cbd5e1" font-family="JetBrains Mono Variable, ui-monospace, monospace" font-size="12">data: &#123;"delta":"你好"&#125;</text>
+      <text x="80" y="254" fill="#94a3b8" font-family="JetBrains Mono Variable, ui-monospace, monospace" font-size="12">: keep-alive (防 CDN 掐断)</text>
+      <text x="80" y="280" fill="#6ee7b7" font-family="JetBrains Mono Variable, ui-monospace, monospace" font-size="12">X-Accel-Buffering: no</text>
+      <text x="80" y="308" fill="#7dd3fc" font-family="JetBrains Mono Variable, ui-monospace, monospace" font-size="12">AbortSignal → Upstream Cancel</text>
+      <rect x="80" y="330" width="280" height="28" rx="6" fill="#10b981" fill-opacity="0.16" />
+      <text x="94" y="349" fill="#6ee7b7" font-family="JetBrains Mono Variable, ui-monospace, monospace" font-size="11.5">✓ 1-Way Token Stream Match</text>
+      <g font-family="JetBrains Mono Variable, ui-monospace, monospace">
+        <rect x="416" y="132" width="328" height="52" rx="9" fill="#ffffff" fill-opacity="0.06" stroke="#ffffff" stroke-opacity="0.14" />
+        <text x="438" y="154" fill="#e2e8f0" font-size="13" font-weight="600">WebSocket</text>
+        <text x="438" y="173" fill="#94a3b8" font-size="11">双向强交互 · 有状态扩容重</text>
+        <rect x="416" y="198" width="328" height="52" rx="9" fill="#ffffff" fill-opacity="0.06" stroke="#ffffff" stroke-opacity="0.14" />
+        <text x="438" y="220" fill="#e2e8f0" font-size="13" font-weight="600">NDJSON / Chunked</text>
+        <text x="438" y="239" fill="#94a3b8" font-size="11">无心跳注释 · 适合本地 Ollama/CLI</text>
+        <rect x="416" y="264" width="328" height="52" rx="9" fill="#ffffff" fill-opacity="0.06" stroke="#ffffff" stroke-opacity="0.14" />
+        <text x="438" y="286" fill="#e2e8f0" font-size="13" font-weight="600">gRPC / WebRTC</text>
+        <text x="438" y="305" fill="#94a3b8" font-size="11">内部 RPC · 超低延迟实时语音</text>
+        <rect x="416" y="330" width="328" height="50" rx="9" fill="#ffffff" fill-opacity="0.04" stroke="#ffffff" stroke-opacity="0.1" />
+        <text x="438" y="351" fill="#cbd5e1" font-size="13" font-weight="600">Long Polling</text>
+        <text x="438" y="370" fill="#94a3b8" font-size="11">受限防火墙兜底 · 难做丝滑逐字</text>
+      </g>
+    </svg>
+  ) : coverTheme === 'stream-ui' ? (
+    <svg
+      class="cover-svg"
+      viewBox="0 0 800 450"
+      preserveAspectRatio="xMidYMid slice"
+      role="img"
+      aria-label={alt}
+      xmlns="http://www.w3.org/2000/svg"
+    >
+      <rect width="800" height="450" fill="#f9f7f2" />
+      <g stroke="#1a1a1a" stroke-opacity="0.055" stroke-width="1">
+        <path d="M0 90H800M0 180H800M0 270H800M0 360H800" />
+        <path d="M160 0V450M320 0V450M480 0V450M640 0V450" />
+      </g>
+      <text x="56" y="54" fill="#737373" font-family="JetBrains Mono Variable, ui-monospace, monospace" font-size="12" letter-spacing="1.5">ECOSYSTEM 02 · STREAMING RENDER</text>
+      <text x="56" y="92" fill="#1a1a1a" font-family="Lora Variable, Georgia, serif" font-size="25" font-weight="600">Markdown Memoization &amp; Partial JSON</text>
+      <rect x="56" y="124" width="330" height="260" rx="12" fill="#ffffff" stroke="#1a1a1a" stroke-opacity="0.1" />
+      <text x="78" y="156" fill="#047857" font-family="JetBrains Mono Variable, ui-monospace, monospace" font-size="11.5" font-weight="600">BLOCK FREEZE · O(1) PER TOKEN</text>
+      <rect x="78" y="174" width="286" height="44" rx="8" fill="#f4f4f1" stroke="#d4d4d0" />
+      <text x="94" y="201" fill="#525252" font-family="JetBrains Mono Variable, ui-monospace, monospace" font-size="12">Block #1 · Heading   [FROZEN]</text>
+      <rect x="78" y="230" width="286" height="44" rx="8" fill="#f4f4f1" stroke="#d4d4d0" />
+      <text x="94" y="257" fill="#525252" font-family="JetBrains Mono Variable, ui-monospace, monospace" font-size="12">Block #2 · Code ```  [FROZEN]</text>
+      <rect x="78" y="286" width="286" height="72" rx="8" fill="#eef6ff" stroke="#0081f2" stroke-width="1.5" />
+      <text x="94" y="312" fill="#0081f2" font-family="JetBrains Mono Variable, ui-monospace, monospace" font-size="12" font-weight="600">Block #3 · Tail [ACTIVE]</text>
+      <text x="94" y="338" fill="#1a1a1a" font-family="JetBrains Mono Variable, ui-monospace, monospace" font-size="12">**未闭合加粗▌ → 自动补齐 **</text>
+      <rect x="414" y="124" width="330" height="260" rx="12" fill="#1a1a19" />
+      <text x="436" y="156" fill="#60a5fa" font-family="JetBrains Mono Variable, ui-monospace, monospace" font-size="11.5" font-weight="600">PARTIAL JSON · STACK AUTOCLOSE</text>
+      <text x="436" y="192" fill="#a3a3a3" font-family="JetBrains Mono Variable, ui-monospace, monospace" font-size="11.5">Raw chunk from LLM:</text>
+      <rect x="436" y="204" width="286" height="52" rx="8" fill="#ffffff" fill-opacity="0.07" />
+      <text x="450" y="226" fill="#fca5a5" font-family="JetBrains Mono Variable, ui-monospace, monospace" font-size="11.5">&#123;"files":[&#123;"path":"app.ts",</text>
+      <text x="450" y="245" fill="#fca5a5" font-family="JetBrains Mono Variable, ui-monospace, monospace" font-size="11.5">"code":"const a = 1</text>
+      <text x="436" y="284" fill="#a3a3a3" font-family="JetBrains Mono Variable, ui-monospace, monospace" font-size="11.5">Stack补齐: " &#125; ] &#125; → JSON.parse ✓</text>
+      <rect x="436" y="298" width="286" height="60" rx="8" fill="#10b981" fill-opacity="0.16" stroke="#34d399" stroke-opacity="0.55" />
+      <text x="450" y="324" fill="#6ee7b7" font-family="JetBrains Mono Variable, ui-monospace, monospace" font-size="12" font-weight="600">✓ Render Card Live (60fps)</text>
+      <text x="450" y="346" fill="#d1fae5" font-family="JetBrains Mono Variable, ui-monospace, monospace" font-size="11.5">Zero syntax crash mid-stream</text>
+    </svg>
+  ) : coverTheme === 'api-compat' ? (
+    <svg
+      class="cover-svg"
+      viewBox="0 0 800 450"
+      preserveAspectRatio="xMidYMid slice"
+      role="img"
+      aria-label={alt}
+      xmlns="http://www.w3.org/2000/svg"
+    >
+      <defs>
+        <linearGradient id={`${uid}-bg`} x1="0" y1="0" x2="1" y2="1">
+          <stop offset="0%" stop-color="#191614" />
+          <stop offset="100%" stop-color="#27211d" />
+        </linearGradient>
+        <radialGradient id={`${uid}-glow`} cx="74%" cy="28%" r="58%">
+          <stop offset="0%" stop-color="#f59e0b" stop-opacity="0.22" />
+          <stop offset="100%" stop-color="#191614" stop-opacity="0" />
+        </radialGradient>
+      </defs>
+      <rect width="800" height="450" fill={`url(#${uid}-bg)`} />
+      <rect width="800" height="450" fill={`url(#${uid}-glow)`} />
+      <text x="56" y="54" fill="#fcd34d" fill-opacity="0.85" font-family="JetBrains Mono Variable, ui-monospace, monospace" font-size="12" letter-spacing="1.6">ECOSYSTEM 03 · MODEL API REALITY</text>
+      <text x="56" y="92" fill="#ffffff" font-family="Inter Variable, system-ui, sans-serif" font-size="25" font-weight="600">OpenAI-Compatible Cracks → Responses</text>
+      <rect x="56" y="138" width="212" height="236" rx="12" fill="#ffffff" fill-opacity="0.07" stroke="#ffffff" stroke-opacity="0.2" />
+      <text x="76" y="172" fill="#fbbf24" font-family="JetBrains Mono Variable, ui-monospace, monospace" font-size="11.5" font-weight="600">SAME TYPE-C PLUG</text>
+      <text x="76" y="202" fill="#ffffff" font-family="JetBrains Mono Variable, ui-monospace, monospace" font-size="13.5" font-weight="600">POST /v1/chat</text>
+      <text x="76" y="226" fill="#ffffff" font-family="JetBrains Mono Variable, ui-monospace, monospace" font-size="13.5" font-weight="600">/completions</text>
+      <line x1="76" y1="248" x2="248" y2="248" stroke="#ffffff" stroke-opacity="0.14" />
+      <text x="76" y="276" fill="#d6d3d1" font-family="JetBrains Mono Variable, ui-monospace, monospace" font-size="11.5">baseURL = provider</text>
+      <text x="76" y="302" fill="#d6d3d1" font-family="JetBrains Mono Variable, ui-monospace, monospace" font-size="11.5">messages: [...]</text>
+      <text x="76" y="344" fill="#fca5a5" font-family="JetBrains Mono Variable, ui-monospace, monospace" font-size="11">⚠ 7 Hidden Dialects</text>
+      <path d="M268 188H326M268 238H326M268 288H326M268 338H326" stroke="#f59e0b" stroke-opacity="0.7" stroke-width="1.8" stroke-dasharray="4 3" />
+      <g font-family="JetBrains Mono Variable, ui-monospace, monospace">
+        <rect x="332" y="146" width="412" height="44" rx="8" fill="#ef4444" fill-opacity="0.12" stroke="#f87171" stroke-opacity="0.45" />
+        <text x="352" y="173" fill="#fecaca" font-size="12">1. tool_calls 分片乱序 / 缺 id 与 index</text>
+        <rect x="332" y="202" width="412" height="44" rx="8" fill="#f59e0b" fill-opacity="0.12" stroke="#fbbf24" stroke-opacity="0.45" />
+        <text x="352" y="229" fill="#fde68a" font-size="12">2. usage 缺帧 · role 交替与 tool_call_id 冲突</text>
+        <rect x="332" y="258" width="412" height="44" rx="8" fill="#a855f7" fill-opacity="0.14" stroke="#c084fc" stroke-opacity="0.45" />
+        <text x="352" y="285" fill="#e9d5ff" font-size="12">3. Thinking 加密签名丢失 → 推理直接降智</text>
+        <rect x="332" y="318" width="412" height="54" rx="8" fill="#10b981" fill-opacity="0.15" stroke="#34d399" stroke-opacity="0.6" />
+        <text x="352" y="341" fill="#6ee7b7" font-size="12" font-weight="600">→ Next: Responses API / Messages API</text>
+        <text x="352" y="360" fill="#d1fae5" font-size="11">Native items · Reasoning blocks · Built-in tools</text>
+      </g>
+    </svg>
+  ) : coverTheme === 'bpe-cache' ? (
+    <svg class="cover-svg" viewBox="0 0 800 450" preserveAspectRatio="xMidYMid slice" role="img" aria-label={alt} xmlns="http://www.w3.org/2000/svg">
+      <rect width="800" height="450" fill="#0d1520" />
+      <text x="56" y="54" fill="#93c5fd" font-family="JetBrains Mono Variable, ui-monospace, monospace" font-size="12" letter-spacing="1.6">ECOSYSTEM 04 · TOKENIZER &amp; CACHE</text>
+      <text x="56" y="94" fill="#ffffff" font-family="Inter Variable, system-ui, sans-serif" font-size="26" font-weight="600">BPE Tokens &amp; Exact Prefix Cache</text>
+      <g font-family="JetBrains Mono Variable, ui-monospace, monospace" font-size="13">
+        <rect x="56" y="134" width="110" height="44" rx="8" fill="#1e3a8a" stroke="#60a5fa" />
+        <text x="111" y="161" text-anchor="middle" fill="#dbeafe">System</text>
+        <rect x="178" y="134" width="126" height="44" rx="8" fill="#1e3a8a" stroke="#60a5fa" />
+        <text x="241" y="161" text-anchor="middle" fill="#dbeafe">Tools[12]</text>
+        <rect x="316" y="134" width="150" height="44" rx="8" fill="#065f46" stroke="#34d399" />
+        <text x="391" y="161" text-anchor="middle" fill="#d1fae5">History[1..8]</text>
+        <rect x="478" y="134" width="266" height="44" rx="8" fill="#334155" stroke="#94a3b8" />
+        <text x="611" y="161" text-anchor="middle" fill="#f8fafc">New User Turn + Timestamp</text>
+      </g>
+      <rect x="56" y="210" width="688" height="72" rx="10" fill="#10b981" fill-opacity="0.14" stroke="#34d399" stroke-opacity="0.6" />
+      <text x="80" y="242" fill="#6ee7b7" font-family="JetBrains Mono Variable, ui-monospace, monospace" font-size="14" font-weight="600">✓ STABLE PREFIX HIT: 92% KV REUSED (0.1x COST)</text>
+      <text x="80" y="266" fill="#d1fae5" font-family="JetBrains Mono Variable, ui-monospace, monospace" font-size="12">Put dynamic timestamp at tail · Compact JSON saves 25% tokens</text>
+      <rect x="56" y="302" width="688" height="72" rx="10" fill="#ef4444" fill-opacity="0.12" stroke="#f87171" stroke-opacity="0.55" />
+      <text x="80" y="334" fill="#fca5a5" font-family="JetBrains Mono Variable, ui-monospace, monospace" font-size="14" font-weight="600">✕ 1 DYNAMIC TIMESTAMP AT BYTE 0 → 0% CACHE HIT</text>
+      <text x="80" y="358" fill="#fecaca" font-family="JetBrains Mono Variable, ui-monospace, monospace" font-size="12">Prefix byte mismatch invalidates every following token</text>
+    </svg>
+  ) : coverTheme === 'constrained-json' ? (
+    <svg class="cover-svg" viewBox="0 0 800 450" preserveAspectRatio="xMidYMid slice" role="img" aria-label={alt} xmlns="http://www.w3.org/2000/svg">
+      <rect width="800" height="450" fill="#f7f6f2" />
+      <text x="56" y="54" fill="#737373" font-family="JetBrains Mono Variable, ui-monospace, monospace" font-size="12" letter-spacing="1.5">ECOSYSTEM 05 · CONSTRAINED DECODING</text>
+      <text x="56" y="94" fill="#1a1a1a" font-family="Lora Variable, Georgia, serif" font-size="26" font-weight="600">JSON Schema × FSM Logit Masking</text>
+      <rect x="56" y="132" width="320" height="250" rx="12" fill="#ffffff" stroke="#d4d4d0" />
+      <text x="78" y="166" fill="#0081f2" font-family="JetBrains Mono Variable, ui-monospace, monospace" font-size="12" font-weight="600">SAMPLING MASK (FSM)</text>
+      <g font-family="JetBrains Mono Variable, ui-monospace, monospace" font-size="13">
+        <rect x="78" y="186" width="276" height="36" rx="7" fill="#ecfdf5" stroke="#10b981" />
+        <text x="94" y="209" fill="#065f46">true    → p = 0.72 ✓</text>
+        <rect x="78" y="232" width="276" height="36" rx="7" fill="#ecfdf5" stroke="#10b981" />
+        <text x="94" y="255" fill="#065f46">false   → p = 0.28 ✓</text>
+        <rect x="78" y="278" width="276" height="36" rx="7" fill="#fef2f2" stroke="#fca5a5" />
+        <text x="94" y="301" fill="#b91c1c">"yes"   → logit = -∞ ✕</text>
+        <rect x="78" y="324" width="276" height="36" rx="7" fill="#fef2f2" stroke="#fca5a5" />
+        <text x="94" y="347" fill="#b91c1c">好的     → logit = -∞ ✕</text>
+      </g>
+      <rect x="404" y="132" width="340" height="250" rx="12" fill="#1a1a19" />
+      <text x="428" y="166" fill="#fbbf24" font-family="JetBrains Mono Variable, ui-monospace, monospace" font-size="12" font-weight="600">FIELD ORDER MATTERS</text>
+      <text x="428" y="206" fill="#6ee7b7" font-family="JetBrains Mono Variable, ui-monospace, monospace" font-size="13">&#123;</text>
+      <text x="428" y="234" fill="#93c5fd" font-family="JetBrains Mono Variable, ui-monospace, monospace" font-size="13">  "reasoning": "先分析证据...",</text>
+      <text x="428" y="262" fill="#6ee7b7" font-family="JetBrains Mono Variable, ui-monospace, monospace" font-size="13">  "approved": true</text>
+      <text x="428" y="290" fill="#6ee7b7" font-family="JetBrains Mono Variable, ui-monospace, monospace" font-size="13">&#125;</text>
+      <text x="428" y="340" fill="#a3a3a3" font-family="JetBrains Mono Variable, ui-monospace, monospace" font-size="11.5">Put reasoning BEFORE decision</text>
+      <text x="428" y="360" fill="#a3a3a3" font-family="JetBrains Mono Variable, ui-monospace, monospace" font-size="11.5">Avoid Zod → JSON Schema traps</text>
+    </svg>
+  ) : coverTheme === 'hybrid-search' ? (
+    <svg class="cover-svg" viewBox="0 0 800 450" preserveAspectRatio="xMidYMid slice" role="img" aria-label={alt} xmlns="http://www.w3.org/2000/svg">
+      <rect width="800" height="450" fill="#f1f7f5" />
+      <text x="56" y="54" fill="#047857" font-family="JetBrains Mono Variable, ui-monospace, monospace" font-size="12" letter-spacing="1.5">ECOSYSTEM 06 · HYBRID SEARCH &amp; RRF</text>
+      <text x="56" y="94" fill="#1a1a1a" font-family="Inter Variable, system-ui, sans-serif" font-size="26" font-weight="600">BM25 + HNSW Vector → RRF Fusion</text>
+      <rect x="56" y="136" width="212" height="106" rx="10" fill="#ffffff" stroke="#0081f2" stroke-width="1.5" />
+      <text x="76" y="168" fill="#0081f2" font-family="JetBrains Mono Variable, ui-monospace, monospace" font-size="12" font-weight="600">LEXICAL · BM25</text>
+      <text x="76" y="196" fill="#1a1a1a" font-family="JetBrains Mono Variable, ui-monospace, monospace" font-size="13">ERR_4092 ✓</text>
+      <text x="76" y="220" fill="#525252" font-family="JetBrains Mono Variable, ui-monospace, monospace" font-size="11.5">Exact IDs &amp; Symbols</text>
+      <rect x="56" y="268" width="212" height="106" rx="10" fill="#ffffff" stroke="#10b981" stroke-width="1.5" />
+      <text x="76" y="300" fill="#047857" font-family="JetBrains Mono Variable, ui-monospace, monospace" font-size="12" font-weight="600">SEMANTIC · HNSW</text>
+      <text x="76" y="328" fill="#1a1a1a" font-family="JetBrains Mono Variable, ui-monospace, monospace" font-size="13">cosine &lt;=&gt; q ✓</text>
+      <text x="76" y="352" fill="#525252" font-family="JetBrains Mono Variable, ui-monospace, monospace" font-size="11.5">Intent &amp; Synonyms</text>
+      <path d="M268 189 C 330 189, 330 255, 386 255" fill="none" stroke="#0081f2" stroke-width="2" />
+      <path d="M268 321 C 330 321, 330 255, 386 255" fill="none" stroke="#10b981" stroke-width="2" />
+      <rect x="392" y="176" width="352" height="158" rx="12" fill="#1a1a19" />
+      <text x="418" y="212" fill="#34d399" font-family="JetBrains Mono Variable, ui-monospace, monospace" font-size="12" font-weight="600">RRF FUSION · 1 / (60 + rank)</text>
+      <text x="418" y="246" fill="#ffffff" font-family="JetBrains Mono Variable, ui-monospace, monospace" font-size="15" font-weight="600">#1 Top Verified Chunk</text>
+      <text x="418" y="278" fill="#93c5fd" font-family="JetBrains Mono Variable, ui-monospace, monospace" font-size="12">+ pgvector iterative_scan</text>
+      <text x="418" y="304" fill="#d4d4d4" font-family="JetBrains Mono Variable, ui-monospace, monospace" font-size="12">+ halfvec 50% RAM cut</text>
+    </svg>
+  ) : coverTheme === 'mcp-cli' ? (
+    <svg class="cover-svg" viewBox="0 0 800 450" preserveAspectRatio="xMidYMid slice" role="img" aria-label={alt} xmlns="http://www.w3.org/2000/svg">
+      <rect width="800" height="450" fill="#13161f" />
+      <text x="56" y="54" fill="#6ee7b7" font-family="JetBrains Mono Variable, ui-monospace, monospace" font-size="12" letter-spacing="1.6">ECOSYSTEM 07 · MCP VS CLI</text>
+      <text x="56" y="94" fill="#ffffff" font-family="Inter Variable, system-ui, sans-serif" font-size="26" font-weight="600">MCP Internals &amp; When CLI Wins</text>
+      <rect x="56" y="136" width="328" height="244" rx="12" fill="#ffffff" fill-opacity="0.06" stroke="#34d399" stroke-opacity="0.55" />
+      <text x="80" y="170" fill="#6ee7b7" font-family="JetBrains Mono Variable, ui-monospace, monospace" font-size="12" font-weight="600">MCP · JSON-RPC 2.0</text>
+      <text x="80" y="204" fill="#f8fafc" font-family="JetBrains Mono Variable, ui-monospace, monospace" font-size="12.5">stdio · Streamable HTTP</text>
+      <text x="80" y="236" fill="#fca5a5" font-family="JetBrains Mono Variable, ui-monospace, monospace" font-size="12">⚠ console.log() kills stdout</text>
+      <text x="80" y="268" fill="#fde68a" font-family="JetBrains Mono Variable, ui-monospace, monospace" font-size="12">⚠ 120 tools = 30K token tax</text>
+      <text x="80" y="346" fill="#94a3b8" font-family="JetBrains Mono Variable, ui-monospace, monospace" font-size="11.5">Best for: OAuth SaaS &amp; GUI hosts</text>
+      <rect x="416" y="136" width="328" height="244" rx="12" fill="#ffffff" fill-opacity="0.06" stroke="#60a5fa" stroke-opacity="0.55" />
+      <text x="440" y="170" fill="#93c5fd" font-family="JetBrains Mono Variable, ui-monospace, monospace" font-size="12" font-weight="600">PLAIN CLI + --help</text>
+      <text x="440" y="204" fill="#f8fafc" font-family="JetBrains Mono Variable, ui-monospace, monospace" font-size="12.5">$ gh pr view 42 --json body</text>
+      <text x="440" y="236" fill="#6ee7b7" font-family="JetBrains Mono Variable, ui-monospace, monospace" font-size="12">✓ 0 upfront schema bloat</text>
+      <text x="440" y="268" fill="#6ee7b7" font-family="JetBrains Mono Variable, ui-monospace, monospace" font-size="12">✓ Composable via unix pipes</text>
+      <text x="440" y="346" fill="#94a3b8" font-family="JetBrains Mono Variable, ui-monospace, monospace" font-size="11.5">Best for: Coding Agents w/ Shell</text>
+    </svg>
+  ) : coverTheme === 'protocol-layers' ? (
+    <svg class="cover-svg" viewBox="0 0 800 450" preserveAspectRatio="xMidYMid slice" role="img" aria-label={alt} xmlns="http://www.w3.org/2000/svg">
+      <rect width="800" height="450" fill="#f8f7f3" />
+      <text x="56" y="54" fill="#64748b" font-family="JetBrains Mono Variable, ui-monospace, monospace" font-size="12" letter-spacing="1.5">ECOSYSTEM 08 · 4-LAYER PROTOCOL STACK</text>
+      <text x="56" y="94" fill="#1a1a1a" font-family="Lora Variable, Georgia, serif" font-size="25" font-weight="600">Why MCP, AG-UI, A2A &amp; ACP Stay Separate</text>
+      <g font-family="JetBrains Mono Variable, ui-monospace, monospace">
+        <rect x="56" y="132" width="330" height="114" rx="11" fill="#eff6ff" stroke="#3b82f6" />
+        <text x="78" y="164" fill="#1d4ed8" font-size="14" font-weight="600">AG-UI</text>
+        <text x="78" y="190" fill="#1e3a8a" font-size="12">Agent ◄──► Frontend UI</text>
+        <text x="78" y="216" fill="#525252" font-size="11">Stream tokens · state · HITL</text>
+        <rect x="414" y="132" width="330" height="114" rx="11" fill="#f5f3ff" stroke="#8b5cf6" />
+        <text x="436" y="164" fill="#6d28d9" font-size="14" font-weight="600">ACP</text>
+        <text x="436" y="190" fill="#4c1d95" font-size="12">IDE / Editor ◄──► Coding Agent</text>
+        <text x="436" y="216" fill="#525252" font-size="11">Workspace · diff · terminal</text>
+        <rect x="56" y="268" width="330" height="114" rx="11" fill="#ecfdf5" stroke="#10b981" />
+        <text x="78" y="300" fill="#047857" font-size="14" font-weight="600">MCP</text>
+        <text x="78" y="326" fill="#064e3b" font-size="12">Agent ◄──► Tools &amp; Data</text>
+        <text x="78" y="352" fill="#525252" font-size="11">Typed JSON-RPC tool server</text>
+        <rect x="414" y="268" width="330" height="114" rx="11" fill="#fffbeb" stroke="#f59e0b" />
+        <text x="436" y="300" fill="#b45309" font-size="14" font-weight="600">A2A</text>
+        <text x="436" y="326" fill="#78350f" font-size="12">Agent ◄──► External Agent</text>
+        <text x="436" y="352" fill="#525252" font-size="11">Agent Card · async task handoff</text>
+      </g>
+    </svg>
+  ) : coverTheme === 'cdp-axtree' ? (
+    <svg class="cover-svg" viewBox="0 0 800 450" preserveAspectRatio="xMidYMid slice" role="img" aria-label={alt} xmlns="http://www.w3.org/2000/svg">
+      <rect width="800" height="450" fill="#eef4fb" />
+      <text x="56" y="54" fill="#1d4ed8" font-family="JetBrains Mono Variable, ui-monospace, monospace" font-size="12" letter-spacing="1.5">ECOSYSTEM 09 · BROWSER &amp; GUI AGENT</text>
+      <text x="56" y="94" fill="#0f172a" font-family="Inter Variable, system-ui, sans-serif" font-size="25" font-weight="600">CDP + Accessibility Tree vs Pixels</text>
+      <rect x="56" y="132" width="330" height="252" rx="12" fill="#1a1a19" />
+      <text x="78" y="166" fill="#6ee7b7" font-family="JetBrains Mono Variable, ui-monospace, monospace" font-size="12" font-weight="600">AXTREE SNAPSHOT (8 LINES)</text>
+      <text x="78" y="200" fill="#e5e7eb" font-family="JetBrains Mono Variable, ui-monospace, monospace" font-size="12">[e11] heading "结算确认"</text>
+      <text x="78" y="228" fill="#93c5fd" font-family="JetBrains Mono Variable, ui-monospace, monospace" font-size="12">[e12] textbox "收件邮箱"</text>
+      <text x="78" y="256" fill="#6ee7b7" font-family="JetBrains Mono Variable, ui-monospace, monospace" font-size="12">[e14] button "提交订单" ◀</text>
+      <text x="78" y="302" fill="#a3a3a3" font-family="JetBrains Mono Variable, ui-monospace, monospace" font-size="11.5">98% smaller than raw HTML DOM</text>
+      <text x="78" y="326" fill="#a3a3a3" font-family="JetBrains Mono Variable, ui-monospace, monospace" font-size="11.5">Immune to window resize drift</text>
+      <rect x="414" y="132" width="330" height="252" rx="12" fill="#ffffff" stroke="#cbd5e1" />
+      <text x="436" y="166" fill="#b45309" font-family="JetBrains Mono Variable, ui-monospace, monospace" font-size="12" font-weight="600">WHEN VISION FALLBACK WINS</text>
+      <rect x="436" y="190" width="286" height="44" rx="8" fill="#fffbeb" stroke="#fcd34d" />
+      <text x="454" y="217" fill="#78350f" font-family="JetBrains Mono Variable, ui-monospace, monospace" font-size="12">Canvas / WebGL / Figma Maps</text>
+      <rect x="436" y="248" width="286" height="44" rx="8" fill="#fffbeb" stroke="#fcd34d" />
+      <text x="454" y="275" fill="#78350f" font-family="JetBrains Mono Variable, ui-monospace, monospace" font-size="12">Scanned PDFs &amp; Visual QA</text>
+      <rect x="436" y="310" width="286" height="48" rx="8" fill="#ecfdf5" stroke="#86efac" />
+      <text x="454" y="339" fill="#065f46" font-family="JetBrains Mono Variable, ui-monospace, monospace" font-size="12" font-weight="600">Hybrid: AXTree First + VLM</text>
+    </svg>
+  ) : coverTheme === 'pty-sandbox' ? (
+    <svg class="cover-svg" viewBox="0 0 800 450" preserveAspectRatio="xMidYMid slice" role="img" aria-label={alt} xmlns="http://www.w3.org/2000/svg">
+      <rect width="800" height="450" fill="#141413" />
+      <text x="56" y="54" fill="#fb923c" font-family="JetBrains Mono Variable, ui-monospace, monospace" font-size="12" letter-spacing="1.6">ECOSYSTEM 10 · OS EXECUTION BASE</text>
+      <text x="56" y="94" fill="#ffffff" font-family="Inter Variable, system-ui, sans-serif" font-size="26" font-weight="600">PTY + PGID + MicroVM Sandbox</text>
+      <g font-family="JetBrains Mono Variable, ui-monospace, monospace">
+        <rect x="56" y="138" width="212" height="236" rx="11" fill="#ffffff" fill-opacity="0.06" stroke="#fb923c" stroke-opacity="0.55" />
+        <text x="76" y="172" fill="#fdba74" font-size="12" font-weight="600">01 · PTY</text>
+        <text x="76" y="206" fill="#f8fafc" font-size="13">Line-Buffered</text>
+        <text x="76" y="238" fill="#a3a3a3" font-size="11.5">Fixes 4KB glibc</text>
+        <text x="76" y="258" fill="#a3a3a3" font-size="11.5">pipe hang + strip</text>
+        <text x="76" y="278" fill="#a3a3a3" font-size="11.5">ANSI / \r noise</text>
+        <rect x="294" y="138" width="212" height="236" rx="11" fill="#ffffff" fill-opacity="0.06" stroke="#38bdf8" stroke-opacity="0.55" />
+        <text x="314" y="172" fill="#7dd3fc" font-size="12" font-weight="600">02 · PGID</text>
+        <text x="314" y="206" fill="#f8fafc" font-size="13">kill(-pgid)</text>
+        <text x="314" y="238" fill="#a3a3a3" font-size="11.5">Reaps entire</text>
+        <text x="314" y="258" fill="#a3a3a3" font-size="11.5">grandchild tree</text>
+        <text x="314" y="278" fill="#a3a3a3" font-size="11.5">Zero orphan ports</text>
+        <rect x="532" y="138" width="212" height="236" rx="11" fill="#ffffff" fill-opacity="0.06" stroke="#34d399" stroke-opacity="0.55" />
+        <text x="552" y="172" fill="#6ee7b7" font-size="12" font-weight="600">03 · MICROVM</text>
+        <text x="552" y="206" fill="#f8fafc" font-size="13">Own Kernel</text>
+        <text x="552" y="238" fill="#a3a3a3" font-size="11.5">Docker shares</text>
+        <text x="552" y="258" fill="#a3a3a3" font-size="11.5">host Linux kernel;</text>
+        <text x="552" y="278" fill="#a3a3a3" font-size="11.5">KVM isolates it</text>
+      </g>
+    </svg>
+  ) : coverTheme === 'webhook-im' ? (
+    <svg class="cover-svg" viewBox="0 0 800 450" preserveAspectRatio="xMidYMid slice" role="img" aria-label={alt} xmlns="http://www.w3.org/2000/svg">
+      <rect width="800" height="450" fill="#faf6f0" />
+      <text x="56" y="54" fill="#9a3412" font-family="JetBrains Mono Variable, ui-monospace, monospace" font-size="12" letter-spacing="1.5">ECOSYSTEM 11 · IM &amp; WEBHOOKS</text>
+      <text x="56" y="94" fill="#1a1a1a" font-family="Lora Variable, Georgia, serif" font-size="25" font-weight="600">The 3-Second ACK &amp; Idempotency Rule</text>
+      <rect x="56" y="136" width="688" height="104" rx="12" fill="#ffffff" stroke="#10b981" stroke-width="1.5" />
+      <text x="80" y="170" fill="#047857" font-family="JetBrains Mono Variable, ui-monospace, monospace" font-size="12.5" font-weight="600">✓ FAST PATH (15ms): HMAC Verify → Dedupe event_id → Enqueue → 200 OK</text>
+      <text x="80" y="206" fill="#525252" font-family="JetBrains Mono Variable, ui-monospace, monospace" font-size="12">Worker runs 20s async → Throttled PATCH updates IM card every 800ms</text>
+      <rect x="56" y="264" width="688" height="114" rx="12" fill="#fef2f2" stroke="#fca5a5" />
+      <text x="80" y="298" fill="#b91c1c" font-family="JetBrains Mono Variable, ui-monospace, monospace" font-size="12.5" font-weight="600">✕ SYNC WAIT TRAP: Hold HTTP 15s → Platform Timeout @ 3s</text>
+      <text x="80" y="334" fill="#7f1d1d" font-family="JetBrains Mono Variable, ui-monospace, monospace" font-size="12">Retry #1 (3s) + Retry #2 (6s) + Retry #3 (9s) = 3x Duplicate Tool Runs!</text>
+    </svg>
+  ) : coverTheme === 'ai-gateway-ops' ? (
+    <svg class="cover-svg" viewBox="0 0 800 450" preserveAspectRatio="xMidYMid slice" role="img" aria-label={alt} xmlns="http://www.w3.org/2000/svg">
+      <rect width="800" height="450" fill="#0f172a" />
+      <text x="56" y="54" fill="#38bdf8" font-family="JetBrains Mono Variable, ui-monospace, monospace" font-size="12" letter-spacing="1.6">ECOSYSTEM 12 · LAST-MILE OPS</text>
+      <text x="56" y="94" fill="#ffffff" font-family="Inter Variable, system-ui, sans-serif" font-size="25" font-weight="600">TPM Limits, Split Timeouts &amp; OTel GenAI</text>
+      <g font-family="JetBrains Mono Variable, ui-monospace, monospace">
+        <rect x="56" y="138" width="688" height="72" rx="10" fill="#ffffff" fill-opacity="0.07" stroke="#38bdf8" stroke-opacity="0.5" />
+        <text x="80" y="168" fill="#7dd3fc" font-size="13" font-weight="600">01 · TWO-PHASE TPM BUCKET</text>
+        <text x="80" y="193" fill="#cbd5e1" font-size="12">Reserve(est_tokens) → Stream → Settle(actual - est)</text>
+        <rect x="56" y="226" width="688" height="72" rx="10" fill="#ffffff" fill-opacity="0.07" stroke="#34d399" stroke-opacity="0.5" />
+        <text x="80" y="256" fill="#6ee7b7" font-size="13" font-weight="600">02 · SPLIT TIMEOUTS</text>
+        <text x="80" y="281" fill="#cbd5e1" font-size="12">TTFT Timeout (30s) + Inter-Token Timeout (8s) ≠ Total 30s</text>
+        <rect x="56" y="314" width="688" height="72" rx="10" fill="#ffffff" fill-opacity="0.07" stroke="#a78bfa" stroke-opacity="0.5" />
+        <text x="80" y="344" fill="#c4b5fd" font-size="13" font-weight="600">03 · OTEL GENAI SPANS</text>
+        <text x="80" y="369" fill="#cbd5e1" font-size="12">gen_ai.usage · ttft_ms · nested tool spans · PII scrubbed</text>
+      </g>
     </svg>
   ) : coverTheme === 'system' ? (
     <svg

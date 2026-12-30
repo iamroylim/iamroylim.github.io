@@ -1,21 +1,26 @@
 ---
 import BaseLayout from '../layouts/BaseLayout.astro';
 import CoverArt from '../components/CoverArt.astro';
-import { SERIES_MAP, SITE } from '../config/site';
+import { SERIES_LIST, SITE } from '../config/site';
 import {
-  formatOrder,
   formatZhDate,
   getCategories,
   getPublishedPosts,
+  getSeriesBadge,
   getSeriesPosts,
+  getSeriesUrl,
   resolveCoverTheme,
 } from '../lib/posts';
 
 const posts = await getPublishedPosts();
 const featuredPost = posts.find((p) => p.data.featured) ?? posts[0];
+const featuredBadge = featuredPost ? getSeriesBadge(featuredPost) : undefined;
 const categories = getCategories(posts);
-const flagshipSeries = SERIES_MAP['industrial-agent'];
-const seriesPosts = getSeriesPosts(flagshipSeries.id, posts);
+const seriesBanners = SERIES_LIST.map((series) => ({
+  series,
+  publishedCount: getSeriesPosts(series.id, posts).length,
+  href: getSeriesUrl(series.id),
+})).filter((item) => item.publishedCount > 0);
 
 const jsonLd = {
   '@context': 'https://schema.org',
@@ -52,11 +57,9 @@ const jsonLd = {
 
           <div class="featured-body">
             <div class="meta-line">
-              {featuredPost.data.seriesOrder && (
+              {featuredBadge && (
                 <>
-                  <span class="series-tag">
-                    专栏 {formatOrder(featuredPost.data.seriesOrder)}
-                  </span>
+                  <span class="series-tag">{featuredBadge}</span>
                   <span class="meta-dot" aria-hidden="true">·</span>
                 </>
               )}
@@ -72,23 +75,32 @@ const jsonLd = {
         </a>
       )}
 
-      {seriesPosts.length > 0 && (
-        <a class="series-banner" href="/series/">
-          <div class="series-banner-left">
-            <div class="series-banner-eyebrow">
-              <span>体系专栏</span>
-              <span class="meta-dot" aria-hidden="true">·</span>
-              <span>全 {seriesPosts.length} 篇</span>
-            </div>
-            <div class="series-banner-title">{flagshipSeries.title}</div>
-            <div class="series-banner-flow">
-              宏观全景 → 跨模块连接 → 运行内核 → 状态存储 → 上下文工程 → 模型网关 → 记忆防注入 → 沙箱多模态 → 编排与验证
-            </div>
-          </div>
-          <span class="series-banner-cta">
-            查看完整路线 <span aria-hidden="true">→</span>
-          </span>
-        </a>
+      {seriesBanners.length > 0 && (
+        <div class="series-banner-grid" aria-label="体系专栏入口">
+          {seriesBanners.map(({ series, publishedCount, href }) => {
+            const isOngoing = publishedCount < series.totalPlanned;
+            return (
+              <a class="series-banner series-banner-card" href={href}>
+                <div class="series-banner-left">
+                  <div class="series-banner-eyebrow">
+                    <span>{series.badgeLabel}专栏</span>
+                    <span class="meta-dot" aria-hidden="true">·</span>
+                    <span>
+                      {isOngoing
+                        ? `连载中 · ${publishedCount}/${series.totalPlanned} 篇`
+                        : `全 ${publishedCount} 篇`}
+                    </span>
+                  </div>
+                  <div class="series-banner-title">{series.title}</div>
+                  <div class="series-banner-flow">{series.flowLine}</div>
+                </div>
+                <span class="series-banner-cta">
+                  路线 <span aria-hidden="true">→</span>
+                </span>
+              </a>
+            );
+          })}
+        </div>
       )}
     </div>
 
@@ -142,11 +154,9 @@ const jsonLd = {
                   <div class="post-card-body">
                     <h3 class="post-card-title">{post.data.title}</h3>
                     <div class="meta-line post-card-meta">
-                      {post.data.seriesOrder && (
+                      {getSeriesBadge(post) && (
                         <>
-                          <span class="series-tag">
-                            专栏 {formatOrder(post.data.seriesOrder)}
-                          </span>
+                          <span class="series-tag">{getSeriesBadge(post)}</span>
                           <span class="meta-dot" aria-hidden="true">·</span>
                         </>
                       )}

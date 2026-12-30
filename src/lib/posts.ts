@@ -56,6 +56,17 @@ export function getSeriesPosts(seriesId: string, posts: BlogPost[]): BlogPost[] 
     .sort((a, b) => (a.data.seriesOrder ?? 999) - (b.data.seriesOrder ?? 999));
 }
 
+export function getSeriesUrl(seriesId: string): string {
+  return `/series/${seriesId}/`;
+}
+
+export function getSeriesBadge(post: BlogPost): string | undefined {
+  if (!post.data.seriesOrder) return undefined;
+  const order = formatOrder(post.data.seriesOrder);
+  const cfg = post.data.series ? SERIES_MAP[post.data.series] : undefined;
+  return `${cfg?.badgeLabel ?? '专栏'} ${order}`;
+}
+
 export interface SeriesContext {
   config: SeriesConfig;
   posts: BlogPost[];
@@ -92,6 +103,18 @@ const FALLBACK_THEMES: CoverTheme[] = [
   'gateway',
   'memory',
   'orchestration',
+  'sse-wire',
+  'stream-ui',
+  'api-compat',
+  'bpe-cache',
+  'constrained-json',
+  'hybrid-search',
+  'mcp-cli',
+  'protocol-layers',
+  'cdp-axtree',
+  'pty-sandbox',
+  'webhook-im',
+  'ai-gateway-ops',
 ];
 
 export function resolveCoverTheme(post: BlogPost): CoverTheme {

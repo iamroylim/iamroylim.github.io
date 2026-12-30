@@ -1,0 +1,79 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 960 560" width="960" height="560" role="img" aria-label="OpenAI Compatible API 伪兼容七大裂缝解剖图">
+  <defs>
+    <style>
+      .sans { font-family: -apple-system, BlinkMacSystemFont, "PingFang SC", "Hiragino Sans GB", "Microsoft YaHei", sans-serif; }
+      .mono { font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; }
+      .h1:not([fill]) { fill: #1a1a1a; }
+      .h1 { font-size: 16px; font-weight: 700; }
+      .h2:not([fill]) { fill: #1a1a1a; }
+      .h2 { font-size: 13px; font-weight: 600; }
+      .sub:not([fill]) { fill: #525252; }
+      .sub { font-size: 11.5px; }
+      .muted:not([fill]) { fill: #737373; }
+      .muted { font-size: 10.6px; }
+      .tag { font-size: 11px; font-weight: 600; }
+    </style>
+    <marker id="arr-a" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6.5" markerHeight="6.5" orient="auto">
+      <path d="M0 1L9 5L0 9Z" fill="#d97706" />
+    </marker>
+  </defs>
+
+  <rect width="960" height="560" rx="14" fill="#ffffff" />
+  <rect x="0.5" y="0.5" width="959" height="559" rx="13.5" fill="none" stroke="#e7e5e0" />
+
+  <text x="32" y="38" class="sans h1">“换个 baseURL 就兼容全网模型？”—— 都是 Type-C 口，底层快充协议各玩各的</text>
+  <text x="32" y="58" class="sans sub">简单聊天确实能通，但一旦用上流式 Tool Calling、计费统计、多轮切换和推理模型，7 道暗坑全会炸出来</text>
+
+  <!-- Left Plug Box -->
+  <rect x="32" y="84" width="214" height="444" rx="11" fill="#1a1a19" />
+  <text x="50" y="116" class="mono tag" fill="#fbbf24">表面统一的外壳</text>
+  <text x="50" y="144" class="sans h2" fill="#ffffff">OpenAI SDK</text>
+  <rect x="48" y="160" width="182" height="82" rx="8" fill="#ffffff" fill-opacity="0.08" />
+  <text x="60" y="182" class="mono muted" fill="#e5e7eb">new OpenAI(&#123;</text>
+  <text x="60" y="200" class="mono muted" fill="#93c5fd">  baseURL: "换一家",</text>
+  <text x="60" y="218" class="mono muted" fill="#93c5fd">  apiKey:  "..."</text>
+  <text x="60" y="234" class="mono muted" fill="#e5e7eb">&#125;)</text>
+
+  <text x="50" y="274" class="sans sub" fill="#d4d4d4">大家都宣称兼容：</text>
+  <text x="50" y="296" class="mono muted" fill="#a3a3a3">• OpenAI</text>
+  <text x="50" y="316" class="mono muted" fill="#a3a3a3">• Anthropic / Gemini</text>
+  <text x="50" y="336" class="mono muted" fill="#a3a3a3">• DeepSeek / Qwen</text>
+  <text x="50" y="356" class="mono muted" fill="#a3a3a3">• vLLM / OpenRouter</text>
+
+  <rect x="48" y="388" width="182" height="120" rx="8" fill="#f59e0b" fill-opacity="0.16" stroke="#f59e0b" stroke-opacity="0.5" />
+  <text x="60" y="414" class="sans tag" fill="#fcd34d">为什么当初都抄它？</text>
+  <text x="60" y="438" class="sans muted" fill="#fef3c7">1. 纯 JSON，curl 就能调</text>
+  <text x="60" y="458" class="sans muted" fill="#fef3c7">2. 零客户端迁移成本</text>
+  <text x="60" y="478" class="sans muted" fill="#fef3c7">3. 蹭现成 SDK 生态流量</text>
+  <text x="60" y="498" class="sans muted" fill="#fde68a">→ 却没人管细节是否一致</text>
+
+  <!-- Connectors -->
+  <path d="M246 140H292M246 218H292M246 296H292M246 374H292M246 462H292" stroke="#d97706" stroke-width="1.6" stroke-dasharray="4 3" marker-end="url(#arr-a)" />
+
+  <!-- Right 5 Grouped Crack Cards (covering all 7 traps cleanly) -->
+  <rect x="298" y="84" width="630" height="74" rx="9" fill="#fef2f2" stroke="#fecaca" />
+  <text x="316" y="108" class="sans h2" fill="#991b1b">裂缝 1 &amp; 2 · 流式 tool_calls 分片与并行调用规则不统一</text>
+  <text x="316" y="129" class="sans sub">首帧给 id 和 name、后续帧只给 arguments 字符串碎片；有的厂商不发 index，有的同一帧塞多个并行工具，</text>
+  <text x="316" y="147" class="sans muted" fill="#7f1d1d">甚至有的把完整参数一次性吐在最后一帧——直接按索引硬拼极易串台。</text>
+
+  <rect x="298" y="170" width="630" height="74" rx="9" fill="#fffbeb" stroke="#fde68a" />
+  <text x="316" y="194" class="sans h2" fill="#92400e">裂缝 3 · 流式模式下 usage 账单悄悄消失</text>
+  <text x="316" y="215" class="sans sub">OpenAI 默认流式不给 Token 统计，必须显式传 stream_options: &#123; include_usage: true &#125;；</text>
+  <text x="316" y="233" class="sans muted" fill="#78350f">部分兼容网关遇到这个字段直接报 400，还有的把缓存命中字段藏在各自私有字段名里。</text>
+
+  <rect x="298" y="256" width="630" height="74" rx="9" fill="#eff6ff" stroke="#bfdbfe" />
+  <text x="316" y="280" class="sans h2" fill="#1e3a8a">裂缝 4 &amp; 5 · role 角色名与消息顺序校验各自为政</text>
+  <text x="316" y="301" class="sans sub">有的推 developer 替代 system，有的要求 system 放顶层；部分开源/Mistral 严格模板严禁连续两条 user；</text>
+  <text x="316" y="319" class="sans muted" fill="#1e40af">切模型重试时原样把历史 messages 转发过去，立刻吃一记 400 Invalid Request。</text>
+
+  <rect x="298" y="342" width="630" height="74" rx="9" fill="#f5f3ff" stroke="#ddd6fe" />
+  <text x="316" y="366" class="sans h2" fill="#5b21b6">裂缝 6 · tool_call_id 格式与长度互相嫌弃</text>
+  <text x="316" y="387" class="sans sub">OpenAI 生成 "call_abc..."（24+位），Mistral 只要 9 位纯字母数字，Anthropic 要求匹配特定正则——</text>
+  <text x="316" y="405" class="sans muted" fill="#6d28d9">跨模型续聊时直接透传上一家的 tool_call_id，下游直接拒收！必须由网关层做 ID 映射。</text>
+
+  <rect x="298" y="428" width="630" height="100" rx="9" fill="#f7fbf9" stroke="#86efac" />
+  <text x="316" y="452" class="sans h2" fill="#065f46">裂缝 7 · 推理模型（Thinking）的思考字段彻底放飞</text>
+  <text x="316" y="473" class="sans sub">老协议压根没给“深度思考”留位置：DeepSeek 叫 reasoning_content，有的塞进 &lt;think&gt; 标签，</text>
+  <text x="316" y="492" class="sans sub">Claude / Gemini 更是要求多轮原样回传加密签名（signature / thought_signature）——</text>
+  <text x="316" y="513" class="mono muted" fill="#047857">✓ 工程忠告：把厂商方言隔离在独立 Adapter 层，业务代码永远只认你自己定义的内部事件模型</text>
+</svg>

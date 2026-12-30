@@ -1,3 +1,5 @@
+import { initInteractiveDemos } from './demos';
+
 async function copyText(text: string): Promise<boolean> {
   if (!navigator.clipboard?.writeText) {
     return false;
@@ -239,3 +241,4 @@ initCategoryTabs();
 initReadingProgress();
 initTocScrollSpy();
 initCopyActions();
+initInteractiveDemos();

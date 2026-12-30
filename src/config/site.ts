@@ -22,12 +22,17 @@ export interface SeriesConfig {
   id: string;
   title: string;
   shortTitle: string;
+  badgeLabel: string;
+  statusLabel: string;
+  totalPlanned: number;
   subtitle: string;
   description: string;
-  repoUrl: string;
-  repoLabel: string;
+  flowLine: string;
+  repoUrl?: string;
+  repoLabel?: string;
   diagram: string;
   diagramAlt: string;
+  diagramCaption: string;
   phases: Array<{
     id: string;
     label: string;
@@ -42,13 +47,20 @@ export const SERIES_MAP: Record<string, SeriesConfig> = {
     id: 'industrial-agent',
     title: '从零搭建工业级 Agent Runtime',
     shortTitle: '工业级 Agent Runtime 系列',
+    badgeLabel: 'Runtime',
+    statusLabel: '已完结',
+    totalPlanned: 9,
     subtitle: '以开源项目 tiny-agent 为蓝本：从宏观拓扑到核心模块与跨模块连接协议',
     description:
       '不写 50 行玩具 while 循环。本系列先立宏观拓扑与跨模块连接协议，再逐层深入运行内核、Git 式状态存储、上下文工程、模型网关、记忆与防注入，最后讨论沙箱/多模态演进与多 Agent 编排和故障注入验收。',
+    flowLine:
+      '宏观全景 → 跨模块连接 → 运行内核 → 状态存储 → 上下文工程 → 模型网关 → 记忆防注入 → 沙箱多模态 → 编排与验证',
     repoUrl: 'https://github.com/iamroylim/tiny-agent',
     repoLabel: 'iamroylim/tiny-agent',
     diagram: '/images/tiny-agent-architecture.svg',
     diagramAlt: 'Tiny Agent 控制面、状态枢纽与执行面宏观解耦架构图',
+    diagramCaption:
+      '专栏蓝本：Tiny Agent 宏观架构图——先立全局边界，再逐篇拆解模块内部机制与跨模块连接协议。',
     phases: [
       {
         id: 'macro',
@@ -73,7 +85,56 @@ export const SERIES_MAP: Record<string, SeriesConfig> = {
       },
     ],
   },
+  'agent-ecosystem': {
+    id: 'agent-ecosystem',
+    title: '为什么是它：AI Agent 周边生态技术深潜',
+    shortTitle: 'Agent 周边生态深潜',
+    badgeLabel: '生态底座',
+    statusLabel: '已完结',
+    totalPlanned: 12,
+    subtitle: '把大家天天用、却没人细想的 Agent 周边技术拎出来：为什么最后赢下的是它，而不是隔壁方案？',
+    description:
+      '做 Agent 时我们每天都在开 stream: true、塞 Markdown、切 baseURL、配 JSON Schema、挂 MCP、连 pgvector、起 Docker。本专栏用大白话、原理图、精简伪代码和可点击运行的交互 Demo，逐个拆开这些习以为常的黑盒，讲透“为什么是它不是别的技术”以及上线必踩的隐形坑。',
+    flowLine:
+      'SSE 与流式对比 → Markdown/增量 JSON → OpenAI 伪兼容 → BPE/缓存 → 受限解码 → 混合检索 → MCP/协议栈 → GUI/PTY/Webhook/网关',
+    diagram: '/images/ecosystem/00-agent-ecosystem-map.svg',
+    diagramAlt: 'AI Agent 周边生态四层 12 项核心技术全景对比图',
+    diagramCaption:
+      '专栏地图：从网络传输与前端渲染，到编码约束、互操作协议，再到 OS 执行与线上网关——每一层都追问“为什么选它”。',
+    phases: [
+      {
+        id: 'wire-ui',
+        label: '卷一 · 通信、呈现与模型接口',
+        title: '数据怎么从模型稳稳流到屏幕',
+        summary: '拆透 SSE 与 5 种流式替代方案的优劣、前端 Markdown 与半截 JSON 的流式渲染技巧，以及“OpenAI Compatible”的伪兼容裂缝。',
+        orders: [1, 2, 3],
+      },
+      {
+        id: 'encoding-retrieval',
+        label: '卷二 · 编码、约束与检索底座',
+        title: '模型怎么精确读懂世界并吐准格式',
+        summary: '看清 BPE 分词与精确前缀缓存的隐形账单、JSON Schema 受限解码的底层状态机，以及为什么生产检索离不开混合召回。',
+        orders: [4, 5, 6],
+      },
+      {
+        id: 'interop-perception',
+        label: '卷三 · 生态互操作与环境感知',
+        title: 'Agent 怎么长出手和眼',
+        summary: '厘清 MCP 与 CLI/OpenAPI 的边界，看懂 MCP/AG-UI/A2A/ACP 为何分成四套协议，以及浏览器/桌面操控为何首选 CDP 与无障碍树。',
+        orders: [7, 8, 9],
+      },
+      {
+        id: 'execution-ops',
+        label: '卷四 · OS 执行、外部集成与生产护航',
+        title: '把 Agent 放进真实系统与线上流量',
+        summary: '深挖 PTY 缓冲卡死、进程组僵尸与容器隔离真相，拆解 IM Webhook 3 秒红线与幂等，以及 AI 网关的 TPM 限流与 OTel 观测。',
+        orders: [10, 11, 12],
+      },
+    ],
+  },
 };
+
+export const SERIES_LIST: SeriesConfig[] = Object.values(SERIES_MAP);
 
 export interface ProjectItem {
   name: string;
@@ -90,7 +151,7 @@ export const PROJECTS: ProjectItem[] = [
     href: 'https://github.com/iamroylim/tiny-agent',
     summary: '控制面与执行面解耦的持久化 Agent Runtime。',
     stack: 'TypeScript',
-    postHref: '/series/',
+    postHref: '/series/industrial-agent/',
     postLabel: '专栏',
   },
   {
