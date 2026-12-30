@@ -1,0 +1,330 @@
+---
+import DemoFrame from './DemoFrame.astro';
+---
+
+<DemoFrame
+  id="context-budget"
+  kicker="INTERACTIVE LAB · CH 05"
+  title="可运行演示：KV Cache 缓存命中、Token 预算尺与四级确定性降载"
+  subtitle="拖动轮数滑块看何时撞上 90% 触发红线，点击“执行四级降载”模拟 240 轮真实压缩，或勾选“塞入动态时间戳”直击 KV Cache 崩塌。"
+  badge="context.ts"
+>
+  <div data-lab-root="context-budget">
+    <div class="lab-controls">
+      <button type="button" class="lab-btn" data-win="8192">8K 窗口</button>
+      <button type="button" class="lab-btn" data-win="32768">32K 窗口</button>
+      <button type="button" class="lab-btn is-active" data-win="128000">128K 窗口</button>
+      <button type="button" class="lab-btn is-primary" data-act="compact">⚡ 执行四级降载</button>
+      <label class="lab-toggle">
+        <input type="checkbox" data-opt="break-kv" />
+        <span>冷前缀塞动态时间戳</span>
+      </label>
+      <span class="lab-spacer"></span>
+      <button type="button" class="lab-btn" data-act="reset">↺ 重置</button>
+    </div>
+
+    <div class="lab-stage" style="background-image:none; background-color:#fbfbfa; padding:18px;">
+      <div class="lab-meter-wrap">
+        <div class="lab-slider-row">
+          <span>累计对话与工具历史：<strong data-turns-label>240 轮</strong></span>
+          <input type="range" min="10" max="240" step="5" value="240" data-slider />
+          <span class="lab-pane-tag" data-budget-formula>B = 109,568 · 触发线 98,611</span>
+        </div>
+
+        <div class="lab-meter-track" aria-label="Token 窗口占比条">
+          <div class="lab-meter-seg" data-seg="cold" style="background:#1a1a19; color:#ffffff;">冷前缀</div>
+          <div class="lab-meter-seg" data-seg="summary" style="background:#7c3aed; color:#ffffff;"></div>
+          <div class="lab-meter-seg" data-seg="history" style="background:#dbeafe; color:#1e40af;">历史 + 工具</div>
+          <div class="lab-meter-seg" data-seg="free" style="background:transparent; color:#737373;"></div>
+          <div class="lab-meter-seg" data-seg="reserve" style="background:#e2e8f0; color:#475569;">O+S</div>
+          <div class="lab-meter-trigger" data-trigger></div>
+        </div>
+
+        <div class="lab-metrics-row">
+          <div class="lab-metric-box">
+            <span class="lab-metric-label">当前组装输入</span>
+            <span class="lab-metric-val" data-m="tokens">103,043</span>
+          </div>
+          <div class="lab-metric-box">
+            <span class="lab-metric-label">KV Cache 命中率</span>
+            <span class="lab-metric-val is-good" data-m="kv">92%</span>
+          </div>
+          <div class="lab-metric-box">
+            <span class="lab-metric-label">窗口状态</span>
+            <span class="lab-metric-val is-bad" data-m="state">已超 90% 红线</span>
+          </div>
+          <div class="lab-metric-box">
+            <span class="lab-metric-label">相对首字成本</span>
+            <span class="lab-metric-val" data-m="cost">1.0×</span>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <div class="lab-status-bar">
+      <span class="lab-step-pill is-warn" data-pill>触发降载条件</span>
+      <span data-caption>当前 240 轮估算 <strong>103,043 tok</strong>，已跨过 128K 的 90% 触发点（<code>98,611</code>）。点击 <strong>⚡ 执行四级降载</strong> 观看确定性瘦身全过程。</span>
+    </div>
+
+    <div class="lab-inspectors">
+      <div class="lab-pane">
+        <div class="lab-pane-head">
+          <span class="lab-pane-title">PG · tiny_dispatches.context_report</span>
+          <span class="lab-pane-tag" data-strat-tag>strategy: pending</span>
+        </div>
+        <pre class="lab-code" data-report></pre>
+      </div>
+
+      <div class="lab-pane">
+        <div class="lab-pane-head">
+          <span class="lab-pane-title">四级降载执行日志</span>
+          <span class="lab-pane-tag">绝不破坏 call+result 成对</span>
+        </div>
+        <ul class="lab-log" data-log>
+          <li><span class="log-t">READY</span>调整窗口大小、轮数滑块或点击“执行四级降载”观察变化。</li>
+        </ul>
+      </div>
+    </div>
+  </div>
+</DemoFrame>
+
+<script>
+  const PRESETS: Record<number, { W: number; O: number; S: number; keep: number; sum: number; tok: string }> = {
+    8192: { W: 8192, O: 2048, S: 512, keep: 3072, sum: 768, tok: 'cl100k_base' },
+    32768: { W: 32768, O: 4096, S: 1024, keep: 12000, sum: 2048, tok: 'o200k_base' },
+    128000: { W: 128000, O: 16384, S: 2048, keep: 20000, sum: 4096, tok: 'o200k_base' },
+  };
+
+  document.querySelectorAll<HTMLElement>('[data-lab-root="context-budget"]').forEach((root) => {
+    const winBtns = root.querySelectorAll<HTMLButtonElement>('[data-win]');
+    const btnCompact = root.querySelector<HTMLButtonElement>('[data-act="compact"]')!;
+    const btnReset = root.querySelector<HTMLButtonElement>('[data-act="reset"]')!;
+    const chkBreakKv = root.querySelector<HTMLInputElement>('[data-opt="break-kv"]')!;
+    const slider = root.querySelector<HTMLInputElement>('[data-slider]')!;
+
+    const turnsLabel = root.querySelector<HTMLElement>('[data-turns-label]')!;
+    const formulaEl = root.querySelector<HTMLElement>('[data-budget-formula]')!;
+    const segCold = root.querySelector<HTMLElement>('[data-seg="cold"]')!;
+    const segSummary = root.querySelector<HTMLElement>('[data-seg="summary"]')!;
+    const segHistory = root.querySelector<HTMLElement>('[data-seg="history"]')!;
+    const segFree = root.querySelector<HTMLElement>('[data-seg="free"]')!;
+    const segReserve = root.querySelector<HTMLElement>('[data-seg="reserve"]')!;
+    const triggerEl = root.querySelector<HTMLElement>('[data-trigger]')!;
+
+    const mTokens = root.querySelector<HTMLElement>('[data-m="tokens"]')!;
+    const mKv = root.querySelector<HTMLElement>('[data-m="kv"]')!;
+    const mState = root.querySelector<HTMLElement>('[data-m="state"]')!;
+    const mCost = root.querySelector<HTMLElement>('[data-m="cost"]')!;
+    const pill = root.querySelector<HTMLElement>('[data-pill]')!;
+    const caption = root.querySelector<HTMLElement>('[data-caption]')!;
+    const stratTag = root.querySelector<HTMLElement>('[data-strat-tag]')!;
+    const reportEl = root.querySelector<HTMLElement>('[data-report]')!;
+    const logList = root.querySelector<HTMLUListElement>('[data-log]')!;
+
+    let win = 128000;
+    let compacted = false;
+    let runToken = 0;
+
+    const addLog = (tag: string, msg: string, cls = '') => {
+      const li = document.createElement('li');
+      if (cls) li.className = cls;
+      li.innerHTML = `<span class="log-t">${tag}</span>${msg}`;
+      logList.appendChild(li);
+      logList.scrollTop = logList.scrollHeight;
+    };
+
+    const render = (overrideTokens?: number, overrideSummary?: number, strategyOverride?: string) => {
+      const p = PRESETS[win];
+      const B = p.W - p.O - p.S;
+      const trigger = Math.floor(B * 0.9);
+      const turns = Number(slider.value);
+      const coldTokens = Math.min(1800, Math.floor(B * 0.16));
+      // Calibrated so 240 turns on 128K hits exact real benchmark 103,043!
+      const rawHistory = Math.round(turns * 421.845);
+      const estimatedBefore = coldTokens + rawHistory;
+
+      let summaryTokens = overrideSummary ?? 0;
+      let usedTokens = overrideTokens ?? estimatedBefore;
+      let keptTurns = turns;
+      let strategy = strategyOverride ?? (estimatedBefore > trigger ? 'needs-compact' : 'full');
+
+      if (compacted && overrideTokens === undefined) {
+        if (win === 128000 && turns === 240) {
+          summaryTokens = 3863;
+          usedTokens = 24531;
+          keptTurns = 46;
+        } else {
+          summaryTokens = Math.min(p.sum, Math.round(rawHistory * 0.08 + 320));
+          usedTokens = Math.min(B - 200, coldTokens + summaryTokens + Math.min(rawHistory, p.keep));
+          keptTurns = Math.max(4, Math.round((p.keep / Math.max(1, rawHistory)) * turns));
+        }
+        strategy = 'compact';
+      }
+
+      turnsLabel.textContent = `${turns} 轮`;
+      formulaEl.textContent = `B = ${B.toLocaleString()} · 触发线 ${trigger.toLocaleString()}`;
+
+      // Bar percentages out of total window W
+      const reservePct = ((p.O + p.S) / p.W) * 100;
+      const coldPct = Math.min(100 - reservePct, (coldTokens / p.W) * 100);
+      const sumPct = Math.min(100 - reservePct - coldPct, (summaryTokens / p.W) * 100);
+      const histTokens = Math.max(0, usedTokens - coldTokens - summaryTokens);
+      const histPct = Math.min(100 - reservePct - coldPct - sumPct, (histTokens / p.W) * 100);
+      const freePct = Math.max(0, 100 - reservePct - coldPct - sumPct - histPct);
+
+      segCold.style.width = `${Math.max(coldPct, 3.2).toFixed(2)}%`;
+      segCold.textContent = coldPct > 8 ? '冷前缀' : '';
+      segCold.title = `冷前缀：${coldTokens.toLocaleString()} tok`;
+      segSummary.style.width = `${sumPct.toFixed(2)}%`;
+      segSummary.textContent = sumPct > 5 ? '摘要' : '';
+      segHistory.style.width = `${histPct.toFixed(2)}%`;
+      segHistory.style.background = usedTokens > trigger ? '#fecaca' : '#dbeafe';
+      segHistory.style.color = usedTokens > trigger ? '#991b1b' : '#1e40af';
+      segHistory.textContent = histPct > 12 ? (usedTokens > B ? '溢出!' : '历史 + 工具') : '';
+      segFree.style.width = `${freePct.toFixed(2)}%`;
+      segFree.textContent = freePct > 16 ? '安全缓冲带' : '';
+      segReserve.style.width = `${reservePct.toFixed(2)}%`;
+      triggerEl.style.left = `${((trigger / p.W) * 100).toFixed(2)}%`;
+
+      // Metrics
+      mTokens.textContent = usedTokens.toLocaleString();
+      mTokens.className = 'lab-metric-val ' + (usedTokens > trigger ? 'is-bad' : 'is-blue');
+
+      const brokenKv = chkBreakKv.checked;
+      const kvHit = brokenKv ? 0 : compacted ? 88 : 92;
+      mKv.textContent = `${kvHit}%`;
+      mKv.className = 'lab-metric-val ' + (brokenKv ? 'is-bad' : 'is-good');
+
+      if (usedTokens > B) {
+        mState.textContent = '超出硬上限 B!';
+        mState.className = 'lab-metric-val is-bad';
+      } else if (usedTokens > trigger) {
+        mState.textContent = '已超 90% 红线';
+        mState.className = 'lab-metric-val is-bad';
+      } else {
+        mState.textContent = compacted ? '已安全收敛 ✓' : '健康区间 ✓';
+        mState.className = 'lab-metric-val is-good';
+      }
+
+      const costMult = brokenKv ? (usedTokens > 50000 ? '5.4× (缓存击穿!)' : '4.2× (缓存击穿!)') : compacted ? '0.28×' : '1.0×';
+      mCost.textContent = costMult;
+      mCost.className = 'lab-metric-val ' + (brokenKv ? 'is-bad' : compacted ? 'is-good' : '');
+
+      stratTag.textContent = `strategy: ${strategy}`;
+      reportEl.textContent = JSON.stringify(
+        {
+          tokenizer: p.tok,
+          window: p.W,
+          inputLimit: B,
+          trigger,
+          estimatedBefore,
+          estimatedAfter: usedTokens,
+          strategy,
+          keptHistory: keptTurns,
+          droppedHistory: Math.max(0, turns - keptTurns),
+          summaryTokens,
+        },
+        null,
+        2
+      );
+
+      if (brokenKv) {
+        pill.textContent = 'KV Cache 击穿警报';
+        pill.className = 'lab-step-pill is-error';
+        caption.innerHTML = '<strong>反面教材！</strong>冷前缀里塞入每秒变化的动态时间戳，导致每一步 Prefix Cache 命中率归零（<code>0%</code>），输入计费和首字延迟暴涨 4–5 倍！';
+      } else if (overrideTokens !== undefined) {
+        // controlled by animation
+      } else if (compacted) {
+        pill.textContent = '四级降载完成 ✓';
+        pill.className = 'lab-step-pill is-ok';
+        caption.innerHTML = `<strong>滞回降载生效！</strong>从 <code>${estimatedBefore.toLocaleString()}</code> 精准收敛到 <code>${usedTokens.toLocaleString()}</code> tok（保留最近 ${keptTurns} 轮 + ${summaryTokens.toLocaleString()} tok 摘要），腾出宽裕缓冲带稳住后续 KV Cache 命中。`;
+      } else if (usedTokens > trigger) {
+        pill.textContent = '超 90% 触发线';
+        pill.className = 'lab-step-pill is-warn';
+        caption.innerHTML = `当前估算 <strong>${usedTokens.toLocaleString()} tok</strong> 已跨过 90% 触发点（<code>${trigger.toLocaleString()}</code>）。点击 <strong>⚡ 执行四级降载</strong> 观看确定性瘦身。`;
+      } else {
+        pill.textContent = '原样保留 (full)';
+        pill.className = 'lab-step-pill is-ok';
+        caption.innerHTML = `低于 90% 触发点（<code>${trigger.toLocaleString()}</code>），<strong>零裁剪原样保留全部历史</strong>，向右拖动滑块测试超限触发。`;
+      }
+    };
+
+    winBtns.forEach((b) =>
+      b.addEventListener('click', () => {
+        runToken++;
+        win = Number(b.dataset.win);
+        compacted = false;
+        winBtns.forEach((x) => x.classList.toggle('is-active', x === b));
+        logList.innerHTML = `<li><span class="log-t">WINDOW</span>切换至 ${win.toLocaleString()} 窗口（${PRESETS[win].tok}）。</li>`;
+        render();
+      })
+    );
+
+    slider.addEventListener('input', () => {
+      runToken++;
+      compacted = false;
+      render();
+    });
+
+    chkBreakKv.addEventListener('change', () => {
+      if (chkBreakKv.checked) addLog('KV MISS', 'System Prompt 首行插入动态时间 → Prefix Cache 命中率跌至 0%！', 'log-err');
+      else addLog('KV HIT', '恢复稳定冷前缀 → Prefix Cache 恢复高命中。', 'log-ok');
+      render();
+    });
+
+    btnCompact.addEventListener('click', async () => {
+      const t = ++runToken;
+      const p = PRESETS[win];
+      const B = p.W - p.O - p.S;
+      const trigger = Math.floor(B * 0.9);
+      const turns = Number(slider.value);
+      const cold = Math.min(1800, Math.floor(B * 0.16));
+      const before = cold + Math.round(turns * 421.845);
+      if (before <= trigger) {
+        slider.value = '240';
+      }
+      const turnsNow = Number(slider.value);
+      const totalBefore = cold + Math.round(turnsNow * 421.845);
+      compacted = false;
+      btnCompact.disabled = true;
+      logList.innerHTML = '';
+
+      const targetFinal = win === 128000 && turnsNow === 240 ? 24531 : Math.min(B - 200, cold + Math.min(p.sum, 3863) + p.keep);
+      const targetSum = win === 128000 && turnsNow === 240 ? 3863 : Math.min(p.sum, Math.round(totalBefore * 0.08 + 320));
+
+      const stages = [
+        { tag: 'TIER 1', tok: Math.round(totalBefore * 0.88), sum: 0, msg: '收窄非必选项目参考与 RAG 片段，系统约束与审批状态不动', cls: 'log-blue' },
+        { tag: 'TIER 2', tok: Math.round(totalBefore * 0.68), sum: 0, msg: '微压缩早期大体积只读工具输出 → 含 callId 占位符（错误与 edit 保留原文）', cls: 'log-blue' },
+        { tag: 'TIER 3', tok: Math.round(targetFinal * 1.18), sum: Math.round(targetSum * 0.5), msg: '按 user+assistant 与 call+result 严格成对裁剪前缀，绝不制造孤立 tool 400', cls: 'log-warn' },
+        { tag: 'TIER 4', tok: targetFinal, sum: targetSum, msg: `synopsis() 锚定第一轮 Original goal 生成 ${targetSum.toLocaleString()} tok 摘要并写入检查点复用！`, cls: 'log-ok' },
+      ];
+
+      for (const st of stages) {
+        if (t !== runToken) return;
+        pill.textContent = `执行 ${st.tag} ...`;
+        pill.className = st.tag === 'TIER 4' ? 'lab-step-pill is-ok' : 'lab-step-pill';
+        caption.innerHTML = `<strong>${st.tag}</strong>：${st.msg}`;
+        addLog(st.tag, st.msg, st.cls);
+        render(st.tok, st.sum, st.tag === 'TIER 4' ? 'compact' : 'compacting');
+        await new Promise((r) => setTimeout(r, 560));
+      }
+      if (t !== runToken) return;
+      compacted = true;
+      btnCompact.disabled = false;
+      render();
+    });
+
+    btnReset.addEventListener('click', () => {
+      runToken++;
+      win = 128000;
+      compacted = false;
+      chkBreakKv.checked = false;
+      slider.value = '240';
+      winBtns.forEach((x) => x.classList.toggle('is-active', Number(x.dataset.win) === 128000));
+      logList.innerHTML = '<li><span class="log-t">READY</span>调整窗口大小、轮数滑块或点击“执行四级降载”观察变化。</li>';
+      render();
+    });
+
+    render();
+  });
+</script>

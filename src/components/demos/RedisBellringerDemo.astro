@@ -1,0 +1,477 @@
+---
+import DemoFrame from './DemoFrame.astro';
+---
+
+<DemoFrame
+  id="redis-bellringer"
+  kicker="INTERACTIVE FLOW · CH 02"
+  title="可运行演示：Redis 门铃 → PG 抢单 → SSE 打字机与断网续传"
+  subtitle="点击“运行全流程”观察数据如何从 Control 经 PG / Redis 流向 Worker 与浏览器；切换故障开关可实测无损降级与并发防重。"
+  badge="bus.ts × db.ts"
+>
+  <div data-lab-root="redis-bellringer">
+    <div class="lab-controls">
+      <button type="button" class="lab-btn is-primary" data-act="run">▶ 运行全流程</button>
+      <button type="button" class="lab-btn" data-act="step">单步推进</button>
+      <button type="button" class="lab-btn" data-act="reconnect" disabled>⚡ 模拟断网 5s 重连</button>
+      <label class="lab-toggle">
+        <input type="checkbox" data-opt="redis-down" />
+        <span>模拟 Redis 断连</span>
+      </label>
+      <label class="lab-toggle is-blue-check">
+        <input type="checkbox" data-opt="dual-worker" checked />
+        <span>双 Worker 并发抢单</span>
+      </label>
+      <span class="lab-spacer"></span>
+      <button type="button" class="lab-btn" data-act="reset">↺ 重置</button>
+    </div>
+
+    <div class="lab-stage">
+      <svg class="lab-svg" viewBox="0 0 640 278" role="img" aria-label="Control、PostgreSQL、Redis、Worker 与浏览器实时流转演示">
+        <defs>
+          <marker id="rb-arr-ink" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto">
+            <path d="M0 1L9 5L0 9Z" fill="#737373" />
+          </marker>
+          <marker id="rb-arr-blue" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto">
+            <path d="M0 1L9 5L0 9Z" fill="#0081f2" />
+          </marker>
+          <marker id="rb-arr-green" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto">
+            <path d="M0 1L9 5L0 9Z" fill="#059669" />
+          </marker>
+        </defs>
+
+        <!-- Wires -->
+        <path class="d-wire" data-wire="ctrl-pg" d="M138 92 L222 66" fill="none" stroke="#c8c6bf" stroke-width="1.6" marker-end="url(#rb-arr-green)" />
+        <path class="d-wire" data-wire="ctrl-redis" d="M138 118 L222 172" fill="none" stroke="#c8c6bf" stroke-width="1.6" stroke-dasharray="4 3" marker-end="url(#rb-arr-blue)" />
+        <path class="d-wire" data-wire="redis-wa" d="M382 162 L462 96" fill="none" stroke="#c8c6bf" stroke-width="1.6" stroke-dasharray="4 3" marker-end="url(#rb-arr-blue)" />
+        <path class="d-wire" data-wire="redis-wb" d="M382 184 L462 184" fill="none" stroke="#c8c6bf" stroke-width="1.6" stroke-dasharray="4 3" marker-end="url(#rb-arr-blue)" />
+        <path class="d-wire" data-wire="wa-pg" d="M462 66 L382 66" fill="none" stroke="#c8c6bf" stroke-width="1.6" marker-end="url(#rb-arr-green)" />
+        <path class="d-wire" data-wire="wb-pg" d="M462 164 L382 88" fill="none" stroke="#c8c6bf" stroke-width="1.5" stroke-dasharray="3 3" marker-end="url(#rb-arr-ink)" />
+        <path class="d-wire" data-wire="wa-redis" d="M462 110 L382 174" fill="none" stroke="#c8c6bf" stroke-width="1.5" stroke-dasharray="4 3" marker-end="url(#rb-arr-blue)" />
+        <path class="d-wire" data-wire="ctrl-browser" d="M78 148 L78 206" fill="none" stroke="#c8c6bf" stroke-width="1.6" marker-end="url(#rb-arr-ink)" />
+
+        <!-- Node: Control -->
+        <g class="d-node" data-node="control">
+          <rect class="d-box" x="18" y="64" width="120" height="84" rx="10" fill="#ffffff" stroke="#d4d4d0" stroke-width="1.4" />
+          <text x="78" y="88" text-anchor="middle" font-size="12.5" font-weight="600" fill="#1a1a1a">Control</text>
+          <text x="78" y="106" text-anchor="middle" font-size="10.2" font-family="ui-monospace, monospace" fill="#737373">HTTP · SSE</text>
+          <text data-sub="control" x="78" y="130" text-anchor="middle" font-size="10" font-family="ui-monospace, monospace" fill="#047857">待命</text>
+        </g>
+
+        <!-- Node: Browser SSE -->
+        <g class="d-node" data-node="browser">
+          <rect class="d-box" x="18" y="210" width="184" height="54" rx="9" fill="#ffffff" stroke="#d4d4d0" stroke-width="1.4" />
+          <text x="32" y="231" font-size="11.5" font-weight="600" fill="#1a1a1a">浏览器 EventSource</text>
+          <text data-sub="browser" x="32" y="250" font-size="10" font-family="ui-monospace, monospace" fill="#737373">等待连接 · cursor=0</text>
+        </g>
+
+        <!-- Node: PostgreSQL -->
+        <g class="d-node" data-node="pg">
+          <rect class="d-box" x="224" y="26" width="158" height="92" rx="10" fill="#f7fbf9" stroke="#10b981" stroke-width="1.4" />
+          <text x="303" y="50" text-anchor="middle" font-size="12.5" font-weight="600" fill="#065f46">PostgreSQL</text>
+          <text x="303" y="67" text-anchor="middle" font-size="10" font-family="ui-monospace, monospace" fill="#047857">唯一真相源 · tiny_runs</text>
+          <rect x="238" y="78" width="130" height="28" rx="6" fill="#ffffff" stroke="#bbf7d0" />
+          <text data-sub="pg" x="303" y="96" text-anchor="middle" font-size="10" font-family="ui-monospace, monospace" fill="#525252">空闲 (无任务)</text>
+        </g>
+
+        <!-- Node: Redis -->
+        <g class="d-node" data-node="redis">
+          <rect class="d-box" x="224" y="138" width="158" height="84" rx="10" fill="#eff6ff" stroke="#60a5fa" stroke-width="1.4" stroke-dasharray="5 3" />
+          <text x="303" y="162" text-anchor="middle" font-size="12.5" font-weight="600" fill="#1d4ed8">Redis (门铃)</text>
+          <text x="303" y="179" text-anchor="middle" font-size="9.8" font-family="ui-monospace, monospace" fill="#1e40af">不存任务 · 仅传 ID/字块</text>
+          <text data-sub="redis" x="303" y="204" text-anchor="middle" font-size="10" font-family="ui-monospace, monospace" fill="#2563eb">在线 · 已订阅 3 频道</text>
+        </g>
+
+        <!-- Node: Worker A -->
+        <g class="d-node" data-node="worker-a">
+          <rect class="d-box" x="464" y="34" width="158" height="88" rx="10" fill="#1a1a19" stroke="#3f3f46" stroke-width="1.4" />
+          <text x="543" y="58" text-anchor="middle" font-size="12.5" font-weight="600" fill="#ffffff">Worker A</text>
+          <text x="543" y="75" text-anchor="middle" font-size="9.8" font-family="ui-monospace, monospace" fill="#a3a3a3">wake() / 1s Jitter 闹钟</text>
+          <text data-sub="worker-a" x="543" y="102" text-anchor="middle" font-size="10.2" font-family="ui-monospace, monospace" fill="#6ee7b7">空闲监听中</text>
+        </g>
+
+        <!-- Node: Worker B -->
+        <g class="d-node" data-node="worker-b">
+          <rect class="d-box" x="464" y="144" width="158" height="82" rx="10" fill="#faf9f6" stroke="#d4d4d0" stroke-width="1.4" />
+          <text x="543" y="168" text-anchor="middle" font-size="12" font-weight="600" fill="#1a1a1a">Worker B (副本)</text>
+          <text x="543" y="185" text-anchor="middle" font-size="9.8" font-family="ui-monospace, monospace" fill="#737373">并发竞争验证</text>
+          <text data-sub="worker-b" x="543" y="209" text-anchor="middle" font-size="10" font-family="ui-monospace, monospace" fill="#737373">空闲监听中</text>
+        </g>
+
+        <!-- Moving Packet Pill -->
+        <g class="d-pkt" data-pkt>
+          <rect x="-66" y="-12" width="132" height="24" rx="12" fill="#1a1a19" stroke="#ffffff" stroke-width="1.5" />
+          <text data-pkt-text x="0" y="3.5" text-anchor="middle" font-size="9.8" font-weight="600" font-family="ui-monospace, monospace" fill="#ffffff"></text>
+        </g>
+      </svg>
+    </div>
+
+    <div class="lab-status-bar">
+      <span class="lab-step-pill" data-pill>STEP 0 / 6</span>
+      <span data-caption>点击 <strong>运行全流程</strong> 或 <strong>单步推进</strong>，亲眼看清为什么 Redis 只按门铃、Worker 永远去 PG 抢单。</span>
+    </div>
+
+    <div class="lab-inspectors is-three">
+      <div class="lab-pane">
+        <div class="lab-pane-head">
+          <span class="lab-pane-title">PG · tiny_runs 实时行</span>
+          <span class="lab-pane-tag">真相源</span>
+        </div>
+        <dl class="lab-kv">
+          <dt>id</dt><dd data-pg="id">—</dd>
+          <dt>status</dt><dd data-pg="status">—</dd>
+          <dt>epoch</dt><dd data-pg="epoch">—</dd>
+          <dt>lease_until</dt><dd data-pg="lease">—</dd>
+          <dt>events seq</dt><dd data-pg="seq">0</dd>
+        </dl>
+      </div>
+
+      <div class="lab-pane">
+        <div class="lab-pane-head">
+          <span class="lab-pane-title">Redis 实时报文</span>
+          <span class="lab-pane-tag" data-redis-badge>Pub/Sub + Stream</span>
+        </div>
+        <pre class="lab-code" data-redis-code>// 等待信号触发...</pre>
+      </div>
+
+      <div class="lab-pane">
+        <div class="lab-pane-head">
+          <span class="lab-pane-title">流转追踪 &amp; SSE 预览</span>
+          <span class="lab-pane-tag" data-sse-badge>cursor: 0</span>
+        </div>
+        <ul class="lab-log" data-log>
+          <li><span class="log-t">0.000s</span>系统就绪，等待提交任务。</li>
+        </ul>
+      </div>
+    </div>
+  </div>
+</DemoFrame>
+
+<script>
+  document.querySelectorAll<HTMLElement>('[data-lab-root="redis-bellringer"]').forEach((root) => {
+    const btnRun = root.querySelector<HTMLButtonElement>('[data-act="run"]')!;
+    const btnStep = root.querySelector<HTMLButtonElement>('[data-act="step"]')!;
+    const btnReconnect = root.querySelector<HTMLButtonElement>('[data-act="reconnect"]')!;
+    const btnReset = root.querySelector<HTMLButtonElement>('[data-act="reset"]')!;
+    const chkRedisDown = root.querySelector<HTMLInputElement>('[data-opt="redis-down"]')!;
+    const chkDual = root.querySelector<HTMLInputElement>('[data-opt="dual-worker"]')!;
+
+    const pill = root.querySelector<HTMLElement>('[data-pill]')!;
+    const caption = root.querySelector<HTMLElement>('[data-caption]')!;
+    const redisCode = root.querySelector<HTMLElement>('[data-redis-code]')!;
+    const sseBadge = root.querySelector<HTMLElement>('[data-sse-badge]')!;
+    const logList = root.querySelector<HTMLUListElement>('[data-log]')!;
+    const pkt = root.querySelector<SVGGElement>('[data-pkt]')!;
+    const pktText = root.querySelector<SVGTextElement>('[data-pkt-text]')!;
+
+    const setNodeSub = (name: string, text: string) => {
+      const el = root.querySelector(`[data-sub="${name}"]`);
+      if (el) el.textContent = text;
+    };
+    const setNodeState = (name: string, state: string) => {
+      const el = root.querySelector(`[data-node="${name}"]`);
+      if (!el) return;
+      el.classList.remove('is-active', 'is-ok', 'is-warn', 'is-error', 'is-offline');
+      if (state) el.classList.add(state);
+    };
+    const clearHighlights = () => {
+      root.querySelectorAll('.d-wire').forEach((w) => w.classList.remove('is-hot', 'is-ok', 'is-error'));
+      root.querySelectorAll('.d-node').forEach((n) => n.classList.remove('is-active', 'is-ok', 'is-warn', 'is-error'));
+      if (chkRedisDown.checked) setNodeState('redis', 'is-offline');
+    };
+    const setWire = (name: string, cls: string) => {
+      const el = root.querySelector(`[data-wire="${name}"]`);
+      if (el) el.classList.add(cls);
+    };
+    const setPg = (key: string, val: string, cls = '') => {
+      const el = root.querySelector<HTMLElement>(`[data-pg="${key}"]`);
+      if (!el) return;
+      const changed = el.textContent !== val;
+      el.textContent = val;
+      el.className = cls;
+      if (changed) {
+        el.classList.add('is-flash');
+        setTimeout(() => el.classList.remove('is-flash'), 480);
+      }
+    };
+    const addLog = (t: string, msg: string, cls = '') => {
+      const li = document.createElement('li');
+      if (cls) li.className = cls;
+      li.innerHTML = `<span class="log-t">${t}</span>${msg}`;
+      logList.appendChild(li);
+      logList.scrollTop = logList.scrollHeight;
+    };
+
+    let runToken = 0;
+    let currentStep = 0;
+    let playing = false;
+
+    const animatePacket = (
+      x1: number,
+      y1: number,
+      x2: number,
+      y2: number,
+      label: string,
+      color: string,
+      token: number,
+      duration = 560
+    ) =>
+      new Promise<void>((resolve) => {
+        const rect = pkt.querySelector('rect')!;
+        rect.setAttribute('fill', color);
+        pktText.textContent = label;
+        const width = Math.max(94, Math.min(168, label.length * 6.8 + 22));
+        rect.setAttribute('x', String(-width / 2));
+        rect.setAttribute('width', String(width));
+        pkt.classList.add('is-visible');
+        const start = performance.now();
+        const tick = (now: number) => {
+          if (token !== runToken) {
+            pkt.classList.remove('is-visible');
+            return resolve();
+          }
+          const p = Math.min(1, (now - start) / duration);
+          const ease = 1 - Math.pow(1 - p, 3);
+          const x = x1 + (x2 - x1) * ease;
+          const y = y1 + (y2 - y1) * ease;
+          pkt.setAttribute('transform', `translate(${x.toFixed(1)}, ${y.toFixed(1)})`);
+          if (p < 1) requestAnimationFrame(tick);
+          else {
+            setTimeout(() => {
+              if (token === runToken) pkt.classList.remove('is-visible');
+              resolve();
+            }, 140);
+          }
+        };
+        requestAnimationFrame(tick);
+      });
+
+    const reset = () => {
+      runToken++;
+      currentStep = 0;
+      playing = false;
+      btnRun.disabled = false;
+      btnStep.disabled = false;
+      btnReconnect.disabled = true;
+      pkt.classList.remove('is-visible');
+      clearHighlights();
+      setNodeSub('control', '待命');
+      setNodeSub('pg', '空闲 (无任务)');
+      setNodeSub('redis', chkRedisDown.checked ? '已断连 (降级模式)' : '在线 · 已订阅 3 频道');
+      setNodeSub('worker-a', '空闲监听中');
+      setNodeSub('worker-b', chkDual.checked ? '空闲监听中' : '未启用');
+      setNodeSub('browser', '等待连接 · cursor=0');
+      setPg('id', '—');
+      setPg('status', '—');
+      setPg('epoch', '—');
+      setPg('lease', '—');
+      setPg('seq', '0');
+      redisCode.textContent = chkRedisDown.checked
+        ? '// Redis 断连中：publish 失败将被静默忽略\n// 系统自动退回 1s 抖动轮询 PG'
+        : '// 等待信号触发...';
+      sseBadge.textContent = 'cursor: 0';
+      pill.textContent = 'STEP 0 / 6';
+      pill.className = 'lab-step-pill';
+      caption.innerHTML = '点击 <strong>运行全流程</strong> 或 <strong>单步推进</strong>，亲眼看清为什么 Redis 只按门铃、Worker 永远去 PG 抢单。';
+      logList.innerHTML = '<li><span class="log-t">0.000s</span>系统就绪，等待提交任务。</li>';
+    };
+
+    const execStep = async (stepIndex: number, token: number) => {
+      const redisDown = chkRedisDown.checked;
+      const dual = chkDual.checked;
+      clearHighlights();
+
+      if (stepIndex === 1) {
+        pill.textContent = 'STEP 1 / 6';
+        pill.className = 'lab-step-pill';
+        setNodeState('control', 'is-active');
+        setNodeSub('control', 'POST /runs 落盘');
+        setWire('ctrl-pg', 'is-ok');
+        caption.innerHTML = '<strong>① 先写 PG 入队（唯一真相源）</strong>：Control 在数据库事务内写入 <code>status = \'queued\'</code>，绝不把任务体塞进 Redis。';
+        await animatePacket(138, 92, 224, 66, 'INSERT queued', '#059669', token);
+        if (token !== runToken) return;
+        setNodeState('pg', 'is-ok');
+        setNodeSub('pg', 'queued · epoch=0');
+        setPg('id', '8b3c1f20-...');
+        setPg('status', 'queued', 'v-blue');
+        setPg('epoch', '0');
+        setPg('lease', 'NULL');
+        setPg('seq', '1 (queued)');
+        addLog('0.001s', 'Control → PG: INSERT tiny_runs (status=queued)', 'log-ok');
+      } else if (stepIndex === 2) {
+        pill.textContent = 'STEP 2 / 6';
+        if (redisDown) {
+          pill.className = 'lab-step-pill is-warn';
+          setNodeState('control', 'is-warn');
+          setNodeState('redis', 'is-offline');
+          setWire('ctrl-redis', 'is-error');
+          caption.innerHTML = '<strong>② Redis 断连！门铃响不了</strong>：Control 尝试发送 <code>tiny:wake</code> 失败并静默跳过——任务已稳稳躺在 PG，<strong>零丢单</strong>。';
+          await animatePacket(138, 118, 222, 172, '✕ ECONNREFUSED', '#dc2626', token);
+          if (token !== runToken) return;
+          redisCode.textContent = '// [OFFLINE] PUBLISH tiny:wake 失败\n// 捕获错误不抛异常 → 等待 Worker 1.2s 兜底闹钟';
+          addLog('0.002s', 'Redis 不可达，门铃静默降级（任务仍在 PG）', 'log-warn');
+        } else {
+          pill.className = 'lab-step-pill';
+          setNodeState('control', 'is-active');
+          setWire('ctrl-redis', 'is-hot');
+          caption.innerHTML = '<strong>② Control 敲响 Redis 门铃</strong>：仅发送 36 字节裸 UUID <code>"8b3c1f20-..."</code>（无任何任务正文）+ 写 300s 短期监控流。';
+          await animatePacket(138, 118, 224, 172, 'tiny:wake "8b3c"', '#0081f2', token);
+          if (token !== runToken) return;
+          setNodeState('redis', 'is-active');
+          setNodeSub('redis', '已广播 tiny:wake');
+          redisCode.textContent = `PUBLISH tiny:wake "8b3c1f20-4d1e-..."\nXADD tiny:live:8b3c... MAXLEN ~ 64 * kind submit\nEXPIRE tiny:live:8b3c... 300`;
+          addLog('0.002s', 'Redis 广播门铃 tiny:wake（仅 36B ID，无任务体）', 'log-blue');
+        }
+      } else if (stepIndex === 3) {
+        pill.textContent = 'STEP 3 / 6';
+        if (redisDown) {
+          pill.className = 'lab-step-pill is-warn';
+          setNodeState('worker-a', 'is-warn');
+          setNodeSub('worker-a', '⏰ 1.2s 兜底闹钟触发');
+          caption.innerHTML = '<strong>③ 1.2s 兜底闹钟响起</strong>：没听到 Redis 门铃也没关系，Worker A 的 Jitter 闹钟调用<strong>同一个 wake() 函数</strong>，转身查 PG！';
+          addLog('1.200s', 'Worker A 1.2s Jitter 闹钟唤醒 → 准备查 PG', 'log-warn');
+        } else {
+          pill.className = 'lab-step-pill';
+          setNodeState('redis', 'is-active');
+          setWire('redis-wa', 'is-hot');
+          if (dual) setWire('redis-wb', 'is-hot');
+          caption.innerHTML = dual
+            ? '<strong>③ 两个 Worker 同时听到门铃！</strong>注意：它们都不会直接消费 Redis 消息，而是同时转身去 PostgreSQL 抢单。'
+            : '<strong>③ Worker A 毫秒级听到门铃</strong>：它不解析 Redis 里的内容，立刻转身向 PostgreSQL 发起 <code>claim()</code>。';
+          await Promise.all([
+            animatePacket(382, 162, 464, 96, 'wake 8b3c...', '#0081f2', token),
+          ]);
+          if (token !== runToken) return;
+          setNodeState('worker-a', 'is-active');
+          setNodeSub('worker-a', '收到门铃 → 调 claim()');
+          if (dual) {
+            setNodeState('worker-b', 'is-active');
+            setNodeSub('worker-b', '也收到门铃 → 调 claim()');
+          }
+          addLog('0.003s', dual ? 'Worker A & B 同时听到门铃，准备查 PG' : 'Worker A 听到门铃 → 调 claim()', 'log-blue');
+        }
+      } else if (stepIndex === 4) {
+        pill.textContent = 'STEP 4 / 6';
+        pill.className = 'lab-step-pill is-ok';
+        setWire('wa-pg', 'is-ok');
+        if (dual) setWire('wb-pg', 'is-error');
+        caption.innerHTML = dual
+          ? '<strong>④ PG 行锁原子抢单（绝不重复！）</strong>：<code>FOR UPDATE SKIP LOCKED</code> 让 Worker A 抢到 <code>epoch=1</code>；Worker B 跳过锁定行返回 0 行直接空跑退回！'
+          : '<strong>④ Worker A 从 PG 原子认领任务</strong>：<code>queued → running</code>、<code>epoch = 1</code>、签发 15s 租约，至此才真正拿到任务正文。';
+        await animatePacket(464, 66, 382, 66, 'SKIP LOCKED', '#059669', token);
+        if (token !== runToken) return;
+        setNodeState('pg', 'is-ok');
+        setNodeSub('pg', 'running · epoch=1');
+        setNodeState('worker-a', 'is-ok');
+        setNodeSub('worker-a', '✓ 抢单成功 (epoch=1)');
+        if (dual) {
+          setNodeState('worker-b', 'is-warn');
+          setNodeSub('worker-b', '0 rows → 空跑退出');
+        }
+        setPg('status', 'running', 'v-green');
+        setPg('epoch', '1', 'v-green');
+        setPg('lease', '+15,000 ms', 'v-green');
+        setPg('seq', '2 (claim)');
+        addLog(redisDown ? '1.204s' : '0.005s', 'Worker A PG claim() 成功 → running, epoch=1', 'log-ok');
+        if (dual) addLog(redisDown ? '1.205s' : '0.005s', 'Worker B SKIP LOCKED 拿 0 行 → 零副作用退出', 'log-warn');
+      } else if (stepIndex === 5) {
+        pill.textContent = 'STEP 5 / 6';
+        pill.className = 'lab-step-pill';
+        setNodeState('worker-a', 'is-ok');
+        setNodeSub('worker-a', '调模型吐字 + 写事件');
+        setWire('wa-pg', 'is-ok');
+        if (!redisDown) setWire('wa-redis', 'is-hot');
+        setWire('ctrl-browser', 'is-hot');
+        caption.innerHTML = redisDown
+          ? '<strong>⑤ 执行推进（无打字机降级）</strong>：Redis 离线时跳过易失字块，但每步结束仍写入 PG <code>tiny_events (id: 4)</code>，浏览器照常收到完整里程碑。'
+          : '<strong>⑤ 双通道合并推送</strong>：Worker A 每吐几个字发 Redis <code>tiny:delta</code>（带 <code>offset=4</code> 防残句），每步结束写 PG <code>tiny_events (id: 4)</code>，Control 合并推给浏览器。';
+        if (!redisDown) {
+          await animatePacket(464, 110, 382, 174, 'delta offset=4', '#0081f2', token, 500);
+          if (token !== runToken) return;
+          redisCode.textContent = `PUBLISH tiny:delta {\n  "id":"8b3c...", "epoch":1, "step":4,\n  "attempt":1, "offset":4, "chunk":"修一下"\n}`;
+        }
+        await animatePacket(78, 148, 78, 210, 'id:4 + delta', '#1a1a19', token, 450);
+        if (token !== runToken) return;
+        setNodeState('control', 'is-ok');
+        setNodeSub('control', 'previews="我来帮你修一下"');
+        setNodeState('browser', 'is-ok');
+        setNodeSub('browser', 'cursor=4 · "我来帮你修一下"');
+        setPg('seq', '4 (tool ok)');
+        sseBadge.textContent = 'cursor: 4';
+        addLog('0.420s', 'SSE 下发持久事件 id:4 + 打字机 "我来帮你修一下"', 'log-blue');
+      } else if (stepIndex === 6) {
+        pill.textContent = 'STEP 6 / 6 · 可测试断网';
+        pill.className = 'lab-step-pill is-ok';
+        setNodeState('pg', 'is-ok');
+        setNodeState('browser', 'is-ok');
+        btnReconnect.disabled = false;
+        caption.innerHTML = '<strong>⑥ 全链路贯通！</strong>现在点击上方 <strong>⚡ 模拟断网 5s 重连</strong>，观察 <code>Last-Event-ID: 4</code> 如何一条不漏地补齐期间进度和半截打字机。';
+        addLog('0.600s', '✓ 正常链路完成；可点击“模拟断网 5s 重连”验证断点续传', 'log-ok');
+      }
+    };
+
+    const runAll = async () => {
+      reset();
+      const token = ++runToken;
+      playing = true;
+      btnRun.disabled = true;
+      btnStep.disabled = true;
+      for (let s = 1; s <= 6; s++) {
+        currentStep = s;
+        await execStep(s, token);
+        if (token !== runToken) return;
+        if (s < 6) await new Promise((r) => setTimeout(r, 620));
+      }
+      playing = false;
+      btnRun.disabled = false;
+      btnStep.disabled = false;
+    };
+
+    btnRun.addEventListener('click', runAll);
+    btnStep.addEventListener('click', async () => {
+      if (playing) return;
+      if (currentStep >= 6) reset();
+      const token = ++runToken;
+      currentStep++;
+      await execStep(currentStep, token);
+    });
+    btnReset.addEventListener('click', reset);
+    chkRedisDown.addEventListener('change', reset);
+    chkDual.addEventListener('change', reset);
+
+    btnReconnect.addEventListener('click', async () => {
+      const token = ++runToken;
+      btnReconnect.disabled = true;
+      clearHighlights();
+      pill.textContent = '断网 5s → 重连续传';
+      pill.className = 'lab-step-pill is-warn';
+      setNodeState('browser', 'is-error');
+      setNodeSub('browser', '✕ 断网 5s (停在 id:4)');
+      setPg('seq', '7 (5,6,7 已落库)', 'v-green');
+      setNodeSub('pg', '新增 seq=5,6,7');
+      addLog('5.000s', '浏览器断网 5s，期间 Worker 已向 PG 写入 seq 5, 6, 7', 'log-warn');
+      caption.innerHTML = '<strong>浏览器断网 5 秒</strong>：后端仍在稳步推进并写 PG <code>seq 5, 6, 7</code>；5 秒后浏览器自动携带 <code>Last-Event-ID: 4</code> 重连！';
+      await new Promise((r) => setTimeout(r, 750));
+      if (token !== runToken) return;
+
+      setWire('ctrl-browser', 'is-hot');
+      setNodeState('control', 'is-active');
+      await animatePacket(78, 210, 78, 148, 'Last-Event-ID: 4', '#0081f2', token, 520);
+      if (token !== runToken) return;
+      setWire('ctrl-pg', 'is-ok');
+      await animatePacket(224, 66, 138, 92, 'seq > 4 → 5,6,7', '#059669', token, 520);
+      if (token !== runToken) return;
+      await animatePacket(78, 148, 78, 210, '5,6,7 + replace', '#059669', token, 520);
+      if (token !== runToken) return;
+
+      setNodeState('browser', 'is-ok');
+      setNodeSub('browser', '✓ 已补齐 seq=7 + 半句');
+      sseBadge.textContent = 'cursor: 7 ✓';
+      pill.textContent = '断点续传成功 ✓';
+      pill.className = 'lab-step-pill is-ok';
+      caption.innerHTML = '<strong>✓ 无损恢复完成！</strong>Control 查 PG 补发 <code>seq 5, 6, 7</code>，并从内存 <code>previews</code> 发一帧 <code>replace: true</code> 对齐当前打字机气泡。';
+      addLog('5.018s', '✓ 重连补发 seq 5,6,7 + replace:true 对齐打字机，0 丢失', 'log-ok');
+      btnReconnect.disabled = false;
+    });
+  });
+</script>

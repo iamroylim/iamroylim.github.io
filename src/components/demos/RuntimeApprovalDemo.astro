@@ -1,0 +1,361 @@
+---
+import DemoFrame from './DemoFrame.astro';
+---
+
+<DemoFrame
+  id="runtime-approval"
+  kicker="INTERACTIVE LAB · CH 03"
+  title="可运行演示：runLoop 三提交点、跨 Worker 零占用审批与僵尸拦截"
+  subtitle="亲自扮演审批人点击“批准/拒绝”，或一键注入“僵尸 Worker A 租约过期”，看 epoch 栅栏如何守住一致性。"
+  badge="runtime.ts"
+>
+  <div data-lab-root="runtime-approval">
+    <div class="lab-controls">
+      <button type="button" class="lab-btn is-primary" data-act="start">▶ 启动第 4 步决策</button>
+      <button type="button" class="lab-btn is-success" data-act="approve" disabled>✓ 人类批准修改</button>
+      <button type="button" class="lab-btn is-danger" data-act="deny" disabled>✕ 人类拒绝修改</button>
+      <button type="button" class="lab-btn is-danger" data-act="zombie">☣ 演练僵尸 Worker 脑裂</button>
+      <span class="lab-spacer"></span>
+      <button type="button" class="lab-btn" data-act="reset">↺ 重置</button>
+    </div>
+
+    <div class="lab-stage">
+      <svg class="lab-svg" viewBox="0 0 640 248" role="img" aria-label="runLoop 三提交点、人工审批与僵尸拦截状态图">
+        <defs>
+          <marker id="ra-arr" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto">
+            <path d="M0 1L9 5L0 9Z" fill="#737373" />
+          </marker>
+          <marker id="ra-arr-g" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto">
+            <path d="M0 1L9 5L0 9Z" fill="#059669" />
+          </marker>
+          <marker id="ra-arr-r" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto">
+            <path d="M0 1L9 5L0 9Z" fill="#dc2626" />
+          </marker>
+        </defs>
+
+        <!-- Wires -->
+        <path class="d-wire" data-wire="wa-oss" d="M168 68 L244 68" fill="none" stroke="#c8c6bf" stroke-width="1.6" marker-end="url(#ra-arr)" />
+        <path class="d-wire" data-wire="oss-pg" d="M402 68 L472 68" fill="none" stroke="#c8c6bf" stroke-width="1.6" marker-end="url(#ra-arr-g)" />
+        <path class="d-wire" data-wire="wb-oss" d="M168 180 L244 106" fill="none" stroke="#c8c6bf" stroke-width="1.6" marker-end="url(#ra-arr)" />
+        <path class="d-wire" data-wire="wa-pg-zombie" d="M168 92 C280 144 380 144 472 108" fill="none" stroke="#c8c6bf" stroke-width="1.5" stroke-dasharray="4 3" marker-end="url(#ra-arr-r)" />
+        <path class="d-wire" data-wire="human-pg" d="M548 164 L548 124" fill="none" stroke="#c8c6bf" stroke-width="1.6" marker-end="url(#ra-arr-g)" />
+
+        <!-- Worker A -->
+        <g class="d-node" data-node="wa">
+          <rect class="d-box" x="18" y="30" width="150" height="78" rx="10" fill="#1a1a19" stroke="#3f3f46" stroke-width="1.4" />
+          <text x="93" y="54" text-anchor="middle" font-size="12" font-weight="600" fill="#ffffff">Worker A</text>
+          <text x="93" y="71" text-anchor="middle" font-size="10" font-family="ui-monospace, monospace" fill="#93c5fd">房卡 epoch = 1</text>
+          <text data-sub="wa" x="93" y="94" text-anchor="middle" font-size="10" font-family="ui-monospace, monospace" fill="#a3a3a3">等待任务</text>
+        </g>
+
+        <!-- Worker B -->
+        <g class="d-node" data-node="wb">
+          <rect class="d-box" x="18" y="142" width="150" height="78" rx="10" fill="#faf9f6" stroke="#d4d4d0" stroke-width="1.4" />
+          <text x="93" y="166" text-anchor="middle" font-size="12" font-weight="600" fill="#1a1a1a">Worker B (接管者)</text>
+          <text x="93" y="183" text-anchor="middle" font-size="10" font-family="ui-monospace, monospace" fill="#737373">房卡 epoch = 2</text>
+          <text data-sub="wb" x="93" y="206" text-anchor="middle" font-size="10" font-family="ui-monospace, monospace" fill="#737373">休眠待命</text>
+        </g>
+
+        <!-- OSS Checkpoints -->
+        <g class="d-node" data-node="oss">
+          <rect class="d-box" x="246" y="24" width="156" height="92" rx="10" fill="#ffffff" stroke="#d4d4d0" stroke-width="1.4" />
+          <text x="324" y="47" text-anchor="middle" font-size="12" font-weight="600" fill="#1a1a1a">OSS 不可变快照</text>
+          <text x="324" y="64" text-anchor="middle" font-size="9.5" font-family="ui-monospace, monospace" fill="#737373">① 扣步 · ② 提案 · ③ 回执</text>
+          <rect x="260" y="75" width="128" height="28" rx="6" fill="#f8f8f7" stroke="#e5e5e0" />
+          <text data-sub="oss" x="324" y="93" text-anchor="middle" font-size="10" font-family="ui-monospace, monospace" fill="#525252">暂无快照</text>
+        </g>
+
+        <!-- PG Fence -->
+        <g class="d-node" data-node="pg">
+          <rect class="d-box" x="474" y="24" width="148" height="98" rx="10" fill="#f7fbf9" stroke="#10b981" stroke-width="1.4" />
+          <text x="548" y="47" text-anchor="middle" font-size="12" font-weight="600" fill="#065f46">PG · owned() 栅栏</text>
+          <text x="548" y="64" text-anchor="middle" font-size="9.5" font-family="ui-monospace, monospace" fill="#047857">核验 id+epoch+lease</text>
+          <rect x="486" y="75" width="124" height="34" rx="6" fill="#ffffff" stroke="#bbf7d0" />
+          <text data-sub="pg" x="548" y="96" text-anchor="middle" font-size="10" font-family="ui-monospace, monospace" fill="#525252">status: idle</text>
+        </g>
+
+        <!-- Human Approval -->
+        <g class="d-node" data-node="human">
+          <rect class="d-box" x="474" y="166" width="148" height="58" rx="10" fill="#fffbeb" stroke="#fcd34d" stroke-width="1.4" />
+          <text x="548" y="189" text-anchor="middle" font-size="11.5" font-weight="600" fill="#92400e">人工审批台 (HITL)</text>
+          <text data-sub="human" x="548" y="209" text-anchor="middle" font-size="10" font-family="ui-monospace, monospace" fill="#b45309">等待高危提案</text>
+        </g>
+
+        <!-- Moving Packet -->
+        <g class="d-pkt" data-pkt>
+          <rect x="-66" y="-12" width="132" height="24" rx="12" fill="#1a1a19" stroke="#ffffff" stroke-width="1.5" />
+          <text data-pkt-text x="0" y="3.5" text-anchor="middle" font-size="9.8" font-weight="600" font-family="ui-monospace, monospace" fill="#ffffff"></text>
+        </g>
+      </svg>
+    </div>
+
+    <div class="lab-status-bar">
+      <span class="lab-step-pill" data-pill>待命</span>
+      <span data-caption>点击 <strong>启动第 4 步决策</strong> 体验跨 Worker 审批交接，或直接点击 <strong>演练僵尸 Worker 脑裂</strong> 看 <code>LostLease</code> 拦截。</span>
+    </div>
+
+    <div class="lab-inspectors">
+      <div class="lab-pane">
+        <div class="lab-pane-head">
+          <span class="lab-pane-title">四大正交身份 ID 实时对照</span>
+          <span class="lab-pane-tag">绝不混用</span>
+        </div>
+        <dl class="lab-kv">
+          <dt>run.id</dt><dd data-kv="runId">8b3c1f20</dd>
+          <dt>epoch (房卡)</dt><dd data-kv="epoch">0</dd>
+          <dt>steps (预算)</dt><dd data-kv="steps">3</dd>
+          <dt>pending.id</dt><dd data-kv="pending">null</dd>
+          <dt>status / lease</dt><dd data-kv="status">queued / NULL</dd>
+        </dl>
+      </div>
+
+      <div class="lab-pane">
+        <div class="lab-pane-head">
+          <span class="lab-pane-title">运行事件日志</span>
+          <span class="lab-pane-tag" data-commit-tag>提交点 0/3</span>
+        </div>
+        <ul class="lab-log" data-log>
+          <li><span class="log-t">READY</span>准备在第 4 步提出修改 example/sum.js (a - b → a + b)。</li>
+        </ul>
+      </div>
+    </div>
+  </div>
+</DemoFrame>
+
+<script>
+  document.querySelectorAll<HTMLElement>('[data-lab-root="runtime-approval"]').forEach((root) => {
+    const btnStart = root.querySelector<HTMLButtonElement>('[data-act="start"]')!;
+    const btnApprove = root.querySelector<HTMLButtonElement>('[data-act="approve"]')!;
+    const btnDeny = root.querySelector<HTMLButtonElement>('[data-act="deny"]')!;
+    const btnZombie = root.querySelector<HTMLButtonElement>('[data-act="zombie"]')!;
+    const btnReset = root.querySelector<HTMLButtonElement>('[data-act="reset"]')!;
+
+    const pill = root.querySelector<HTMLElement>('[data-pill]')!;
+    const caption = root.querySelector<HTMLElement>('[data-caption]')!;
+    const commitTag = root.querySelector<HTMLElement>('[data-commit-tag]')!;
+    const logList = root.querySelector<HTMLUListElement>('[data-log]')!;
+    const pkt = root.querySelector<SVGGElement>('[data-pkt]')!;
+    const pktText = root.querySelector<SVGTextElement>('[data-pkt-text]')!;
+
+    const setSub = (n: string, t: string) => { const e = root.querySelector(`[data-sub="${n}"]`); if (e) e.textContent = t; };
+    const setNode = (n: string, c: string) => {
+      const e = root.querySelector(`[data-node="${n}"]`);
+      if (!e) return;
+      e.classList.remove('is-active', 'is-ok', 'is-warn', 'is-error', 'is-offline');
+      if (c) e.classList.add(c);
+    };
+    const setWire = (n: string, c: string) => { const e = root.querySelector(`[data-wire="${n}"]`); if (e) e.classList.add(c); };
+    const clearAll = () => {
+      root.querySelectorAll('.d-wire').forEach((w) => w.classList.remove('is-hot', 'is-ok', 'is-error'));
+      root.querySelectorAll('.d-node').forEach((n) => n.classList.remove('is-active', 'is-ok', 'is-warn', 'is-error', 'is-offline'));
+    };
+    const setKv = (k: string, v: string, cls = '') => {
+      const e = root.querySelector<HTMLElement>(`[data-kv="${k}"]`);
+      if (!e) return;
+      const ch = e.textContent !== v;
+      e.textContent = v;
+      e.className = cls;
+      if (ch) { e.classList.add('is-flash'); setTimeout(() => e.classList.remove('is-flash'), 480); }
+    };
+    const log = (tag: string, msg: string, cls = '') => {
+      const li = document.createElement('li');
+      if (cls) li.className = cls;
+      li.innerHTML = `<span class="log-t">${tag}</span>${msg}`;
+      logList.appendChild(li);
+      logList.scrollTop = logList.scrollHeight;
+    };
+
+    let token = 0;
+    const fly = (x1: number, y1: number, x2: number, y2: number, label: string, color: string, t: number, ms = 540) =>
+      new Promise<void>((res) => {
+        const rect = pkt.querySelector('rect')!;
+        rect.setAttribute('fill', color);
+        pktText.textContent = label;
+        const w = Math.max(96, Math.min(168, label.length * 6.8 + 22));
+        rect.setAttribute('x', String(-w / 2));
+        rect.setAttribute('width', String(w));
+        pkt.classList.add('is-visible');
+        const st = performance.now();
+        const loop = (now: number) => {
+          if (t !== token) { pkt.classList.remove('is-visible'); return res(); }
+          const p = Math.min(1, (now - st) / ms);
+          const e = 1 - Math.pow(1 - p, 3);
+          pkt.setAttribute('transform', `translate(${(x1 + (x2 - x1) * e).toFixed(1)}, ${(y1 + (y2 - y1) * e).toFixed(1)})`);
+          if (p < 1) requestAnimationFrame(loop);
+          else setTimeout(() => { if (t === token) pkt.classList.remove('is-visible'); res(); }, 120);
+        };
+        requestAnimationFrame(loop);
+      });
+
+    const reset = () => {
+      token++;
+      clearAll();
+      pkt.classList.remove('is-visible');
+      btnStart.disabled = false;
+      btnApprove.disabled = true;
+      btnDeny.disabled = true;
+      btnZombie.disabled = false;
+      setSub('wa', '等待任务');
+      setSub('wb', '休眠待命');
+      setSub('oss', '暂无快照');
+      setSub('pg', 'status: idle');
+      setSub('human', '等待高危提案');
+      setKv('epoch', '0');
+      setKv('steps', '3');
+      setKv('pending', 'null');
+      setKv('status', 'queued / NULL');
+      commitTag.textContent = '提交点 0/3';
+      pill.textContent = '待命';
+      pill.className = 'lab-step-pill';
+      caption.innerHTML = '点击 <strong>启动第 4 步决策</strong> 体验跨 Worker 审批交接，或直接点击 <strong>演练僵尸 Worker 脑裂</strong> 看 <code>LostLease</code> 拦截。';
+      logList.innerHTML = '<li><span class="log-t">READY</span>准备在第 4 步提出修改 example/sum.js (a - b → a + b)。</li>';
+    };
+
+    btnStart.addEventListener('click', async () => {
+      reset();
+      const t = ++token;
+      btnStart.disabled = true;
+      btnZombie.disabled = true;
+
+      // Commit 1
+      pill.textContent = '提交点 ① · 扣步记账';
+      setNode('wa', 'is-active');
+      setSub('wa', 'steps++ → 写快照 #1');
+      setKv('epoch', '1', 'v-blue');
+      setKv('steps', '4', 'v-blue');
+      setKv('status', 'running / +15s', 'v-green');
+      setWire('wa-oss', 'is-hot');
+      caption.innerHTML = '<strong>提交点 ①（请求模型前）</strong>：Worker A 先把 <code>steps</code> 推进到 <code>4</code> 并上传快照 <code>#1</code>，防止崩溃白嫖预算。';
+      await fly(168, 68, 246, 68, 'snapshot #1 (steps=4)', '#0081f2', t);
+      if (t !== token) return;
+      setSub('oss', '#1 · steps=4');
+      setSub('pg', 'running · ep=1');
+      commitTag.textContent = '提交点 1/3';
+      log('COMMIT ①', 'steps=4 已落盘，开始调用 LLM', 'log-blue');
+      await new Promise((r) => setTimeout(r, 450));
+      if (t !== token) return;
+
+      // Commit 2 + Waiting
+      clearAll();
+      pill.textContent = '提交点 ② · 挂起等审批';
+      pill.className = 'lab-step-pill is-warn';
+      setNode('wa', 'is-warn');
+      setSub('wa', '存 pending → 释放租约下班');
+      setWire('wa-oss', 'is-hot');
+      setWire('oss-pg', 'is-ok');
+      caption.innerHTML = '<strong>提交点 ②（收到 edit_file 提案）</strong>：存快照 <code>#2</code>（含 <code>pending: 8b3c1f20/4</code>），PG 切 <code>waiting</code> 并清空租约，<strong>Worker A 零内存占用直接退场！</strong>';
+      await fly(168, 68, 246, 68, 'snapshot #2 (pending)', '#b45309', t);
+      if (t !== token) return;
+      await fly(402, 68, 474, 68, 'waiting · lease=NULL', '#059669', t);
+      if (t !== token) return;
+
+      setNode('wa', 'is-offline');
+      setSub('wa', '已退场 (0 内存占用)');
+      setNode('oss', 'is-ok');
+      setSub('oss', '#2 · pending=R/4');
+      setNode('pg', 'is-warn');
+      setSub('pg', 'waiting · lease=NULL');
+      setNode('human', 'is-active');
+      setSub('human', '请点上方 批准/拒绝');
+      setKv('pending', '8b3c1f20/4', 'v-amber');
+      setKv('status', 'waiting / NULL', 'v-amber');
+      commitTag.textContent = '提交点 2/3 · 等待审批';
+      log('COMMIT ②', 'Worker A 落盘 pending 并清空租约退出（可等待数小时）', 'log-warn');
+      btnApprove.disabled = false;
+      btnDeny.disabled = false;
+    });
+
+    const handleDecision = async (allow: boolean) => {
+      const t = ++token;
+      btnApprove.disabled = true;
+      btnDeny.disabled = true;
+      clearAll();
+
+      pill.textContent = allow ? '已批准 → Worker B 接力' : '已拒绝 → 回传 denied';
+      pill.className = allow ? 'lab-step-pill is-ok' : 'lab-step-pill is-warn';
+      setNode('human', allow ? 'is-ok' : 'is-error');
+      setSub('human', allow ? '3 小时后点击批准 ✓' : '点击拒绝修改 ✕');
+      setWire('human-pg', 'is-ok');
+      await fly(548, 166, 548, 122, allow ? 'decision=true' : 'decision=false', allow ? '#059669' : '#dc2626', t);
+      if (t !== token) return;
+
+      setNode('wb', 'is-active');
+      setSub('wb', '认领 epoch=2 · 跳过 LLM');
+      setKv('epoch', '2 (换人递增!)', 'v-blue');
+      setKv('steps', '4 (绝不重扣!)', 'v-green');
+      setKv('status', 'running / +15s', 'v-green');
+      setWire('wb-oss', 'is-hot');
+      caption.innerHTML = allow
+        ? '<strong>跨机断点接力</strong>：全新 Worker B 拿到 <code>epoch=2</code>，读快照 <code>#2</code> 发现 <code>pending</code> 与批准一致，<strong>直接跳过 LLM 调沙箱改文件</strong>，<code>steps</code> 仍为 <code>4</code>！'
+        : '<strong>尊重拒绝策略</strong>：Worker B 拿到 <code>epoch=2</code>，直接生成 <code>status: "denied"</code> 工具回执存入快照 <code>#3</code>，让模型向用户解释或换方案。';
+      await fly(168, 180, 246, 106, '读 #2 → 写 #3', '#0081f2', t);
+      if (t !== token) return;
+      setWire('oss-pg', 'is-ok');
+      await fly(402, 68, 474, 68, 'COMMIT ③', '#059669', t);
+      if (t !== token) return;
+
+      setNode('wb', 'is-ok');
+      setSub('wb', allow ? '✓ 已改 sum.js 并发布' : '✓ 已回传 denied 证据');
+      setNode('oss', 'is-ok');
+      setSub('oss', allow ? '#3 · Turn ok (新源码)' : '#3 · Turn denied');
+      setNode('pg', 'is-ok');
+      setSub('pg', 'done · lease=NULL');
+      setKv('pending', 'null (已清除)', 'v-green');
+      setKv('status', 'done / NULL', 'v-green');
+      commitTag.textContent = '提交点 3/3 ✓';
+      pill.textContent = '提交点 ③ · 安全收敛 ✓';
+      pill.className = 'lab-step-pill is-ok';
+      log('COMMIT ③', allow ? 'Worker B (epoch=2) 跳过 LLM 完成改码，提交快照 #3' : 'Worker B 写入 denied 回执，绝不重试被拒编辑', 'log-ok');
+      btnStart.disabled = false;
+      btnZombie.disabled = false;
+    };
+
+    btnApprove.addEventListener('click', () => handleDecision(true));
+    btnDeny.addEventListener('click', () => handleDecision(false));
+
+    btnZombie.addEventListener('click', async () => {
+      reset();
+      const t = ++token;
+      btnStart.disabled = true;
+      btnZombie.disabled = true;
+
+      pill.textContent = '故障注入 · 僵尸 Worker 脑裂';
+      pill.className = 'lab-step-pill is-error';
+      setNode('wa', 'is-error');
+      setSub('wa', '卡死 20s (租约已过期!)');
+      setNode('wb', 'is-ok');
+      setSub('wb', '已接管 epoch=2 并推进');
+      setNode('pg', 'is-ok');
+      setSub('pg', '当前有效 epoch=2');
+      setKv('epoch', '2 (PG 最新)', 'v-green');
+      setKv('steps', '4', 'v-green');
+      setKv('status', 'running (Worker B)', 'v-green');
+      log('LEASE EXP', 'Worker A (epoch=1) 卡死 20s > 15s TTL，Worker B 接管 epoch=2', 'log-warn');
+      caption.innerHTML = '<strong>脑裂场景</strong>：Worker A（旧房卡 <code>epoch=1</code>）卡死 20 秒苏醒，试图把旧快照写入 PG 覆盖 Worker B（<code>epoch=2</code>）的最新进度…';
+      await new Promise((r) => setTimeout(r, 650));
+      if (t !== token) return;
+
+      setWire('wa-oss', 'is-hot');
+      await fly(168, 68, 246, 68, '旧快照 (随机键孤儿)', '#737373', t, 500);
+      if (t !== token) return;
+      setSub('oss', '防覆盖写入无害孤儿');
+      log('OSS PUT', 'Worker A 传旧快照 → 随机键 + IfNoneMatch，不会覆盖 B 的快照', 'log-blue');
+
+      setWire('wa-pg-zombie', 'is-error');
+      await fly(168, 92, 474, 108, 'WHERE epoch=1 ?', '#dc2626', t, 620);
+      if (t !== token) return;
+
+      setNode('pg', 'is-ok');
+      setNode('wa', 'is-error');
+      setSub('wa', '✕ 抛 LostLease 终止');
+      pill.textContent = '栅栏拦截成功 · 0 污染 ✓';
+      pill.className = 'lab-step-pill is-ok';
+      caption.innerHTML = '<strong>✓ 栅栏拦截！</strong><code>owned()</code> 短事务校验 <code>epoch=1</code> 返回 0 行，当场抛出 <code>LostLease</code> 拒绝写入；旧 OSS 文件 1 小时后由孤儿 GC 清理。';
+      log('FENCED ✓', 'PG owned() 核验 epoch=1 ≠ 2 → 抛出 LostLease，新进度毫发无损！', 'log-ok');
+      btnStart.disabled = false;
+      btnZombie.disabled = false;
+    });
+
+    btnReset.addEventListener('click', reset);
+  });
+</script>

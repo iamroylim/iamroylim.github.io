@@ -11,6 +11,9 @@ seriesOrder: 3
 seriesStage: 卷二 · 运行内核
 ---
 
+import RuntimeApprovalDemo from '../../components/demos/RuntimeApprovalDemo.astro';
+
+
 前两篇我们站在系统外围，立住了全局拓扑和 Control ↔ PG ↔ Redis ↔ Worker 的连接协议。从这篇开始正式进入卷二——钻进五个核心模块的源码，逐个拆开内部状态机。
 
 第一站就是 Worker 真正驱动 Agent 思考和干活的心脏：**`runLoop` 状态机**（`src/core/runtime.ts`）。
@@ -77,6 +80,8 @@ export async function runLoop(run: Run, decide: Decide, execute: Execute, journa
 | **① 请求模型前** | `steps++`，写快照 `#1` 并插入 `tiny_dispatches` | 预算已记账防白嫖重试；此时无 `pending`，接管者重新发起决策 |
 | **② 收到工具提案后** | 写入 `pending = { id, call }` 存快照 `#2`，保留旧源码 | 接管者看到 `pending`，**跳过模型调用**，直接核对审批并执行原提案，不再扣步 |
 | **③ 工具执行完成后** | 追加完整 `Turn`、清空 `pending`、发布新源码存快照 `#3` | 消费旧审批记录，无缝进入下一步 `Step + 1` |
+
+<RuntimeApprovalDemo />
 
 ## 三、零占用人工审批与僵尸 Worker 防脑裂（真实数据 Case）
 

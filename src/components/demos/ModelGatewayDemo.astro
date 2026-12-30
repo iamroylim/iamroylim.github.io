@@ -1,0 +1,258 @@
+---
+import DemoFrame from './DemoFrame.astro';
+---
+
+<DemoFrame
+  id="model-gateway"
+  kicker="INTERACTIVE LAB · CH 06"
+  title="可运行演示：模型网关故障注入——何时能切备用，何时必须立刻停？"
+  subtitle="任选一种真实线上故障并触发第 4 步请求，观察路由门禁、128K→8K 跨窗口重编译与 tiny_dispatches.routes 账本变化。"
+  badge="ADR 0005 · router.ts"
+>
+  <div data-lab-root="model-gateway">
+    <div class="lab-controls">
+      <button type="button" class="lab-btn is-primary" data-fault="503">⚡ 注入 HTTP 503</button>
+      <button type="button" class="lab-btn" data-fault="429">注入 HTTP 429</button>
+      <button type="button" class="lab-btn is-danger" data-fault="401">注入 HTTP 401</button>
+      <button type="button" class="lab-btn is-danger" data-fault="midstream">注入 200 断流</button>
+      <button type="button" class="lab-btn is-danger" data-fault="lostlease">注入 LostLease</button>
+      <span class="lab-spacer"></span>
+      <button type="button" class="lab-btn" data-act="reset">↺ 重置</button>
+    </div>
+
+    <div class="lab-stage">
+      <svg class="lab-svg" viewBox="0 0 640 248" role="img" aria-label="模型网关路由降级与切换门禁交互演示">
+        <defs>
+          <marker id="mg-arr" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto">
+            <path d="M0 1L9 5L0 9Z" fill="#737373" />
+          </marker>
+          <marker id="mg-arr-g" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto">
+            <path d="M0 1L9 5L0 9Z" fill="#059669" />
+          </marker>
+          <marker id="mg-arr-r" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto">
+            <path d="M0 1L9 5L0 9Z" fill="#dc2626" />
+          </marker>
+        </defs>
+
+        <!-- Wires -->
+        <path class="d-wire" data-wire="rt-c1" d="M144 98 L206 98" fill="none" stroke="#c8c6bf" stroke-width="1.6" marker-end="url(#mg-arr)" />
+        <path class="d-wire" data-wire="c1-gate" d="M388 98 L442 98" fill="none" stroke="#c8c6bf" stroke-width="1.6" marker-end="url(#mg-arr-r)" />
+        <path class="d-wire" data-wire="gate-recomp" d="M530 132 L530 166 L388 192" fill="none" stroke="#c8c6bf" stroke-width="1.6" stroke-dasharray="4 3" marker-end="url(#mg-arr-g)" />
+
+        <!-- Runtime Box -->
+        <g class="d-node" data-node="rt">
+          <rect class="d-box" x="18" y="48" width="126" height="100" rx="10" fill="#1a1a19" stroke="#3f3f46" stroke-width="1.4" />
+          <text x="81" y="74" text-anchor="middle" font-size="11.5" font-weight="600" fill="#93c5fd">Runtime</text>
+          <text data-sub="rt-step" x="81" y="96" text-anchor="middle" font-size="10.5" font-family="ui-monospace, monospace" fill="#ffffff">step = 4</text>
+          <text x="81" y="114" text-anchor="middle" font-size="9.5" font-family="ui-monospace, monospace" fill="#a3a3a3">epoch = 1</text>
+          <text data-sub="rt" x="81" y="135" text-anchor="middle" font-size="9.5" font-family="ui-monospace, monospace" fill="#fde68a">route:code</text>
+        </g>
+
+        <!-- Candidate 0: Skipped -->
+        <g class="d-node" data-node="c0">
+          <rect class="d-box" x="208" y="16" width="180" height="36" rx="8" fill="#f4f4f2" stroke="#d4d4d0" stroke-dasharray="4 3" />
+          <text x="298" y="38" text-anchor="middle" font-size="9.8" font-family="ui-monospace, monospace" fill="#737373">text-fast (tools:false) → SKIP</text>
+        </g>
+
+        <!-- Candidate 1: Primary -->
+        <g class="d-node" data-node="c1">
+          <rect class="d-box" x="208" y="64" width="180" height="68" rx="10" fill="#ffffff" stroke="#d4d4d0" stroke-width="1.4" />
+          <text x="298" y="86" text-anchor="middle" font-size="11" font-weight="600" font-family="ui-monospace, monospace" fill="#1a1a1a">attempt=1 · primary</text>
+          <text x="298" y="103" text-anchor="middle" font-size="9.5" font-family="ui-monospace, monospace" fill="#737373">128K · o200k_base</text>
+          <text data-sub="c1" x="298" y="121" text-anchor="middle" font-size="10" font-family="ui-monospace, monospace" fill="#525252">待触发</text>
+        </g>
+
+        <!-- Switch Gate -->
+        <g class="d-node" data-node="gate">
+          <rect class="d-box" x="444" y="58" width="178" height="74" rx="10" fill="#faf9f6" stroke="#1a1a1a" stroke-width="1.4" />
+          <text x="533" y="80" text-anchor="middle" font-size="11.5" font-weight="600" fill="#1a1a1a">切换门禁 (routed)</text>
+          <text x="533" y="98" text-anchor="middle" font-size="9.5" font-family="ui-monospace, monospace" fill="#525252">仅放行 HTTP 429 / 503</text>
+          <text data-sub="gate" x="533" y="118" text-anchor="middle" font-size="10" font-weight="600" font-family="ui-monospace, monospace" fill="#737373">等待响应</text>
+        </g>
+
+        <!-- Candidate 2: Backup + Recompile -->
+        <g class="d-node" data-node="c2">
+          <rect class="d-box" x="150" y="158" width="238" height="74" rx="10" fill="#f7fbf9" stroke="#d4d4d0" stroke-width="1.4" />
+          <text x="269" y="180" text-anchor="middle" font-size="11" font-weight="600" font-family="ui-monospace, monospace" fill="#065f46">attempt=2 · qwen-backup</text>
+          <text x="269" y="197" text-anchor="middle" font-size="9.5" font-family="ui-monospace, monospace" fill="#1d4ed8">重编上下文：8K · cl100k_base</text>
+          <text data-sub="c2" x="269" y="218" text-anchor="middle" font-size="10" font-family="ui-monospace, monospace" fill="#737373">备用待命</text>
+        </g>
+
+        <!-- Packet -->
+        <g class="d-pkt" data-pkt>
+          <rect x="-66" y="-12" width="132" height="24" rx="12" fill="#1a1a19" stroke="#ffffff" stroke-width="1.5" />
+          <text data-pkt-text x="0" y="3.5" text-anchor="middle" font-size="9.8" font-weight="600" font-family="ui-monospace, monospace" fill="#ffffff"></text>
+        </g>
+      </svg>
+    </div>
+
+    <div class="lab-status-bar">
+      <span class="lab-step-pill" data-pill>请选择故障</span>
+      <span data-caption>点击上方任一故障按钮（如 <strong>⚡ 注入 HTTP 503</strong> 或 <strong>注入 200 断流</strong>），查看网关是否放行切换以及为何如此决策。</span>
+    </div>
+
+    <div class="lab-inspectors">
+      <div class="lab-pane">
+        <div class="lab-pane-head">
+          <span class="lab-pane-title">PG · tiny_dispatches.routes 实时账本</span>
+          <span class="lab-pane-tag" data-step-tag>step=4 · 逻辑步不变</span>
+        </div>
+        <pre class="lab-code" data-routes>// 点击上方按钮触发路由尝试...</pre>
+      </div>
+
+      <div class="lab-pane">
+        <div class="lab-pane-head">
+          <span class="lab-pane-title">门禁裁决依据</span>
+          <span class="lab-pane-tag" data-verdict-tag>待裁决</span>
+        </div>
+        <ul class="lab-log" data-log>
+          <li><span class="log-t">RULE</span>候选 0 (text-fast) 因 tools=false 在发请求前即被过滤跳过。</li>
+        </ul>
+      </div>
+    </div>
+  </div>
+</DemoFrame>
+
+<script>
+  document.querySelectorAll<HTMLElement>('[data-lab-root="model-gateway"]').forEach((root) => {
+    const faultBtns = root.querySelectorAll<HTMLButtonElement>('[data-fault]');
+    const btnReset = root.querySelector<HTMLButtonElement>('[data-act="reset"]')!;
+    const pill = root.querySelector<HTMLElement>('[data-pill]')!;
+    const caption = root.querySelector<HTMLElement>('[data-caption]')!;
+    const routesEl = root.querySelector<HTMLElement>('[data-routes]')!;
+    const verdictTag = root.querySelector<HTMLElement>('[data-verdict-tag]')!;
+    const logList = root.querySelector<HTMLUListElement>('[data-log]')!;
+    const pkt = root.querySelector<SVGGElement>('[data-pkt]')!;
+    const pktText = root.querySelector<SVGTextElement>('[data-pkt-text]')!;
+
+    const setSub = (n: string, t: string) => { const e = root.querySelector(`[data-sub="${n}"]`); if (e) e.textContent = t; };
+    const setNode = (n: string, c: string) => {
+      const e = root.querySelector(`[data-node="${n}"]`);
+      if (!e) return;
+      e.classList.remove('is-active', 'is-ok', 'is-warn', 'is-error', 'is-offline');
+      if (c) e.classList.add(c);
+    };
+    const setWire = (n: string, c: string) => { const e = root.querySelector(`[data-wire="${n}"]`); if (e) e.classList.add(c); };
+    const clearAll = () => {
+      root.querySelectorAll('.d-wire').forEach((w) => w.classList.remove('is-hot', 'is-ok', 'is-error'));
+      root.querySelectorAll('.d-node').forEach((n) => n.classList.remove('is-active', 'is-ok', 'is-warn', 'is-error', 'is-offline'));
+    };
+    const log = (tag: string, msg: string, cls = '') => {
+      const li = document.createElement('li');
+      if (cls) li.className = cls;
+      li.innerHTML = `<span class="log-t">${tag}</span>${msg}`;
+      logList.appendChild(li);
+    };
+
+    let token = 0;
+    const fly = (x1: number, y1: number, x2: number, y2: number, label: string, color: string, t: number, ms = 500) =>
+      new Promise<void>((res) => {
+        const rect = pkt.querySelector('rect')!;
+        rect.setAttribute('fill', color);
+        pktText.textContent = label;
+        const w = Math.max(94, Math.min(168, label.length * 6.8 + 22));
+        rect.setAttribute('x', String(-w / 2));
+        rect.setAttribute('width', String(w));
+        pkt.classList.add('is-visible');
+        const st = performance.now();
+        const tick = (now: number) => {
+          if (t !== token) { pkt.classList.remove('is-visible'); return res(); }
+          const p = Math.min(1, (now - st) / ms);
+          const e = 1 - Math.pow(1 - p, 3);
+          pkt.setAttribute('transform', `translate(${(x1 + (x2 - x1) * e).toFixed(1)}, ${(y1 + (y2 - y1) * e).toFixed(1)})`);
+          if (p < 1) requestAnimationFrame(tick);
+          else setTimeout(() => { if (t === token) pkt.classList.remove('is-visible'); res(); }, 120);
+        };
+        requestAnimationFrame(tick);
+      });
+
+    const reset = () => {
+      token++;
+      clearAll();
+      pkt.classList.remove('is-visible');
+      setSub('c1', '待触发');
+      setSub('gate', '等待响应');
+      setSub('c2', '备用待命');
+      verdictTag.textContent = '待裁决';
+      pill.textContent = '请选择故障';
+      pill.className = 'lab-step-pill';
+      caption.innerHTML = '点击上方任一故障按钮（如 <strong>⚡ 注入 HTTP 503</strong> 或 <strong>注入 200 断流</strong>），查看网关是否放行切换以及为何如此决策。';
+      routesEl.textContent = '// 点击上方按钮触发路由尝试...';
+      logList.innerHTML = '<li><span class="log-t">RULE</span>候选 0 (text-fast) 因 tools=false 在发请求前即被过滤跳过。</li>';
+    };
+
+    const runScenario = async (fault: string) => {
+      reset();
+      const t = ++token;
+      logList.innerHTML = '';
+
+      setNode('rt', 'is-active');
+      setWire('rt-c1', 'is-hot');
+      await fly(144, 98, 208, 98, 'step=4, attempt=1', '#0081f2', t, 460);
+      if (t !== token) return;
+
+      const allowFallback = fault === '503' || fault === '429';
+      const firstAttempt: Record<string, unknown> =
+        fault === '503'
+          ? { model: 'openai:primary', attempt: 1, outcome: 'busy', http: 503, ms: 342 }
+          : fault === '429'
+            ? { model: 'openai:primary', attempt: 1, outcome: 'busy', http: 429, ms: 215 }
+            : fault === '401'
+              ? { model: 'openai:primary', attempt: 1, outcome: 'error', http: 401, ms: 180 }
+              : fault === 'midstream'
+                ? { model: 'openai:primary', attempt: 1, outcome: 'error', http: 200, ms: 1420 }
+                : { model: 'openai:primary', attempt: 1, outcome: 'aborted', ms: 5012 };
+
+      setNode('c1', allowFallback ? 'is-warn' : 'is-error');
+      setSub('c1', fault === 'midstream' ? 'HTTP 200 吐半句断流!' : fault === 'lostlease' ? 'AbortSignal 掐断' : `返回 HTTP ${fault}`);
+      routesEl.textContent = JSON.stringify([firstAttempt], null, 2);
+      setWire('c1-gate', 'is-error');
+      await fly(388, 98, 444, 98, fault === 'midstream' ? '200 + EOF' : fault === 'lostlease' ? 'LostLease' : `HTTP ${fault}`, '#dc2626', t, 480);
+      if (t !== token) return;
+
+      if (allowFallback) {
+        setNode('gate', 'is-ok');
+        setSub('gate', `✓ 放行切备用 (${fault})`);
+        verdictTag.textContent = '放行切备选 ✓';
+        log('GATE ✓', `显式 HTTP ${fault} 且无任何已吐输出 → 允许触发唯一一次备选切换`, 'log-ok');
+        log('RECOMPILE', '主模型 128K → 备选 8K：调用 prepareContext() 切 cl100k_base 重算裁剪！', 'log-blue');
+
+        setWire('gate-recomp', 'is-ok');
+        await fly(530, 150, 388, 192, '重编 8K → attempt=2', '#059669', t, 560);
+        if (t !== token) return;
+
+        const secondAttempt = { model: 'ollama:qwen-backup', attempt: 2, outcome: 'ok', http: 200, ms: 1890, window: 8192 };
+        routesEl.textContent = JSON.stringify([firstAttempt, secondAttempt], null, 2);
+        setNode('c2', 'is-ok');
+        setSub('c2', '✓ HTTP 200 成功收敛');
+        setNode('rt', 'is-ok');
+        pill.textContent = '安全降级成功 · step 仍为 4 ✓';
+        pill.className = 'lab-step-pill is-ok';
+        caption.innerHTML = `<strong>✓ 降级成功！</strong>备用模型按 <code>8K / cl100k_base</code> 重算上下文并完成决策；<code>delta</code> 坐标升级为 <code>attempt=2</code>，<strong>总逻辑步数仍只记 1 步（step=4）</strong>。`;
+        log('DONE ✓', 'attempt=2 返回合法决策，未续租、未放宽审批、未重置 Doom Loop', 'log-ok');
+      } else {
+        setNode('gate', 'is-error');
+        setSub('gate', '✕ 禁止切换，立刻报错');
+        setNode('c2', 'is-offline');
+        setSub('c2', '未触达 (被门禁拦住)');
+        verdictTag.textContent = '禁止切换 ✕';
+        pill.textContent = '门禁熔断 · 拒绝切备用';
+        pill.className = 'lab-step-pill is-error';
+
+        if (fault === '401') {
+          caption.innerHTML = '<strong>✕ 严禁切备用！</strong><code>HTTP 401</code> 是明确鉴权/密钥失效，静默切备用只会掩盖真实配置故障，必须立刻显式暴露。';
+          log('GATE ✕', 'HTTP 401 不属于 429/503 → 立刻抛错暴露密钥缺陷', 'log-err');
+        } else if (fault === 'midstream') {
+          caption.innerHTML = '<strong>✕ 严禁切备用！</strong>主模型已返回 <code>HTTP 200</code> 并向前端吐了半截字，绝不能切去备用模型把两个模型的半截话或残缺工具 JSON 缝合在一起！';
+          log('GATE ✕', 'HTTP 200 建流后中断 → 禁止双模型拼接乱码，立刻失败等待上层安全处理', 'log-err');
+        } else {
+          caption.innerHTML = '<strong>✕ 立刻中止！</strong>租约已丢失（<code>signal.aborted = true</code>），当前 Worker 已无权推进任务，直接掐断连接防止脑裂。';
+          log('ABORT ✕', 'signal.aborted 置位 → 跳过全部剩余候选，绝不浪费 Token', 'log-err');
+        }
+      }
+    };
+
+    faultBtns.forEach((b) => b.addEventListener('click', () => runScenario(b.dataset.fault!)));
+    btnReset.addEventListener('click', reset);
+  });
+</script>

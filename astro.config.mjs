@@ -1,4 +1,5 @@
 import { defineConfig } from 'astro/config';
+import mdx from '@astrojs/mdx';
 import sitemap from '@astrojs/sitemap';
 import { unified } from '@astrojs/markdown-remark';
 import rehypeSlug from 'rehype-slug';
@@ -72,7 +73,7 @@ const editorialLightTheme = {
 
 export default defineConfig({
   site: 'https://iamroylim.github.io',
-  integrations: [sitemap()],
+  integrations: [mdx(), sitemap()],
   markdown: {
     processor: unified({
       rehypePlugins: [

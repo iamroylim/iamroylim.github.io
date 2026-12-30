@@ -10,6 +10,9 @@ seriesOrder: 2
 seriesStage: 卷一 · 跨模块连接
 ---
 
+import RedisBellringerDemo from '../../components/demos/RedisBellringerDemo.astro';
+
+
 上一篇立住了全局架构：Control 和 Worker 之间没有任何直连 RPC，完全通过中间的 PG、Redis 和 OSS 协作。紧接着几乎每个开发者都会问出一连串极真实的后端问题：
 
 - **Redis 里到底存了什么 key 和 value？**
@@ -45,6 +48,8 @@ seriesStage: 卷一 · 跨模块连接
   - `1.200s`：兜底闹钟调 `claim()`，看到躺着的 `queued` 行，照样原子改成 `running` 接走。
 
 > 一句话记住这条连接法则：**Redis 只管“早点叫醒你”（压低延迟），PG 靠原子状态流转 `queued → running` 管“只领一次”（保唯一）。就算门铃响 100 声，或者闹钟跟门铃同一毫秒撞车，货架上的包裹被领走一次后，剩下 99 次全是空跑。**
+
+<RedisBellringerDemo />
 
 ## 二、真实数据解剖：Redis 里到底有哪些 Key 和 Value？
 

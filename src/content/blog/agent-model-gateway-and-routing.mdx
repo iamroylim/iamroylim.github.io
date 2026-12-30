@@ -10,6 +10,9 @@ seriesOrder: 6
 seriesStage: 卷二 · 模型网关
 ---
 
+import ModelGatewayDemo from '../../components/demos/ModelGatewayDemo.astro';
+
+
 很多人在接入大模型 API 时，会顺手写一个很“聪明”的重试包装：*“只要 `fetch` 报错，就 sleep 2 秒切备用模型再试一次，最多试 5 次。”*
 
 在普通聊天场景里，这种粗放重试也许能蒙混过关；但在有状态、会改代码、带流式打字机的工业级 Agent 里，它会立刻制造三类隐蔽灾难：
@@ -98,6 +101,8 @@ export function routed(hooks: Routing, request: typeof fetch, adapter: Adapter):
 | **`HTTP 200` 建流后断流 / JSON 残缺** | **否**（立刻失败） | 前端 SSE 气泡可能已经收到前段文字，绝不把两个模型的半截输出拼在一起，更绝不执行半条工具指令 |
 
 同时注意：就算主模型在 `attempt = 1` 时流式吐字前返回了 `503`，在备用模型 `attempt = 2` 开始吐字时，Redis `tiny:delta` 里的三元组 `(epoch, step, attempt)` 会从 `(1, 4, 1)` 变成 `(1, 4, 2)`——第 02 篇里的 `receive()` 看到 `attempt` 递增，会自动清空旧预览前缀，杜绝字块串台。
+
+<ModelGatewayDemo />
 
 ## 四、跨窗口降级重算：128K 主模型切 8K 备用模型怎么不炸？
 

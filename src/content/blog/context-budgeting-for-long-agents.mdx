@@ -10,6 +10,9 @@ seriesOrder: 5
 seriesStage: 卷二 · 上下文工程
 ---
 
+import ContextBudgetDemo from '../../components/demos/ContextBudgetDemo.astro';
+
+
 很多团队把 Agent 的效果不好归咎于“模型不够聪明”，但真把每一步发给大模型的原始 JSON 抓出来看，往往会发现问题出在**上下文工程（Context Engineering）**：
 
 - 每步把动态时间戳塞在 System Prompt 第一行，或者动态增删工具定义，导致 Prompt Cache（KV Cache）命中率归零，延迟翻倍、账单翻十倍；
@@ -82,6 +85,8 @@ function pair({ call, result }: Turn, index: number, protocol: 'openai' | 'ollam
 - **工具 Schema 必须参与计费**：`cost()` 计算的是整包序列化 `{ messages, tools }` 的真实 Token 数（支持 `o200k_base`、`cl100k_base` 以及保守的 `utf8` 字节计数），绝不能只算消息正文；
 - **为什么压缩目标（如 24K）远低于触发点（98.6K）？** 这就是经典的**滞回（Hysteresis）设计**：如果每次压到 98% 就停手，下一轮多说一句话又会立刻重算摘要、击穿 KV Cache；一次性压回工作集目标，就能换来接下来连续几十步免压缩的高缓存命中区间；
 - **推理模型的 Thinking Token 必须算进 `O`**：如果模型把内部思维链计入输出配额，必须把推理预留一并放进 `outputReserve`。
+
+<ContextBudgetDemo />
 
 ## 四、四级确定性降载源码与 240 轮真实压测 Case
 

@@ -1,0 +1,29 @@
+---
+import '../../styles/mdx-lab.css';
+
+interface Props {
+  id: string;
+  kicker?: string;
+  title: string;
+  subtitle?: string;
+  badge?: string;
+}
+
+const { id, kicker = 'INTERACTIVE LAB', title, subtitle, badge = '可点击运行' } = Astro.props;
+---
+
+<section class="lab-card" data-lab={id} aria-label={title}>
+  <header class="lab-head">
+    <div class="lab-head-left">
+      <div class="lab-kicker-row">
+        <span class="lab-pulse" aria-hidden="true"></span>
+        <span class="lab-kicker">{kicker}</span>
+      </div>
+      <div class="lab-title">{title}</div>
+      {subtitle && <div class="lab-subtitle">{subtitle}</div>}
+    </div>
+    <span class="lab-badge">{badge}</span>
+  </header>
+
+  <slot />
+</section>
