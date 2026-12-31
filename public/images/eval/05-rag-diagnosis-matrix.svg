@@ -1,40 +1,48 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 960 450" role="img" aria-label="RAG 评测四维诊断矩阵：把检索层故障与生成层幻觉彻底拆开">
-  <rect width="960" height="450" rx="16" fill="#f8f8f7" />
-  <rect x="16" y="16" width="928" height="418" rx="14" fill="#ffffff" stroke="#e5e5e3" />
+<svg xmlns="http://www.w3.org/2000/svg" width="480" height="602" viewBox="0 0 480 602" role="img" aria-label="退货问题的三项核对。D4、D5 从第 4、5 名移至前两名。两项事实均有证据，固定回答仍只有一条断言有依据，忠实度为 0.5。">
+  <rect width="480" height="602" rx="18" fill="#f5f6f8"/>
+  <g font-family="PingFang SC, Microsoft YaHei, sans-serif" font-size="19" fill="#192b40">
+    <text x="22" y="38" font-size="23" font-weight="700">05　跨境退货的运费和清关费</text>
 
-  <text x="42" y="52" fill="#0369a1" font-family="ui-monospace, monospace" font-size="11.5" font-weight="600">EVAL 05 · RAG &amp; MEMORY DIAGNOSTICS</text>
-  <text x="42" y="80" fill="#1a1a1a" font-family="PingFang SC, sans-serif" font-size="20" font-weight="700">RAG 答错了先别忙着改 Prompt：用四象限把“检索锅”和“生成锅”拆开</text>
+    <rect x="14" y="57" width="452" height="222" rx="12" fill="#fff" stroke="#cbd5e1"/>
+    <text x="30" y="89" fill="#164e84" font-size="21" font-weight="700">1　文档排名</text>
+    <text x="448" y="88" text-anchor="end" fill="#16634d">目标文档 D4、D5</text>
+    <text x="30" y="133">原顺序</text>
+    <text x="30" y="181">重排后</text>
+    <g fill="#edf1f6">
+      <rect x="110" y="107" width="62" height="38" rx="7"/>
+      <rect x="179" y="107" width="62" height="38" rx="7"/>
+      <rect x="248" y="107" width="62" height="38" rx="7"/>
+      <rect x="248" y="155" width="62" height="38" rx="7"/>
+      <rect x="317" y="155" width="62" height="38" rx="7"/>
+      <rect x="386" y="155" width="62" height="38" rx="7"/>
+    </g>
+    <g fill="#13634e">
+      <rect x="317" y="107" width="62" height="38" rx="7"/>
+      <rect x="386" y="107" width="62" height="38" rx="7"/>
+      <rect x="110" y="155" width="62" height="38" rx="7"/>
+      <rect x="179" y="155" width="62" height="38" rx="7"/>
+    </g>
+    <g text-anchor="middle" font-weight="600">
+      <text x="141" y="133">D1</text><text x="210" y="133">D2</text><text x="279" y="133">D3</text>
+      <text x="348" y="133" fill="#fff">D4</text><text x="417" y="133" fill="#fff">D5</text>
+      <text x="141" y="181" fill="#fff">D4</text><text x="210" y="181" fill="#fff">D5</text>
+      <text x="279" y="181">D1</text><text x="348" y="181">D2</text><text x="417" y="181">D3</text>
+    </g>
+    <text x="30" y="225">Context Precision</text>
+    <text x="448" y="225" text-anchor="end" font-weight="600">0.325 → 1.000</text>
+    <text x="30" y="258">NDCG@5</text>
+    <text x="448" y="258" text-anchor="end" font-weight="600">0.501 → 1.000</text>
 
-  <!-- Left column: Retrieval -->
-  <rect x="42" y="106" width="424" height="218" rx="12" fill="#eff6ff" stroke="#93c5fd" />
-  <text x="62" y="134" fill="#1d4ed8" font-family="ui-monospace, monospace" font-size="12" font-weight="700">A · 检索层指标（查“找没找到”）</text>
+    <rect x="14" y="291" width="452" height="137" rx="12" fill="#eff6ff" stroke="#b5d3f3"/>
+    <text x="30" y="324" fill="#164e84" font-size="21" font-weight="700">2　参考事实</text>
+    <text x="448" y="324" text-anchor="end" font-weight="600">覆盖 2/2</text>
+    <text x="30" y="366">买家承担运费</text><text x="448" y="366" text-anchor="end">D4 有规定</text>
+    <text x="30" y="402">买家承担清关费</text><text x="448" y="402" text-anchor="end">D5 有规定</text>
 
-  <rect x="62" y="150" width="384" height="72" rx="9" fill="#ffffff" stroke="#bfdbfe" />
-  <text x="78" y="174" fill="#0f172a" font-family="PingFang SC, sans-serif" font-size="13.5" font-weight="700">Context Recall（上下文召回率）</text>
-  <text x="78" y="196" fill="#475569" font-family="PingFang SC, sans-serif" font-size="12">标准答案依赖的事实，在 Top-K 召回片段里出现了多少？</text>
-  <text x="78" y="214" fill="#dc2626" font-family="PingFang SC, sans-serif" font-size="11">偏低处方：改切块策略 / 上 Hybrid 召回 / 做 Query 改写</text>
-
-  <rect x="62" y="234" width="384" height="74" rx="9" fill="#ffffff" stroke="#bfdbfe" />
-  <text x="78" y="258" fill="#0f172a" font-family="PingFang SC, sans-serif" font-size="13.5" font-weight="700">Context Precision（上下文精确度 · AP@K）</text>
-  <text x="78" y="280" fill="#475569" font-family="PingFang SC, sans-serif" font-size="12">真正有用的片段有没有排在前几位，还是塞满垃圾噪音？</text>
-  <text x="78" y="298" fill="#dc2626" font-family="PingFang SC, sans-serif" font-size="11">偏低处方：加 Cross-Encoder Reranker / 严控元数据过滤</text>
-
-  <!-- Right column: Generation -->
-  <rect x="494" y="106" width="424" height="218" rx="12" fill="#faf5ff" stroke="#d8b4fe" />
-  <text x="514" y="134" fill="#7e22ce" font-family="ui-monospace, monospace" font-size="12" font-weight="700">B · 生成层指标（查“有没有瞎编”）</text>
-
-  <rect x="514" y="150" width="384" height="72" rx="9" fill="#ffffff" stroke="#e9d5ff" />
-  <text x="530" y="174" fill="#0f172a" font-family="PingFang SC, sans-serif" font-size="13.5" font-weight="700">Faithfulness（忠实度 / 抗幻觉）</text>
-  <text x="530" y="196" fill="#475569" font-family="PingFang SC, sans-serif" font-size="12">回答里的每句断言，都能在召回上下文里找到依据吗？</text>
-  <text x="530" y="214" fill="#7e22ce" font-family="PingFang SC, sans-serif" font-size="11">偏低处方：强制内联引用编号 / 无依据必须拒答 / 换模型</text>
-
-  <rect x="514" y="234" width="384" height="74" rx="9" fill="#ffffff" stroke="#e9d5ff" />
-  <text x="530" y="258" fill="#0f172a" font-family="PingFang SC, sans-serif" font-size="13.5" font-weight="700">Answer Relevance（回答相关性）</text>
-  <text x="530" y="280" fill="#475569" font-family="PingFang SC, sans-serif" font-size="12">哪怕全来自文档，有没有答非所问、漏答核心追问？</text>
-  <text x="530" y="298" fill="#7e22ce" font-family="PingFang SC, sans-serif" font-size="11">偏低处方：优化输出结构指令 / 拆解复合问题子查询</text>
-
-  <!-- Bottom decision strip -->
-  <rect x="42" y="340" width="876" height="72" rx="10" fill="#ecfdf5" stroke="#6ee7b7" />
-  <text x="62" y="366" fill="#047857" font-family="PingFang SC, sans-serif" font-size="13" font-weight="700">排障口诀（先看 Recall，再看 Faithfulness）：</text>
-  <text x="62" y="390" fill="#065f46" font-family="PingFang SC, sans-serif" font-size="12">如果 Context Recall 本身只有 0.3，你把系统 Prompt 改出花也救不回来——材料压根没送到模型眼前，得先修检索引擎！</text>
+    <rect x="14" y="440" width="452" height="148" rx="12" fill="#fff" stroke="#cbd5e1"/>
+    <text x="30" y="475" fill="#164e84" font-size="21" font-weight="700">3　固定回答</text>
+    <text x="448" y="475" text-anchor="end" font-weight="600">忠实度 1/2 = 0.5</text>
+    <text x="30" y="520">买家承担运费</text><text x="448" y="520" text-anchor="end" fill="#16634d">D4 支持</text>
+    <text x="30" y="560">平台补贴50元</text><text x="448" y="560" text-anchor="end" fill="#a33123">五份文档均无依据</text>
+  </g>
 </svg>

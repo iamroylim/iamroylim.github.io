@@ -1,74 +1,53 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 960 560" width="960" height="560" role="img" aria-label="PTY 伪终端、PGID 进程组回收与 Docker 对比 MicroVM 隔离边界示意图">
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 960 540" width="960" height="540" role="img" aria-label="三行日志累计 32、67、103 字节，进程组只通知组内进程，gVisor、Kata、Firecracker 使用不同隔离机制">
+  <title>命令输出、进程终止和文件访问分别由谁控制？</title>
   <defs>
     <style>
-      .sans { font-family: -apple-system, BlinkMacSystemFont, "PingFang SC", "Hiragino Sans GB", "Microsoft YaHei", sans-serif; }
-      .mono { font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; }
-      .h1:not([fill]) { fill: #1a1a1a; } .h1 { font-size: 16px; font-weight: 700; }
-      .h2:not([fill]) { fill: #1a1a1a; } .h2 { font-size: 13px; font-weight: 600; }
-      .sub:not([fill]) { fill: #525252; } .sub { font-size: 11.5px; }
-      .muted:not([fill]) { fill: #737373; } .muted { font-size: 10.5px; }
-      .tag { font-size: 11px; font-weight: 600; }
+      text { font: 16px -apple-system, BlinkMacSystemFont, "PingFang SC", "Microsoft YaHei", sans-serif; fill: #253449; }
+      .title { font-size: 23px; font-weight: 700; }
+      .head { font-size: 18px; font-weight: 600; }
+      .small { font-size: 14px; }
+      .code { font: 15px ui-monospace, Menlo, Consolas, monospace; }
     </style>
+  <marker id="next" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto"><path d="M0 0L10 5L0 10Z" fill="#165bbb"/></marker>
   </defs>
-  <rect width="960" height="560" rx="14" fill="#ffffff" />
-  <rect x="0.5" y="0.5" width="959" height="559" rx="13.5" fill="none" stroke="#e7e5e0" />
-
-  <text x="32" y="38" class="sans h1">一、让 Agent 跑终端命令的两大 OS 隐形坑：非 TTY 全缓冲卡死 &amp; kill() 杀不死孙进程</text>
-
-  <!-- Pit 1: Pipe vs PTY -->
-  <rect x="32" y="56" width="438" height="204" rx="10" fill="#fffbeb" stroke="#fde68a" />
-  <text x="48" y="82" class="sans h2" fill="#92400e">坑① 普通管道 (Pipe) 让输出死卡在 4KB 缓冲里</text>
-  <rect x="48" y="96" width="406" height="66" rx="7" fill="#ffffff" stroke="#fcd34d" />
-  <text x="60" y="116" class="mono muted" fill="#b91c1c">✕ child_process.exec("pytest") → isatty() == false</text>
-  <text x="60" y="135" class="sans muted">C 库 stdio 看到不是终端，自动切 4KB 全缓冲：前 20 秒一行不吐！</text>
-  <text x="60" y="152" class="sans muted">遇到 ssh/git 确认提示更是永久挂死。</text>
-  <rect x="48" y="172" width="406" height="72" rx="7" fill="#ecfdf5" stroke="#86efac" />
-  <text x="60" y="192" class="mono tag" fill="#065f46">✓ 挂 PTY 伪终端 + 输出清洗器</text>
-  <text x="60" y="212" class="sans muted">程序以为连着真终端，逐行实时吐日志；读回来后顺手剥离</text>
-  <text x="60" y="230" class="sans muted">ANSI 色码 (\x1b[32m) 与 \r 进度条，立省 70% 无效 Token！</text>
-
-  <!-- Pit 2: PID vs PGID -->
-  <rect x="490" y="56" width="438" height="204" rx="10" fill="#fef2f2" stroke="#fecaca" />
-  <text x="506" y="82" class="sans h2" fill="#991b1b">坑② 超时调 child.kill()，孙进程照常活着占死端口</text>
-  <rect x="506" y="96" width="406" height="66" rx="7" fill="#ffffff" stroke="#fca5a5" />
-  <text x="518" y="116" class="mono muted">sh (PID 100) ──► node dev-server.js (PID 101 占 3000)</text>
-  <text x="518" y="136" class="sans muted" fill="#b91c1c">✕ child.kill() 只杀了 PID 100 (sh)，</text>
-  <text x="518" y="152" class="sans muted" fill="#b91c1c">PID 101 变成孤儿继续占死 3000 端口，下次测试全挂！</text>
-  <rect x="506" y="172" width="406" height="72" rx="7" fill="#ecfdf5" stroke="#86efac" />
-  <text x="518" y="192" class="mono tag" fill="#065f46">✓ 建独立进程组 (detached: true) + kill(-pgid)</text>
-  <text x="518" y="212" class="sans muted">给负号 PGID 发 SIGTERM，2 秒后补 SIGKILL，</text>
-  <text x="518" y="230" class="sans muted">父子孙整棵进程树连根拔起，零僵尸残留！</text>
-
-  <line x1="32" y1="284" x2="928" y2="284" stroke="#eceae4" />
-  <text x="32" y="316" class="sans h1">二、为什么“裸 Docker 容器”不算多租户安全沙箱？—— 3 层隔离边界对比</text>
-
-  <!-- Docker -->
-  <rect x="32" y="336" width="286" height="196" rx="10" fill="#fef2f2" stroke="#fecaca" />
-  <text x="48" y="362" class="sans h2" fill="#991b1b">1. 裸 Docker 容器</text>
-  <text x="48" y="384" class="mono muted" fill="#b91c1c">共享同一个宿主机 Linux 内核</text>
-  <text x="48" y="410" class="sans sub">• 启动快 (~300ms)、生态最熟</text>
-  <text x="48" y="432" class="sans sub">• 本质是“打包交付工具”+ 软隔离</text>
-  <text x="48" y="454" class="sans sub" fill="#7f1d1d">• 只要触发一个内核提权漏洞，</text>
-  <text x="48" y="472" class="sans sub" fill="#7f1d1d">  恶意代码就能逃逸接管整台宿主机</text>
-  <text x="48" y="508" class="mono muted">适合：单租户可信代码 / 本地开发</text>
-
-  <!-- gVisor -->
-  <rect x="336" y="336" width="288" height="196" rx="10" fill="#eff6ff" stroke="#93c5fd" />
-  <text x="352" y="362" class="sans h2" fill="#1e3a8a">2. gVisor / Kata (中间层拦截)</text>
-  <text x="352" y="384" class="mono muted" fill="#1d4ed8">Go 写的独立用户态内核拦截 syscall</text>
-  <text x="352" y="410" class="sans sub">• 几乎无缝兼容 Docker 镜像与 K8s</text>
-  <text x="352" y="432" class="sans sub">• 截断了直接打宿主机内核的通道</text>
-  <text x="352" y="454" class="sans sub">• 重 I/O 与密集 syscall 有性能损耗</text>
-  <text x="352" y="472" class="sans sub">• 个别冷门系统调用可能不兼容</text>
-  <text x="352" y="508" class="mono muted" fill="#1e40af">适合：K8s 高密度多租户无痛加固</text>
-
-  <!-- MicroVM -->
-  <rect x="642" y="336" width="286" height="196" rx="10" fill="#ecfdf5" stroke="#10b981" stroke-width="1.6" />
-  <text x="658" y="362" class="sans h2" fill="#065f46">3. Firecracker MicroVM ★</text>
-  <text x="658" y="384" class="mono muted" fill="#047857">每个 Agent 独享自己的独立内核</text>
-  <text x="658" y="410" class="sans sub">• 硬件级 KVM 虚拟化，强隔离天花板</text>
-  <text x="658" y="432" class="sans sub">• 裁剪掉 BIOS/声卡，启动 ~125ms</text>
-  <text x="658" y="454" class="sans sub">• 支持内存快照休眠 / 毫秒恢复</text>
-  <text x="658" y="472" class="sans sub">• 代价：需要裸金属或嵌套虚拟化机器</text>
-  <text x="658" y="508" class="mono muted" fill="#047857">适合：公开云端 Coding Agent (E2B/Modal)</text>
+  <rect x="0.5" y="0.5" width="959" height="539" rx="14" fill="#ffffff" stroke="#dae1e9"/>
+  <text x="32" y="43" class="title" style="fill:#165bbb">10</text>
+  <text x="86" y="43" class="title">命令输出、进程终止和文件访问分别由谁控制？</text>
+  <path d="M32 64L928 64" stroke="#dae1e9" stroke-width="1.5"/>
+  <text x="32" y="99" class="head">01　程序何时刷新输出</text>
+  <text x="925" y="99" text-anchor="end" class="small" style="fill:#506074">相同三行 · 含换行的 UTF-8 字节</text>
+  <rect x="32" y="116" width="286" height="48" rx="9" fill="#edf5ff" stroke="none"/>
+  <text x="48" y="146" style="fill:#165bbb">第 1 行</text>
+  <text x="130" y="146" class="code">+32 B  ·  累计 32 B</text>
+  <path d="M321 140L333 140" stroke="#165bbb" stroke-width="2" marker-end="url(#next)"/>
+  <rect x="337" y="116" width="286" height="48" rx="9" fill="#edf5ff" stroke="none"/>
+  <text x="353" y="146" style="fill:#165bbb">第 2 行</text>
+  <text x="435" y="146" class="code">+35 B  ·  累计 67 B</text>
+  <path d="M626 140L638 140" stroke="#165bbb" stroke-width="2" marker-end="url(#next)"/>
+  <rect x="642" y="116" width="286" height="48" rx="9" fill="#edf5ff" stroke="none"/>
+  <text x="658" y="146" style="fill:#165bbb">第 3 行</text>
+  <text x="740" y="146" class="code">+36 B  ·  累计 103 B</text>
+  <text x="32" y="192" style="fill:#506074">本例管道输出在正常退出时刷新。主动 flush 或检测到 PTY 后按行刷新，父进程可更早收到内容。</text>
+  <path d="M32 215L928 215" stroke="#dae1e9" stroke-width="1.5"/>
+  <text x="32" y="246" class="head">02　谁收到了 SIGTERM</text>
+  <text x="928" y="246" text-anchor="end" class="small" style="fill:#506074">假设收到信号的进程都退出</text>
+  <rect x="32" y="266" width="309" height="91" rx="9" fill="#f6f8fb" stroke="none"/>
+  <text x="48" y="294" class="head">启动器 100　→　服务 101</text>
+  <text x="48" y="328" style="fill:#506074">PGID 100　　监听端口 3000</text>
+  <text x="362" y="285" class="code" style="fill:#b42d3f">child.kill(&quot;SIGTERM&quot;)</text>
+  <text x="666" y="285">只通知 100，101 仍在监听</text>
+  <text x="362" y="316" class="code" style="fill:#087657">process.kill(-100, &quot;SIGTERM&quot;)</text>
+  <text x="666" y="316">同组时可通知 100 和 101</text>
+  <text x="362" y="347" style="fill:#506074">若 101 另建组，它仍可能运行。另查退出状态与端口。</text>
+  <path d="M32 378L928 378" stroke="#dae1e9" stroke-width="1.5"/>
+  <text x="32" y="409" class="head">03　谁限制文件访问</text>
+  <rect x="32" y="427" width="286" height="87" rx="9" fill="#eaf8f2" stroke="none"/>
+  <text x="48" y="458" class="head" style="fill:#087657">gVisor</text>
+  <text x="48" y="488">用户态应用内核</text>
+  <rect x="337" y="427" width="286" height="87" rx="9" fill="#eaf8f2" stroke="none"/>
+  <text x="353" y="458" class="head" style="fill:#087657">Kata Containers</text>
+  <text x="353" y="488">轻量虚拟机中运行容器</text>
+  <rect x="642" y="427" width="286" height="87" rx="9" fill="#eaf8f2" stroke="none"/>
+  <text x="658" y="458" class="head" style="fill:#087657">Firecracker</text>
+  <text x="658" y="488">管理微虚拟机的监控器</text>
 </svg>

@@ -1,80 +1,62 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 960 530" width="960" height="530" role="img" aria-label="Chat Completions 演进到 Responses API 与 Messages API 架构对比图">
+<svg xmlns="http://www.w3.org/2000/svg" width="900" height="583" viewBox="0 0 900 583" role="img" aria-label="Chat 的 tool_call_id、Responses 的 item_id 和 call_id、Claude 的 tool_use_id 及历史字段对照">
   <defs>
     <style>
-      .sans { font-family: -apple-system, BlinkMacSystemFont, "PingFang SC", "Hiragino Sans GB", "Microsoft YaHei", sans-serif; }
-      .mono { font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; }
-      .h1:not([fill]) { fill: #1a1a1a; }
-      .h1 { font-size: 16px; font-weight: 700; }
-      .h2:not([fill]) { fill: #1a1a1a; }
-      .h2 { font-size: 13.5px; font-weight: 600; }
-      .sub:not([fill]) { fill: #525252; }
-      .sub { font-size: 11.5px; }
-      .muted:not([fill]) { fill: #737373; }
-      .muted { font-size: 10.6px; }
-      .tag { font-size: 11px; font-weight: 600; }
+      text { font-family: -apple-system, BlinkMacSystemFont, "PingFang SC", "Microsoft YaHei", sans-serif; }
+      .title { font-size: 23px; font-weight: 700; }
+      .label { font-size: 17px; font-weight: 650; }
+      .body { font-size: 16px; }
+      .code { font: 15px ui-monospace, Menlo, Consolas, monospace; }
     </style>
-    <marker id="arr-e" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="7" markerHeight="7" orient="auto">
-      <path d="M0 1L9 5L0 9Z" fill="#0081f2" />
-    </marker>
   </defs>
-
-  <rect width="960" height="530" rx="14" fill="#ffffff" />
-  <rect x="0.5" y="0.5" width="959" height="529" rx="13.5" fill="none" stroke="#e7e5e0" />
-
-  <text x="32" y="38" class="sans h1">为什么 Chat Completions 撑不住 Agent 时代，必然演进到 Responses / Messages API？</text>
-  <text x="32" y="58" class="sans sub">老接口是按“纯文本一问一答”设计的；今天的 Agent 是一条混装思考块、多模态文件、服务端工具的“事件时间线”</text>
-
-  <!-- Left: Old Chat Completions -->
-  <rect x="32" y="82" width="414" height="360" rx="11" fill="#faf9f6" stroke="#dedbd3" />
-  <rect x="48" y="96" width="166" height="22" rx="11" fill="#e5e7eb" />
-  <text x="131" y="111" text-anchor="middle" class="sans tag" fill="#374151">上一代 · Chat Completions</text>
-  <text x="48" y="142" class="sans h2">扁平消息数组 messages[]（无状态补丁堆砌）</text>
-
-  <rect x="48" y="158" width="382" height="58" rx="8" fill="#ffffff" stroke="#d4d4d0" />
-  <text x="62" y="180" class="mono tag" fill="#525252">role: "user" | "assistant" | "tool"</text>
-  <text x="62" y="201" class="sans muted">最初 content 只是 string，后来勉强塞数组支持图片</text>
-
-  <rect x="48" y="228" width="382" height="64" rx="8" fill="#fef2f2" stroke="#fecaca" />
-  <text x="62" y="250" class="sans tag" fill="#b91c1c">痛点① 塞不下复杂新物种</text>
-  <text x="62" y="270" class="sans muted" fill="#7f1d1d">加密思维链、服务端联网搜索、代码解释器、引用标注</text>
-  <text x="62" y="284" class="sans muted" fill="#7f1d1d">全得靠私有扩展字段硬塞，每家写法都不一样</text>
-
-  <rect x="48" y="304" width="382" height="64" rx="8" fill="#fef2f2" stroke="#fecaca" />
-  <text x="62" y="326" class="sans tag" fill="#b91c1c">痛点② 工具调用与文本割裂</text>
-  <text x="62" y="346" class="sans muted" fill="#7f1d1d">assistant 消息同时混着 content 与 tool_calls[]，</text>
-  <text x="62" y="360" class="sans muted" fill="#7f1d1d">流式下所有事件混在 choices[0].delta 一个口袋里</text>
-
-  <rect x="48" y="380" width="382" height="46" rx="8" fill="#ffffff" stroke="#dedbd3" />
-  <text x="62" y="408" class="sans sub">适合：简单问答、轻度跨厂商平替</text>
-
-  <!-- Center Arrow -->
-  <path d="M454 262H504" stroke="#0081f2" stroke-width="2.4" marker-end="url(#arr-e)" />
-  <text x="479" y="248" text-anchor="middle" class="mono tag" fill="#0081f2">演进</text>
-
-  <!-- Right: New Responses / Messages API -->
-  <rect x="514" y="82" width="414" height="360" rx="11" fill="#eff6ff" stroke="#0081f2" stroke-width="1.6" />
-  <rect x="530" y="96" width="212" height="22" rx="11" fill="#0081f2" />
-  <text x="636" y="111" text-anchor="middle" class="sans tag" fill="#ffffff">新一代 · Responses / Messages API</text>
-  <text x="530" y="142" class="sans h2" fill="#0f172a">强类型事件流 + 积木块（Typed Items / Blocks）</text>
-
-  <rect x="530" y="158" width="382" height="74" rx="8" fill="#ffffff" stroke="#93c5fd" />
-  <text x="544" y="180" class="mono tag" fill="#0081f2">一切皆结构化 Block（按发生顺序排列）</text>
-  <text x="544" y="201" class="mono muted" style="font-size:10px">[reasoning(加密)] → [tool_call] → [web_search]</text>
-  <text x="544" y="219" class="mono muted" style="font-size:10px">→ [text_delta + citation] → [usage]</text>
-
-  <rect x="530" y="244" width="382" height="68" rx="8" fill="#f7fbf9" stroke="#86efac" />
-  <text x="544" y="266" class="sans tag" fill="#065f46">升级① 原生加密思维链防篡改回传</text>
-  <text x="544" y="286" class="sans muted" fill="#064e3b">模型返回不可见的加密推理块 + signature，下轮原样带回</text>
-  <text x="544" y="302" class="sans muted" fill="#064e3b">即可衔接思考，不用靠前端硬抠 &lt;think&gt; 标签</text>
-
-  <rect x="530" y="324" width="382" height="60" rx="8" fill="#ffffff" stroke="#93c5fd" />
-  <text x="544" y="346" class="sans tag" fill="#1e3a8a">升级② 语义明确的细粒度 SSE 事件名</text>
-  <text x="544" y="368" class="mono muted" fill="#1d4ed8" style="font-size:9.8px">output_text.delta / function_call_arguments.delta</text>
-
-  <rect x="530" y="394" width="382" height="34" rx="8" fill="#1a1a19" />
-  <text x="544" y="415" class="sans muted" fill="#d1fae5">✓ 注意：自主 Agent 仍建议自己存状态，别被 previous_response_id 锁死</text>
-
-  <!-- Bottom takeaway -->
-  <rect x="32" y="460" width="896" height="46" rx="9" fill="#faf9f6" stroke="#e5e2da" />
-  <text x="480" y="488" text-anchor="middle" class="sans sub">选型原则：<tspan font-weight="600" fill="#1a1a1a">对外自己建一层极简统一接口（Event Stream + 内部 Message）；对内各厂商走各自原生新协议，别迷信“一套 SDK 打天下”。</tspan></text>
+  <rect x="0.5" y="0.5" width="899" height="582" rx="14" fill="#fff" stroke="#dce1e7"/>
+  <text x="28" y="40" class="title" fill="#172334">同一次工具调用，三种接口分别记录什么？</text>
+  <text x="28" y="70" class="body" fill="#435163">以读取 a.ts 为例。先定位流中的参数片段，再确认回传工具结果需要的标识。</text>
+  <line x1="28" y1="90" x2="872" y2="90" stroke="#dce1e7"/>
+  <rect x="28" y="108" width="276" height="395" rx="10" fill="#eff6ff" stroke="#b9d6fa"/>
+  <text x="41" y="139" class="label" fill="#17569e">Chat Completions</text>
+  <text x="41" y="174" class="body" fill="#17569e">登记</text>
+  <text x="41" y="197" class="code" fill="#172334">choices[0].delta</text>
+  <text x="41" y="219" class="code" fill="#172334">tool_calls[0].index = 0</text>
+  <text x="41" y="241" class="code" fill="#172334">id = "call_A"</text>
+  <text x="41" y="277" class="body" fill="#17569e">参数与结束</text>
+  <text x="41" y="300" class="code" fill="#172334">function.arguments</text>
+  <text x="41" y="322" class="code" fill="#172334">finish_reason="tool_calls"</text>
+  <text x="41" y="355" class="body" fill="#17569e">回传结果</text>
+  <text x="41" y="378" class="code" fill="#172334">role = "tool"</text>
+  <text x="41" y="400" class="code" fill="#172334">tool_call_id = "call_A"</text>
+  <text x="41" y="434" class="body" fill="#17569e">历史与用量</text>
+  <text x="41" y="457" class="body" fill="#172334">保留原始工具调用消息。</text>
+  <text x="41" y="479" class="body" fill="#172334">用量帧的 choices 可以为空。</text>
+  <rect x="312" y="108" width="276" height="395" rx="10" fill="#f4f1ff" stroke="#d5caf8"/>
+  <text x="325" y="139" class="label" fill="#63459a">Responses</text>
+  <text x="325" y="174" class="body" fill="#63459a">登记</text>
+  <text x="325" y="197" class="code" fill="#172334">item.id = "fc_1"</text>
+  <text x="325" y="219" class="code" fill="#172334">item.call_id = "call_A"</text>
+  <text x="325" y="241" class="code" fill="#172334">item_id = "fc_1"</text>
+  <text x="325" y="277" class="body" fill="#63459a">参数与结束</text>
+  <text x="325" y="300" class="body" fill="#172334">按 item_id 合并参数</text>
+  <text x="325" y="322" class="body" fill="#172334">核对 done 中的完整参数</text>
+  <text x="325" y="355" class="body" fill="#63459a">回传结果</text>
+  <text x="325" y="378" class="code" fill="#172334">type="function_call_output"</text>
+  <text x="325" y="400" class="code" fill="#172334">call_id = "call_A"</text>
+  <text x="325" y="434" class="body" fill="#63459a">历史与用量</text>
+  <text x="325" y="457" class="body" fill="#172334">按需要保留推理项中的</text>
+  <text x="325" y="479" class="code" fill="#172334">encrypted_content。</text>
+  <rect x="596" y="108" width="276" height="395" rx="10" fill="#eaf8f3" stroke="#a3deca"/>
+  <text x="609" y="139" class="label" fill="#086650">Claude Messages</text>
+  <text x="609" y="174" class="body" fill="#086650">登记</text>
+  <text x="609" y="197" class="code" fill="#172334">content_block_start</text>
+  <text x="609" y="219" class="code" fill="#172334">index = 0</text>
+  <text x="609" y="241" class="code" fill="#172334">tool_use.id = "toolu_01A"</text>
+  <text x="609" y="277" class="body" fill="#086650">参数与结束</text>
+  <text x="609" y="300" class="code" fill="#172334">delta.partial_json</text>
+  <text x="609" y="322" class="code" fill="#172334">stop_reason = "tool_use"</text>
+  <text x="609" y="355" class="body" fill="#086650">回传结果</text>
+  <text x="609" y="378" class="code" fill="#172334">type = "tool_result"</text>
+  <text x="609" y="400" class="code" fill="#172334">tool_use_id = "toolu_01A"</text>
+  <text x="609" y="434" class="body" fill="#086650">历史与用量</text>
+  <text x="609" y="457" class="body" fill="#172334">启用相应思考模式时，按要求</text>
+  <text x="609" y="479" class="body" fill="#172334">保留思考块及其 signature。</text>
+  <rect x="28" y="519" width="844" height="46" rx="8" fill="#f4f1ff" stroke="#d5caf8"/>
+  <text x="44" y="548" class="body" fill="#63459a">Responses 的完整增量事件名是 response.function_call_arguments.delta，参数按 item_id 归并。</text>
 </svg>

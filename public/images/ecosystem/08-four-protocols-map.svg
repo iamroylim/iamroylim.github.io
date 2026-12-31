@@ -1,70 +1,45 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 960 530" width="960" height="530" role="img" aria-label="MCP、AG-UI、A2A、ACP 四套 Agent 互操作协议分层边界地图">
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 960 540" width="960" height="540" role="img" aria-label="ACP 会话 s1、MCP 请求 7、A2A v1.0 任务 t1 和 AG-UI 审批 i1 分别关联的发送方、接收方和协议方法">
+  <title>检查 pay.ts 时，各方用哪个编号继续处理？</title>
   <defs>
     <style>
-      .sans { font-family: -apple-system, BlinkMacSystemFont, "PingFang SC", "Hiragino Sans GB", "Microsoft YaHei", sans-serif; }
-      .mono { font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; }
-      .h1:not([fill]) { fill: #1a1a1a; } .h1 { font-size: 16px; font-weight: 700; }
-      .h2:not([fill]) { fill: #1a1a1a; } .h2 { font-size: 13px; font-weight: 600; }
-      .sub:not([fill]) { fill: #525252; } .sub { font-size: 11.5px; }
-      .muted:not([fill]) { fill: #737373; } .muted { font-size: 10.5px; }
-      .tag { font-size: 11px; font-weight: 600; }
+      text { font: 16px -apple-system, BlinkMacSystemFont, "PingFang SC", "Microsoft YaHei", sans-serif; fill: #253449; }
+      .title { font-size: 23px; font-weight: 700; }
+      .head { font-size: 18px; font-weight: 600; }
+      .small { font-size: 14px; }
+      .code { font: 15px ui-monospace, Menlo, Consolas, monospace; }
     </style>
-    <marker id="arr-p4" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6.5" markerHeight="6.5" orient="auto">
-      <path d="M0 1L9 5L0 9Z" fill="#525252" />
-    </marker>
   </defs>
-  <rect width="960" height="530" rx="14" fill="#ffffff" />
-  <rect x="0.5" y="0.5" width="959" height="529" rx="13.5" fill="none" stroke="#e7e5e0" />
-
-  <text x="32" y="38" class="sans h1">为什么 Agent 生态分裂出 4 套协议？—— 因为一个 Agent 站在 4 条完全不同的连接边上</text>
-  <text x="32" y="58" class="sans sub">就像房子里有水管、电线、网线和煤气管：各自承压、安全边界与方向全不同，硬拧成一根管子一定出事故</text>
-
-  <!-- Center Agent Hub -->
-  <rect x="372" y="200" width="216" height="122" rx="14" fill="#1a1a19" />
-  <text x="480" y="236" text-anchor="middle" class="mono tag" fill="#93c5fd">CORE HUB</text>
-  <text x="480" y="266" text-anchor="middle" class="sans h1" fill="#ffffff">你的 Agent Runtime</text>
-  <text x="480" y="294" text-anchor="middle" class="sans muted" fill="#d4d4d4">居中调度四条边，各司其职</text>
-
-  <!-- Top Left: AG-UI -->
-  <rect x="32" y="84" width="296" height="154" rx="11" fill="#eff6ff" stroke="#3b82f6" stroke-width="1.5" />
-  <text x="48" y="110" class="mono tag" fill="#1d4ed8">边① · AG-UI / Data Stream</text>
-  <text x="48" y="132" class="sans h2">Agent ◄──► Web / App 前端界面</text>
-  <text x="48" y="156" class="sans sub">负责：逐字流、思考折叠、进度条、</text>
-  <text x="48" y="175" class="sans sub">人工审批弹窗（HITL）与共享前端状态。</text>
-  <text x="48" y="204" class="mono muted" fill="#1e40af">载体：SSE / HTTP 流 · 面向人类视觉体验</text>
-  <text x="48" y="222" class="sans muted">比喻：汽车的仪表盘与方向盘</text>
-
-  <!-- Top Right: ACP -->
-  <rect x="632" y="84" width="296" height="154" rx="11" fill="#f5f3ff" stroke="#8b5cf6" stroke-width="1.5" />
-  <text x="648" y="110" class="mono tag" fill="#6d28d9">边② · ACP (Agent Client Protocol)</text>
-  <text x="648" y="132" class="sans h2">代码编辑器 (IDE) ◄──► Coding Agent</text>
-  <text x="648" y="156" class="sans sub">负责：像 LSP 解耦语言服务一样，让任意</text>
-  <text x="648" y="175" class="sans sub">编辑器接入任意编程 Agent（文件/终端/Diff）。</text>
-  <text x="648" y="204" class="mono muted" fill="#5b21b6">载体：JSON-RPC (stdio) · 强绑定工作区</text>
-  <text x="648" y="222" class="sans muted">比喻：编程工具界的 LSP 升级版</text>
-
-  <!-- Bottom Left: MCP -->
-  <rect x="32" y="294" width="296" height="154" rx="11" fill="#ecfdf5" stroke="#10b981" stroke-width="1.5" />
-  <text x="48" y="320" class="mono tag" fill="#047857">边③ · MCP (Model Context Protocol)</text>
-  <text x="48" y="342" class="sans h2">Agent ◄──► 工具 / 数据库 / SaaS</text>
-  <text x="48" y="366" class="sans sub">负责：确定性工具调用与资源读取——</text>
-  <text x="48" y="385" class="sans sub">传结构化参数进去，立刻拿确定结果回来。</text>
-  <text x="48" y="414" class="mono muted" fill="#065f46">载体：JSON-RPC (stdio / Streamable HTTP)</text>
-  <text x="48" y="432" class="sans muted">比喻：插在电脑上的 USB-C 外设工具</text>
-
-  <!-- Bottom Right: A2A -->
-  <rect x="632" y="294" width="296" height="154" rx="11" fill="#fffbeb" stroke="#f59e0b" stroke-width="1.5" />
-  <text x="648" y="320" class="mono tag" fill="#b45309">边④ · A2A (Agent2Agent)</text>
-  <text x="648" y="342" class="sans h2">主 Agent ◄──► 跨团队/外部黑盒 Agent</text>
-  <text x="648" y="366" class="sans sub">负责：跨组织异步委派任务——通过</text>
-  <text x="648" y="385" class="sans sub">Agent Card 发现能力，不暴露对方内部 Prompt。</text>
-  <text x="648" y="414" class="mono muted" fill="#92400e">载体：HTTP + SSE / Webhook · 跨信任域</text>
-  <text x="648" y="432" class="sans muted">比喻：给外包专业律师发一封正式委托函</text>
-
-  <!-- Connecting lines -->
-  <path d="M328 196L372 224M632 196L588 224M328 332L372 298M632 332L588 298" stroke="#737373" stroke-width="1.8" stroke-dasharray="4 3" />
-
-  <!-- Bottom advice -->
-  <rect x="32" y="468" width="896" height="44" rx="9" fill="#faf9f6" stroke="#e5e2da" />
-  <text x="480" y="495" text-anchor="middle" class="sans sub">防过度设计忠告：<tspan font-weight="600" fill="#1a1a1a">同一进程里的子 Agent 直接传函数调用即可，别硬套 A2A；没多前端接入，用轻 SSE 协议也不必急着全量改 AG-UI。</tspan></text>
+  <rect x="0.5" y="0.5" width="959" height="539" rx="14" fill="#ffffff" stroke="#dae1e9"/>
+  <text x="32" y="43" class="title" style="fill:#165bbb">08</text>
+  <text x="86" y="43" class="title">检查 pay.ts 时，各方用哪个编号继续处理？</text>
+  <path d="M32 64L928 64" stroke="#dae1e9" stroke-width="1.5"/>
+  <text x="44" y="98" class="head" style="fill:#506074">协议</text>
+  <text x="212" y="98" class="head" style="fill:#506074">通信双方</text>
+  <text x="505" y="98" class="head" style="fill:#506074">关键消息与关联字段</text>
+  <rect x="32" y="116" width="896" height="76" rx="9" fill="#edf5ff" stroke="none"/>
+  <text x="46" y="161" class="head" style="fill:#165bbb">ACP</text>
+  <text x="212" y="147" class="head">编辑器 → 编程 Agent</text>
+  <text x="212" y="173" style="fill:#506074">输入「检查 pay.ts」</text>
+  <text x="505" y="147" class="code" style="fill:#253449">session/prompt</text>
+  <text x="505" y="173" class="code" style="fill:#506074">sessionId = s1  ·  id = 1</text>
+  <rect x="32" y="199" width="896" height="76" rx="9" fill="#f6f8fb" stroke="none"/>
+  <text x="46" y="244" class="head" style="fill:#165bbb">MCP</text>
+  <text x="212" y="230" class="head">编程 Agent → 工具服务</text>
+  <text x="212" y="256" style="fill:#506074">读取 orders 表的列名</text>
+  <text x="505" y="230" class="code" style="fill:#253449">tools/call  ·  describe_table</text>
+  <text x="505" y="256" class="code" style="fill:#506074">id = 7  ·  arguments.table = orders</text>
+  <rect x="32" y="282" width="896" height="76" rx="9" fill="#edf5ff" stroke="none"/>
+  <text x="46" y="327" class="head" style="fill:#165bbb">A2A v1.0</text>
+  <text x="212" y="313" class="head">编程 Agent ↔ 审查 Agent</text>
+  <text x="212" y="339" style="fill:#506074">补充分支 main</text>
+  <text x="505" y="313" class="code" style="fill:#253449">SendMessage  ·  TASK_STATE_INPUT_REQUIRED</text>
+  <text x="505" y="339" class="code" style="fill:#506074">taskId = t1  ·  contextId = c1</text>
+  <rect x="32" y="365" width="896" height="76" rx="9" fill="#eaf8f2" stroke="none"/>
+  <text x="46" y="410" class="head" style="fill:#087657">AG-UI</text>
+  <text x="212" y="396" class="head">应用服务 ↔ 审批网页</text>
+  <text x="212" y="422" style="fill:#506074">同一线程 th1 内开启新运行</text>
+  <text x="505" y="396" class="small" style="fill:#253449">RUN_FINISHED  →  resume  →  TOOL_CALL_RESULT</text>
+  <text x="505" y="422" class="small" style="fill:#087657">r1 → r2  ·  interruptId = i1  ·  toolCallId = call1</text>
+  <path d="M32 466L928 466" stroke="#dae1e9" stroke-width="1.5"/>
+  <text x="32" y="497" style="fill:#087657">审批恢复时核对 th1 和 i1。执行结果沿用 call1，不能只凭 r2 判断原提案已获批准。</text>
 </svg>

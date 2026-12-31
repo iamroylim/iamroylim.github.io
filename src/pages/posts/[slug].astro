@@ -7,6 +7,7 @@ import { getChapterMeta, getPostDeck } from '../../data/slide-decks';
 import { SITE } from '../../config/site';
 import {
   estimateReadingMinutes,
+  formatIsoDate,
   formatOrder,
   formatZhDate,
   getPublishedPosts,
@@ -47,12 +48,13 @@ interface Props {
 
 const { post, seriesCtx, related } = Astro.props;
 const displayTitle = (item: BlogPost) => getChapterMeta(item.id)?.cardTitle ?? item.data.title;
+const stripOrderPrefix = (title: string) => title.replace(/^\d+\s*[｜|·\-]\s*/, '');
 const { Content, headings } = await render(post);
 const tocHeadings = headings
   .filter((h) => h.depth === 2 || h.depth === 3)
   .map((h) => ({ ...h, text: h.text.replace(/#$/, '').trim() }));
 const readingMinutes = estimateReadingMinutes(post.body);
-const isoDate = post.data.pubDate.toISOString().slice(0, 10);
+const isoDate = formatIsoDate(post.data.pubDate);
 const deck = getPostDeck(post.id);
 
 const jsonLd = {
@@ -61,7 +63,7 @@ const jsonLd = {
   headline: post.data.title,
   description: post.data.description,
   datePublished: isoDate,
-  dateModified: (post.data.updatedDate ?? post.data.pubDate).toISOString().slice(0, 10),
+  dateModified: formatIsoDate(post.data.updatedDate ?? post.data.pubDate),
   inLanguage: SITE.lang,
   url: new URL(`/posts/${post.id}/`, SITE.url).toString(),
   author: {
@@ -153,6 +155,54 @@ const jsonLd = {
       <div class="prose">
         <Content />
       </div>
+
+      {seriesCtx && (
+        <aside class="series-rail-desktop" aria-label="专栏目录切换">
+          <nav class="series-rail-sticky">
+            <div class="series-rail-head">
+              <a class="series-rail-title" href={getSeriesUrl(seriesCtx.config.id)}>
+                {seriesCtx.config.shortTitle}
+              </a>
+              <span class="series-rail-progress">
+                {seriesCtx.index + 1} / {seriesCtx.posts.length}
+              </span>
+            </div>
+            <ol class="series-rail-list">
+              {seriesCtx.posts.map((item, idx) => {
+                const isCurrent = item.id === post.id;
+                const label = stripOrderPrefix(displayTitle(item));
+                return (
+                  <li class={isCurrent ? 'is-current' : undefined}>
+                    {isCurrent ? (
+                      <span class="series-rail-item is-current" aria-current="page">
+                        <span class="series-rail-num">{formatOrder(idx + 1)}</span>
+                        <span class="series-rail-text">{label}</span>
+                      </span>
+                    ) : (
+                      <a class="series-rail-item" href={`/posts/${item.id}/`}>
+                        <span class="series-rail-num">{formatOrder(idx + 1)}</span>
+                        <span class="series-rail-text">{label}</span>
+                      </a>
+                    )}
+                  </li>
+                );
+              })}
+            </ol>
+            <div class="series-rail-foot">
+              {seriesCtx.prev ? (
+                <a class="series-rail-step" href={`/posts/${seriesCtx.prev.id}/`}>← 上一篇</a>
+              ) : (
+                <span class="series-rail-step is-disabled">← 上一篇</span>
+              )}
+              {seriesCtx.next ? (
+                <a class="series-rail-step" href={`/posts/${seriesCtx.next.id}/`}>下一篇 →</a>
+              ) : (
+                <span class="series-rail-step is-disabled">下一篇 →</span>
+              )}
+            </div>
+          </nav>
+        </aside>
+      )}
     </div>
 
     {seriesCtx && (
@@ -260,7 +310,7 @@ const jsonLd = {
                   )}
                   <span>{item.data.category}</span>
                   <span class="meta-dot" aria-hidden="true">·</span>
-                  <time datetime={item.data.pubDate.toISOString().slice(0, 10)}>
+                  <time datetime={formatIsoDate(item.data.pubDate)}>
                     {formatZhDate(item.data.pubDate)}
                   </time>
                 </div>

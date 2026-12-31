@@ -9,11 +9,29 @@ export async function getPublishedPosts(): Promise<BlogPost[]> {
   return posts.sort((a, b) => b.data.pubDate.valueOf() - a.data.pubDate.valueOf());
 }
 
+const SHANGHAI_PARTS = new Intl.DateTimeFormat('en-CA', {
+  timeZone: 'Asia/Shanghai',
+  year: 'numeric',
+  month: '2-digit',
+  day: '2-digit',
+});
+
+function shanghaiDateParts(date: Date): { year: string; month: string; day: string } {
+  const parts = SHANGHAI_PARTS.formatToParts(date);
+  const year = parts.find((p) => p.type === 'year')?.value ?? '1970';
+  const month = parts.find((p) => p.type === 'month')?.value ?? '01';
+  const day = parts.find((p) => p.type === 'day')?.value ?? '01';
+  return { year, month, day };
+}
+
+export function formatIsoDate(date: Date): string {
+  const { year, month, day } = shanghaiDateParts(date);
+  return `${year}-${month}-${day}`;
+}
+
 export function formatZhDate(date: Date): string {
-  const year = date.getFullYear();
-  const month = date.getMonth() + 1;
-  const day = date.getDate();
-  return `${year}年${month}月${day}日`;
+  const { year, month, day } = shanghaiDateParts(date);
+  return `${year}年${Number(month)}月${Number(day)}日`;
 }
 
 export function formatOrder(order: number): string {

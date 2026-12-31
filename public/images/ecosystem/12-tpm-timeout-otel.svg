@@ -1,84 +1,53 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 960 560" width="960" height="560" role="img" aria-label="AI 网关最后十公里：双阶段 TPM 限流、TTFT 与字间超时拆解及 OTel GenAI 观测">
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 960 540" width="960" height="540" role="img" aria-label="每分钟 110 万 Token 超过 100 万额度，首段文字与后续输出分开计时，OTel GenAI v0.1.0 记录远端推理和首块耗时">
+  <title>从每分钟用量到流式响应的耗时记录</title>
   <defs>
     <style>
-      .sans { font-family: -apple-system, BlinkMacSystemFont, "PingFang SC", "Hiragino Sans GB", "Microsoft YaHei", sans-serif; }
-      .mono { font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; }
-      .h1:not([fill]) { fill: #1a1a1a; } .h1 { font-size: 16px; font-weight: 700; }
-      .h2:not([fill]) { fill: #1a1a1a; } .h2 { font-size: 13px; font-weight: 600; }
-      .sub:not([fill]) { fill: #525252; } .sub { font-size: 11.5px; }
-      .muted:not([fill]) { fill: #737373; } .muted { font-size: 10.5px; }
-      .tag { font-size: 11px; font-weight: 600; }
+      text { font: 16px -apple-system, BlinkMacSystemFont, "PingFang SC", "Microsoft YaHei", sans-serif; fill: #253449; }
+      .title { font-size: 23px; font-weight: 700; }
+      .head { font-size: 18px; font-weight: 600; }
+      .small { font-size: 14px; }
+      .code { font: 15px ui-monospace, Menlo, Consolas, monospace; }
     </style>
   </defs>
-  <rect width="960" height="560" rx="14" fill="#ffffff" />
-  <rect x="0.5" y="0.5" width="959" height="559" rx="13.5" fill="none" stroke="#e7e5e0" />
-
-  <text x="32" y="38" class="sans h1">AI 网关最后 10 公里：传统 Web 运维的“老三样”为什么在 Agent 上线当天全失灵？</text>
-
-  <!-- Pillar 1: TPM -->
-  <rect x="32" y="60" width="286" height="278" rx="11" fill="#eff6ff" stroke="#93c5fd" />
-  <rect x="48" y="76" width="128" height="22" rx="11" fill="#0081f2" />
-  <text x="112" y="91" text-anchor="middle" class="sans tag" fill="#ffffff">① 限流：QPS → TPM</text>
-  <text x="48" y="122" class="sans h2" fill="#1e3a8a">1 个大请求顶 1000 个小请求</text>
-  <rect x="48" y="136" width="254" height="68" rx="7" fill="#fef2f2" stroke="#fca5a5" />
-  <text x="60" y="156" class="sans tag" fill="#b91c1c">✕ QPS=10 管不住大模型</text>
-  <text x="60" y="176" class="sans muted">10 个 100K 上下文并发进来，</text>
-  <text x="60" y="193" class="sans muted">瞬间打穿 100万 TPM 上游配额！</text>
-  <rect x="48" y="214" width="254" height="108" rx="7" fill="#ffffff" stroke="#93c5fd" />
-  <text x="60" y="236" class="sans tag" fill="#065f46">✓ 双阶段 TPM（预扣+结算）</text>
-  <text x="60" y="258" class="mono muted">1. 请求前估算：预扣 est_tokens</text>
-  <text x="60" y="278" class="mono muted">2. 完工拿真实 usage：多退少补</text>
-  <text x="60" y="298" class="sans muted">像酒店刷预授权，精准不超卖！</text>
-
-  <!-- Pillar 2: Split Timeouts -->
-  <rect x="336" y="60" width="288" height="278" rx="11" fill="#f7fbf9" stroke="#86efac" />
-  <rect x="352" y="76" width="166" height="22" rx="11" fill="#047857" />
-  <text x="435" y="91" text-anchor="middle" class="sans tag" fill="#ffffff">② 超时：总超时 → 拆两把尺</text>
-  <text x="352" y="122" class="sans h2" fill="#065f46">固定 30s 会误杀好请求、放过死流</text>
-  <rect x="352" y="136" width="256" height="68" rx="7" fill="#fef2f2" stroke="#fca5a5" />
-  <text x="364" y="156" class="sans tag" fill="#b91c1c">✕ 单一总超时 (Total 30s)</text>
-  <text x="364" y="176" class="sans muted">写 2000 字报告需 45s → 30s 强行腰斩；</text>
-  <text x="364" y="193" class="sans muted">第 2s 就断气的僵死流却傻等满 30s！</text>
-  <rect x="352" y="214" width="256" height="108" rx="7" fill="#ffffff" stroke="#86efac" />
-  <text x="364" y="236" class="sans tag" fill="#065f46">✓ TTFT 超时 + 字间超时</text>
-  <text x="364" y="258" class="mono muted">• 首字 TTFT ≤ 30s（容忍深度思考）</text>
-  <text x="364" y="278" class="mono muted">• 字间 Gap ≤ 8s（卡死立刻掐断）</text>
-  <text x="364" y="298" class="sans muted">• 遇 429 遵 Retry-After + Full Jitter</text>
-
-  <!-- Pillar 3: OTel GenAI -->
-  <rect x="642" y="60" width="286" height="278" rx="11" fill="#f5f3ff" stroke="#c4b5fd" />
-  <rect x="658" y="76" width="166" height="22" rx="11" fill="#6d28d9" />
-  <text x="741" y="91" text-anchor="middle" class="sans tag" fill="#ffffff">③ 观测：APM → OTel GenAI</text>
-  <text x="658" y="122" class="sans h2" fill="#4c1d95">传统 HTTP 200 监控对 Agent 全盲</text>
-  <rect x="658" y="136" width="254" height="68" rx="7" fill="#fef2f2" stroke="#fca5a5" />
-  <text x="670" y="156" class="sans tag" fill="#b91c1c">✕ 传统 APM 只看到“200 · 18s”</text>
-  <text x="670" y="176" class="sans muted">看不出是首字慢、工具死循环，</text>
-  <text x="670" y="193" class="sans muted">还是某条 Prompt 缓存全失命中！</text>
-  <rect x="658" y="214" width="254" height="108" rx="7" fill="#ffffff" stroke="#c4b5fd" />
-  <text x="670" y="236" class="sans tag" fill="#5b21b6">✓ OTel GenAI 语义瀑布图</text>
-  <text x="670" y="258" class="mono muted">• gen_ai.usage.input / cached</text>
-  <text x="670" y="278" class="mono muted">• ttft_ms / tpot_ms / tool_name</text>
-  <text x="670" y="298" class="sans muted">• 正文默认脱敏/外置，防打爆日志</text>
-
-  <!-- Bottom Span Waterfall Visual -->
-  <rect x="32" y="358" width="896" height="176" rx="10" fill="#1a1a19" />
-  <text x="50" y="384" class="mono tag" fill="#93c5fd">OTel GenAI Trace 真实瀑布图示例（一次 4.8 秒的 Agent 回合）</text>
-
-  <text x="50" y="414" class="mono muted" fill="#e5e7eb">agent.turn (4.8s)</text>
-  <rect x="240" y="400" width="660" height="18" rx="4" fill="#334155" />
-
-  <text x="50" y="442" class="mono muted" fill="#7dd3fc">├─ llm.chat #1 (1.6s)</text>
-  <rect x="240" y="428" width="76" height="18" rx="4" fill="#f59e0b" />
-  <rect x="318" y="428" width="142" height="18" rx="4" fill="#38bdf8" />
-  <text x="470" y="441" class="mono muted" fill="#cbd5e1">TTFT 0.55s · cache_hit=88% · out=92 tok</text>
-
-  <text x="50" y="470" class="mono muted" fill="#6ee7b7">├─ tool.sql_query (0.8s)</text>
-  <rect x="462" y="456" width="110" height="18" rx="4" fill="#10b981" />
-  <text x="582" y="469" class="mono muted" fill="#cbd5e1">status=ok · rows=12</text>
-
-  <text x="50" y="498" class="mono muted" fill="#7dd3fc">└─ llm.chat #2 (2.4s)</text>
-  <rect x="574" y="484" width="68" height="18" rx="4" fill="#f59e0b" />
-  <rect x="644" y="484" width="256" height="18" rx="4" fill="#38bdf8" />
-
-  <text x="50" y="522" class="sans muted" fill="#a3a3a3">图例：橙色 = 首字等待 (TTFT) · 蓝色 = 流式吐字 (TPOT) · 绿色 = 工具执行 —— 一眼定位瓶颈在哪一段</text>
+  <rect x="0.5" y="0.5" width="959" height="539" rx="14" fill="#ffffff" stroke="#dae1e9"/>
+  <text x="32" y="43" class="title" style="fill:#165bbb">12</text>
+  <text x="86" y="43" class="title">从每分钟用量到流式响应的耗时记录</text>
+  <path d="M32 64L928 64" stroke="#dae1e9" stroke-width="1.5"/>
+  <text x="32" y="99" class="head">01　每分钟可用 1,000,000 Token</text>
+  <text x="928" y="99" text-anchor="end" class="code" style="fill:#b42d3f">11 × 100,000 = 1,100,000 &gt; 1,000,000</text>
+  <rect x="32" y="116" width="76" height="16" rx="3" fill="#165bbb" stroke="none"/>
+  <rect x="114" y="116" width="76" height="16" rx="3" fill="#165bbb" stroke="none"/>
+  <rect x="196" y="116" width="76" height="16" rx="3" fill="#165bbb" stroke="none"/>
+  <rect x="278" y="116" width="76" height="16" rx="3" fill="#165bbb" stroke="none"/>
+  <rect x="360" y="116" width="76" height="16" rx="3" fill="#165bbb" stroke="none"/>
+  <rect x="442" y="116" width="76" height="16" rx="3" fill="#165bbb" stroke="none"/>
+  <rect x="524" y="116" width="76" height="16" rx="3" fill="#165bbb" stroke="none"/>
+  <rect x="606" y="116" width="76" height="16" rx="3" fill="#165bbb" stroke="none"/>
+  <rect x="688" y="116" width="76" height="16" rx="3" fill="#165bbb" stroke="none"/>
+  <rect x="770" y="116" width="76" height="16" rx="3" fill="#165bbb" stroke="none"/>
+  <rect x="852" y="116" width="76" height="16" rx="3" fill="#b42d3f" stroke="none"/>
+  <text x="32" y="163" style="fill:#506074">单次演示 · 余额 10,000 → 预扣 8,000 后剩 2,000 → 实际用量 6,200，结算后剩 3,800</text>
+  <path d="M32 183L928 183" stroke="#dae1e9" stroke-width="1.5"/>
+  <text x="32" y="215" class="head">02　流式请求 · 先等待文字，再检查后续输出间隔</text>
+  <rect x="32" y="234" width="438" height="42" rx="9" fill="#fff2da" stroke="none"/>
+  <rect x="470" y="234" width="458" height="42" rx="9" fill="#edf5ff" stroke="none"/>
+  <text x="251" y="261" text-anchor="middle" class="head" style="fill:#83500a">等待首段文字 · 22 秒</text>
+  <text x="699" y="261" text-anchor="middle" class="head" style="fill:#165bbb">后续输出耗时 · 23 秒</text>
+  <circle cx="32" cy="281" r="4" fill="#165bbb"/>
+  <text x="32" y="303" class="code" style="fill:#506074">0 s</text>
+  <circle cx="470" cy="281" r="4" fill="#165bbb"/>
+  <text x="470" y="303" text-anchor="middle" class="code" style="fill:#506074">22 s</text>
+  <circle cx="928" cy="281" r="4" fill="#165bbb"/>
+  <text x="928" y="303" text-anchor="end" class="code" style="fill:#506074">45 s</text>
+  <text x="32" y="333" style="fill:#b42d3f">另一条流 · 第 2 秒最后一次收到文字，空闲上限 8 秒，第 10 秒取消。心跳不延长等待。</text>
+  <path d="M32 352L928 352" stroke="#dae1e9" stroke-width="1.5"/>
+  <text x="32" y="383" class="head">03　OTel GenAI v0.1.0 · Development</text>
+  <text x="928" y="383" text-anchor="end" class="small" style="fill:#506074">串行示例　模型 1.6 s → 工具 0.8 s → 模型 2.4 s</text>
+  <rect x="32" y="400" width="896" height="115" rx="9" fill="#182132" stroke="none"/>
+  <text x="50" y="430" class="code" style="fill:#b0d6ff">CLIENT  ·  chat demo-model</text>
+  <text x="490" y="430" class="code" style="fill:#ffffff">gen_ai.operation.name = &quot;chat&quot;</text>
+  <text x="50" y="460" class="code" style="fill:#ffffff">gen_ai.provider.name = &quot;example&quot;</text>
+  <text x="490" y="460" class="code" style="fill:#ffffff">gen_ai.request.model = &quot;demo-model&quot;</text>
+  <text x="50" y="491" class="code" style="fill:#77ecc1">gen_ai.response.time_to_first_chunk = 0.45</text>
+  <text x="490" y="491" style="fill:#ffffff">首个有效输出块，单位为秒</text>
 </svg>

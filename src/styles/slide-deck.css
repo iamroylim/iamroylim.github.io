@@ -400,6 +400,15 @@
   width: max-content;
 }
 
+.td-code-card.no-ln .td-code-row {
+  grid-template-columns: minmax(0, 1fr) auto;
+  padding-left: 12px;
+}
+
+.td-code-card.no-ln:not(.is-wrapped) .td-code-row {
+  grid-template-columns: minmax(max-content, 1fr) auto;
+}
+
 .td-code-row.is-hi {
   background: rgba(56, 189, 248, 0.16);
   border-left-color: #38bdf8;

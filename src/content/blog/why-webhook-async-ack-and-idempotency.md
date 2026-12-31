@@ -1,110 +1,126 @@
 ---
-title: 11｜为什么接飞书 / Slack 必须走 3 秒异步 ACK 或出站 WebSocket，而不是同步等待？
-description: 「为什么是它：AI Agent 周边生态技术深潜」第 11 篇：拆解把长耗时 Agent 接入 IM 与 Webhook 生态时最常踩的 3 秒超时重试风暴血案，附可运行交互 Demo、HMAC 验签防重放、PG 唯一键原子去重入队与流式卡片节流伪代码。
+title: 11｜飞书或 Slack 重复投递同一事件，怎样只创建一张工单？
+description: 核对两种平台的请求签名与重试间隔，用数据库唯一键和下游操作键分别处理响应丢失与后台进程退出。
 pubDate: 2026-12-30T12:35:00+08:00
 category: 工程
 tags: [Agent 生态, Webhook, 幂等, IM 机器人, WebSocket]
 coverTheme: webhook-im
 series: agent-ecosystem
 seriesOrder: 11
-seriesStage: 卷四 · 执行与护航
+seriesStage: '卷四 · 命令执行、平台事件与用量观测'
 ---
 
-把 Agent 写好之后，90% 的团队第一步落地都不是单独做一个新网页，而是**把它接进大家每天办公的飞书、Slack、企业微信或 GitHub PR 评论里**。
+```http title="Slack → 机器人服务 · 仅摘录与路由有关的字段"
+POST /events/slack HTTP/1.1
+Content-Type: application/json
 
-结果很多工程师按写普通后端接口的习惯写完回调路由——收到 Webhook 消息 → `await runAgent(text)` → 把回答塞进响应体里返回 `200 OK`——上线第一天就在公司大群里社死了：
+{"type":"event_callback","api_app_id":"A1","event_id":"evt99","event":{"type":"message","channel":"C1","text":"为问题 88 建工单"}}
+```
 
-- 群里刚 `@机器人` 问了一句“帮我查下今天营收”，10 秒之后机器人在群里**一连刷屏发了 3 条一模一样的回复**！
-- 更吓人的是，如果这个机器人挂了写库、建工单或退款工具，**同一个用户的同一条指令，竟然被并发执行了整整 3 遍！**
+```json title="飞书 v2 事件 · 解密后的字段节选"
+{"schema":"2.0","header":{"app_id":"cli_1","event_id":"evt99","event_type":"im.message.receive_v1"},"event":{"message":{"chat_id":"oc_1","content":"{\"text\":\"为问题 88 建工单\"}"}}}
+```
 
-今天我们就把外部平台接入这层“大家总以为只是写个普通 HTTP 接口”的暗坑彻底拆开：讲透**为什么 IM / SaaS 平台几乎全都卡死 3 秒红线、HTTP Webhook 和出站 WebSocket 怎么选，以及怎么用 20 行代码把重试风暴焊死**。
+这里分别模拟两个平台。平台在事件发生时向预先登记的地址发送 HTTP 请求，这种回调叫 Webhook。接收方返回成功响应，表示已接收请求，这个确认动作常写作 ACK。
 
-## 一、为什么平台不肯多等你 10 秒？—— 3 种接入方式对比
+假设数据库已经提交任务，返回的 HTTP 200 却在途中丢失。平台只知道没有收到确认，会再次投递。另一个可能的故障发生在后台执行任务的进程（Worker）里。它已经创建了工单，却没来得及记下工单编号就退出了。
 
-首先替飞书、Slack、GitHub 喊一声冤：**不是平台抠门，而是 IM 网关每秒要分发百万条群消息，如果成千上万个第三方机器人接口个个卡 30 秒才回包，平台的出站连接池三分钟就会被打穿！**
-
-所以行业里的外部生态接入，最终沉淀出 3 种截然不同的姿势：
-
-| 接入模式 | 大白话原理 | 平台超时红线 | 运维与扩容特性 | 最佳适用场景 |
-| :--- | :--- | :--- | :--- | :--- |
-| **同步等待 HTTP 回包（反面教材）** | 收到 Webhook 死扛到 Agent 跑完才回 200 | **必死**（飞书/Slack 普遍卡死 **3 秒**） | 极差，直接触发平台连环重试 | **绝对禁止用于 Agent**，只适合 50ms 返回的简单关键词自动回复 |
-| **HTTP Webhook + 极速异步 ACK ★** | **15ms 内验签去重入队并立刻回 `200`**，后台 Worker 跑完主动调 API 发消息 | 完全安全 | **极佳**：无状态 HTTP，挂标准负载均衡无限水平扩容 | **对外 SaaS、多实例高可用生产机器人** |
-| **出站 WebSocket（飞书长连接 / Slack Socket Mode）★** | 你的程序**主动向外**连平台长连接收事件 | 无公网回调烦恼 | 免公网 IP / 免配 HTTPS 域名，但单应用连接数与多机房重连受限 | **本地开发调试、公司内网私有部署、个人桌面 Agent** |
-
-*(至于“自己每 2 秒轮询一次平台拉新消息”？不仅白白消耗 API 限频配额、延迟感人，绝大多数 IM 平台压根就不给机器人开放高频拉消息的轮询接口。)*
-
-![IM 与 Webhook 接入 3 秒 ACK 红线防重试风暴及出站 WebSocket 对比图](/images/ecosystem/11-webhook-3s-retry-storm.svg)
-
-## 二、点一下试试：亲眼看同步等待如何把退款工具连跑 3 遍
-
-点一下下面这个可运行 Demo，先在默认的 **「✕ 同步等 Agent 跑完再回 200」** 模式下盯住右上角的 **工具实际执行次数**，再切到 **「✓ 15ms 极速 ACK + 幂等去重」** 对比一下：
+**第一次故障可能重复入队，第二次故障可能重复创建工单。** 先把四个计数分开看。
 
 <div class="demo-mount" data-demo="webhook-ack"></div>
 
-## 三、生产级 Webhook 入口的四道保命闸门（附伪代码）
+保留默认选项，播放 Slack 的四次投递。一次入队，工具被调用两次，最终只创建一张工单。关闭「下游操作键」再播一遍，观察入队数不变时生效次数怎样变化。取消「每次确认都丢失」，可以单独观察 Worker 重试。
 
-一个扛得住线上真实流量的 Agent Webhook 入口，绝不能直接 `await runAgent()`，必须严丝合缝过完下面 4 道仅耗时 15 毫秒的闸门：
+## 一、不同平台怎样重投
 
-1. **校验 HMAC 签名 + 时间戳防重放**：公网暴露的 Webhook URL 任何人都能拿 `curl` 伪造 POST 请求！必须用平台下发的 Signing Secret 对 **原始未解析请求体**（Raw Body）做常量时间签名比对（`timingSafeEqual`），并拒绝时间戳超过 5 分钟的老包防止重放攻击。
-2. **把“幂等去重”和“持久入队”合成同一条原子操作**：千万不要先在 Redis 里 `SET NX` 占坑、再去异步写队列——万一占坑成功但写队列崩了，平台下一次重试就会命中 Redis 直接收到 `200 OK`，任务却彻底丢了！正确做法是在数据库里靠 `event_id` 唯一约束一条语句完成**去重 + 持久入队**，冲突直接返回 `200 OK` 静默忽略（注：这层防的是**平台重复投递**；如果后台 Worker 调退款接口中途崩溃重试，下游写操作本身仍必须透传稳定的 `idempotency_key: event_id` 才真正保证最多扣一次）。
-3. **落盘后再立刻返回 `200 OK`**：只要原子入队成功，15ms 内立刻把 HTTP 响应还给平台，绝不在回调接口里等大模型；如果入队失败，必须返回 `5xx` 让平台按正常退避机制重试。
-4. **后台异步流式刷新卡片 + 严格节流**：IM 平台对单条消息的 `PATCH` 修改接口都有严厉限频（往往每秒只允许改 1–2 次）。**千万不要大模型每吐 1 个 Token 就调一次 `PATCH` 更新飞书/Slack 卡片**，否则 2 秒钟就会吃满 `HTTP 429` 被平台封禁！正确做法是攒够 **每 800ms 或 60 个字** 批量刷一次卡片，结束时补最后一次终态刷新。
+| 来源 | HTTP 确认要求 | 未成功时的默认行为 |
+| :--- | :--- | :--- |
+| [Slack Events API](https://docs.slack.dev/apis/events-api/) | 3 秒内返回 2xx | 失败后近乎立即重试，随后约 1 分钟、5 分钟再试，首发加 3 次重试共 4 次 |
+| [飞书事件订阅](https://open.feishu.cn/document/server-docs/approval-v4/event/function-introduction) | 3 秒内返回 200 | 重试间隔为 15 秒、5 分钟、1 小时、6 小时，首发加 4 次重试共 5 次 |
+| [GitHub Webhook](https://docs.github.com/en/webhooks/using-webhooks/handling-failed-webhook-deliveries) | 10 秒内成功响应 | 超时记为失败，默认不会自动重投 |
 
-```ts title="im/webhook-gateway.pseudo.ts · 15ms 极速 ACK + 验签防重放 + 原子去重入队"
-async function handleImWebhook(req, res) {
-  const rawBody = await readRawBody(req) // 必须用原始字节验签，别拿 JSON.stringify 拼！
-  const ts = Number(req.headers['x-signature-timestamp'])
-  const sig = String(req.headers['x-signature'] ?? '')
+这些间隔用于描述重试安排，不能据此精确预测到达时刻。Slack 还提供 [Socket Mode](https://docs.slack.dev/apis/events-api/using-socket-mode/)，由应用主动建立 WebSocket 双向连接。收到事件后仍要使用 `envelope_id` 确认这一份投递。
 
-  // 闸门①：防伪造 + 防 5 分钟前的老包重放攻击
-  if (Math.abs(Date.now() / 1000 - ts) > 300 || !verifyHmacTimingSafe(rawBody, ts, sig)) {
-    return res.status(401).send('invalid signature')
-  }
+## 二、先验证原始请求，再取事件编号
 
-  const event = JSON.parse(rawBody.toString('utf8'))
+签名让接收方用双方约定的密钥检查请求来源和内容。先保存请求体原始字节。若先解析 JSON 再重新序列化，空格和字段顺序都可能改变。下面使用 Node.js 内置的摘要与签名函数，`headers` 是标准 `Headers`，`raw` 是原始 `Buffer`。密钥来自服务端针对该入口配置的应用。
 
-  // 闸门② + ③：去重与持久入队合为同一条原子 SQL（UNIQUE(event_id)），绝不出现“占了去重坑却没入队”
-  // 若数据库报错直接抛 500，让平台稍后重试；落盘成功（或唯一键冲突去重）后再立刻回 200 ACK！
-  const inserted = await db.query(
-    `INSERT INTO agent_jobs (event_id, chat_id, payload)
-     VALUES ($1, $2, $3)
-     ON CONFLICT (event_id) DO NOTHING
-     RETURNING id`,
-    [event.event_id, event.chat_id, event]
-  )
+```js title="两套独立的验签规则 · 飞书示例已配置 Encrypt Key"
+import { createHash, createHmac, timingSafeEqual } from 'node:crypto'
 
-  if (inserted.rowCount > 0) void wakeWorkers() // 顺手按门铃叫醒后台 Worker
-  return res.status(200).json({ ok: true, deduped: inserted.rowCount === 0 })
+function fresh(ts) {
+  return /^\d{10}$/.test(ts) && Math.abs(Date.now() / 1000 - Number(ts)) <= 300
+}
+
+function same(expected, supplied) {
+  const a = Buffer.from(expected)
+  const b = Buffer.from(supplied ?? '')
+  return a.length === b.length && timingSafeEqual(a, b)
+}
+
+function verifySlack(headers, raw, signingSecret) {
+  const ts = headers.get('X-Slack-Request-Timestamp')
+  if (!signingSecret || !fresh(ts)) return false
+  const hex = createHmac('sha256', signingSecret)
+    .update('v0:' + ts + ':').update(raw).digest('hex')
+  return same('v0=' + hex, headers.get('X-Slack-Signature'))
+}
+
+function verifyFeishu(headers, raw, encryptKey) {
+  const ts = headers.get('X-Lark-Request-Timestamp')
+  const nonce = headers.get('X-Lark-Request-Nonce')
+  if (!encryptKey || !nonce || !fresh(ts)) return false
+  const hex = createHash('sha256')
+    .update(ts + nonce + encryptKey, 'utf8').update(raw).digest('hex')
+  return same(hex, headers.get('X-Lark-Signature'))
 }
 ```
 
-而在后台 Worker 给飞书/Slack 实时刷卡片时，加一个极简的节流刷卡器就能告别 `429`：
+[Slack 的签名规则](https://docs.slack.dev/authentication/verifying-requests-from-slack/)使用带密钥的消息认证码 HMAC-SHA256。[飞书的签名规则](https://open.feishu.cn/document/server-docs/event-subscription-guide/event-subscription-configure-/encrypt-key-encryption-configuration-case)将时间戳、随机字符串 `nonce`、Encrypt Key 和原始请求体依次拼接，计算 SHA-256 摘要。飞书启用加密时，先验签，再按官方流程解密。
 
-```ts title="im/card-throttler.pseudo.ts · 避免每吐一字就 PATCH 把 IM 平台打成 429"
-function createCardThrottler(messageId: string, intervalMs = 800) {
-  let buffer = ''
-  let lastFlush = 0
+`fresh` 仅接受十位秒级时间戳，拒绝非数字输入。这里对两者采用五分钟时差窗口，其中飞书的窗口是本例应用策略。部署时要核对重投请求使用的时间戳及本机时钟。窗口内仍可能有重复事件。
 
-  return {
-    async push(delta: string) {
-      buffer += delta
-      if (Date.now() - lastFlush >= intervalMs) {
-        lastFlush = Date.now()
-        await imClient.patchCard(messageId, buffer + ' ▌') // 附带打字光标提示还在写
-      }
-    },
-    async finish() {
-      await imClient.patchCard(messageId, buffer) // 结束时无条件刷出完整终态，去掉光标
-    },
-  }
-}
+平台验证回调地址时会发送 `url_verification` 挑战。按对应平台的验证流程核实后返回 `challenge`，不要创建任务。普通业务事件还需检查应用身份、事件类型和操作者权限，再将字段整理成同一结构。
+
+| 字段 | Slack | 飞书 v2（收消息事件） |
+| :--- | :--- | :--- |
+| `platform` | `slack` | `feishu` |
+| `appId` | `api_app_id` | `header.app_id` |
+| `dedupeKey` | `event_id` | `event.message.message_id`（按[飞书收消息规范](https://open.feishu.cn/document/server-docs/im-v1/message/events/receive.md)按消息 ID 去重，`header.event_id` 单独保留追踪投递） |
+| `eventId` | `event_id` | `header.event_id` |
+| `chatId` | `event.channel` | `event.message.chat_id` |
+
+## 三、一次数据库提交同时完成事件去重与入队
+
+让一条记录本身就是待执行任务。下面的 PostgreSQL 表把平台、应用和业务去重键 `dedupe_key`（Slack 取 `event_id`，飞书收消息取 `event.message.message_id`）组合成唯一键，另存 `event_id` 用于排障；即使飞书对同一条消息下发不同 `event_id`，数据库也会拦截重复入队。实际部署还要保留足够的去重历史。
+
+```sql title="建表一次 · 接收请求时执行参数化 INSERT"
+CREATE TABLE jobs (
+  id bigint GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
+  platform text NOT NULL,
+  app_id text NOT NULL,
+  dedupe_key text NOT NULL,
+  event_id text NOT NULL,
+  chat_id text NOT NULL,
+  payload jsonb NOT NULL,
+  state text NOT NULL DEFAULT 'queued',
+  UNIQUE (platform, app_id, dedupe_key)
+);
+
+INSERT INTO jobs (platform, app_id, dedupe_key, event_id, chat_id, payload)
+VALUES ($1, $2, $3, $4, $5, $6)
+ON CONFLICT (platform, app_id, dedupe_key) DO NOTHING
+RETURNING id;
 ```
 
-## 四、它的反面：什么时候直接选“出站 WebSocket”更省心？
+第一次写入返回一个编号。相同事件再次送达时，`rowCount` 为 0，不会新增记录。两条路径都在确认数据库成功提交后返回 200。若提交失败，就不能向平台报告已接收。若另有外部消息队列，可以在同一事务中保存待发送记录，由后台程序可靠转发。
 
-并不是所有场景都要大费周章买域名、配公网 HTTPS 和写 Webhook 验签：
-- 如果你在开发**个人助理、公司内网不对外暴露端口的运维机器人，或者还在本机联调阶段**，直接启用飞书的**长连接模式**或 Slack 的 **Socket Mode**——程序启动后主动连出去，零公网暴露面、零内网穿透成本，5 分钟就能跑通！等哪天要服务上千家外部租户、需要 K8s 多副本无缝扩缩容时，再切回 HTTP Webhook 也不迟。
+![Slack 和飞书的重试间隔，以及事件唯一键、操作键各自控制的计数](/images/ecosystem/11-webhook-3s-retry-storm.svg)
 
----
+## 四、工具已经成功，Worker 却没保存结果
 
-走到这里，Agent 已经能通信、能渲染、能防坑、能检索、能调工具、能跑沙箱、还能稳稳接进 IM 群了。全专栏最后一篇，我们守住线上生产的最后一道关卡——**为什么传统 Web 运维最信任的“老三样”（QPS 限流、30 秒 HTTP 超时、传统 APM 监控）在 Agent 上线当天全部失灵？**
+幂等是指重复提交同一操作，最终业务效果与成功提交一次相同。本例约定问题 88 只需一张工单。Worker 每次调用都带上相同的业务操作键 `case:88:create`。实际系统还应限定租户和业务版本，避免把两次独立操作合并。
+
+下游创建工单时要把该键和创建结果一起可靠保存。第一次请求成功、第二次请求携带同一键时，下游返回已有编号。若下游不支持幂等，就需要通过外部业务编号查询或人工核对结果，不能只凭本地超时再次写入。
+
+最后更新聊天消息。针对同一条消息合并待发送的进度，依次等待前一次更新结束。收到最终结果后停止接收旧进度，等待在途更新完成，再写最终内容。这样可以避免旧进度晚于最终结果到达。[飞书更新已发送卡片](https://open.feishu.cn/document/server-docs/im-v1/message-card/patch)使用 PATCH，单条消息每秒最多更新 5 次。[Slack `chat.update`](https://docs.slack.dev/reference/methods/chat.update/) 使用 POST，按其接口限流规则处理。

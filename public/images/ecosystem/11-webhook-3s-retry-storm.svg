@@ -1,61 +1,62 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 960 540" width="960" height="540" role="img" aria-label="IM 与 Webhook 接入 3 秒 ACK 红线防重试风暴及出站 WebSocket 对比图">
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 960 540" width="960" height="540" role="img" aria-label="Slack 首发加三次重试共四次，飞书首发加四次重试共五次，按事件唯一键入队并按业务操作键防止重复建单">
+  <title>事件重复投递与后台任务重试怎样分别计数？</title>
   <defs>
     <style>
-      .sans { font-family: -apple-system, BlinkMacSystemFont, "PingFang SC", "Hiragino Sans GB", "Microsoft YaHei", sans-serif; }
-      .mono { font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; }
-      .h1:not([fill]) { fill: #1a1a1a; } .h1 { font-size: 16px; font-weight: 700; }
-      .h2:not([fill]) { fill: #1a1a1a; } .h2 { font-size: 13px; font-weight: 600; }
-      .sub:not([fill]) { fill: #525252; } .sub { font-size: 11.5px; }
-      .muted:not([fill]) { fill: #737373; } .muted { font-size: 10.5px; }
-      .tag { font-size: 11px; font-weight: 600; }
+      text { font: 16px -apple-system, BlinkMacSystemFont, "PingFang SC", "Microsoft YaHei", sans-serif; fill: #253449; }
+      .title { font-size: 23px; font-weight: 700; }
+      .head { font-size: 18px; font-weight: 600; }
+      .small { font-size: 14px; }
+      .code { font: 15px ui-monospace, Menlo, Consolas, monospace; }
     </style>
+  <marker id="next" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto"><path d="M0 0L10 5L0 10Z" fill="#165bbb"/></marker>
   </defs>
-  <rect width="960" height="540" rx="14" fill="#ffffff" />
-  <rect x="0.5" y="0.5" width="959" height="539" rx="13.5" fill="none" stroke="#e7e5e0" />
-
-  <text x="32" y="38" class="sans h1">一、把 Agent 接进飞书 / Slack / GitHub 时最经典的血案：为什么同一个操作被执行了 3 遍？</text>
-
-  <!-- Left: Sync trap -->
-  <rect x="32" y="58" width="438" height="264" rx="10" fill="#fef2f2" stroke="#fecaca" />
-  <rect x="48" y="72" width="176" height="22" rx="11" fill="#fee2e2" />
-  <text x="136" y="87" text-anchor="middle" class="sans tag" fill="#b91c1c">✕ 同步等 Agent 跑完再回 200</text>
-  <text x="48" y="118" class="mono muted" fill="#7f1d1d">t = 0.0s  平台推 Webhook: event_id="evt_99"</text>
-  <text x="48" y="140" class="sans sub">你的接口：开始调 LLM + 查库（需要 12 秒）…</text>
-  <rect x="48" y="156" width="406" height="94" rx="8" fill="#ffffff" stroke="#fca5a5" />
-  <text x="62" y="178" class="mono muted" fill="#b91c1c">t = 3.0s  平台超过 3s 没收到 200 → 判定丢包，重发 evt_99！</text>
-  <text x="62" y="200" class="mono muted" fill="#b91c1c">t = 6.0s  依然没收到 200 → 再次重发 evt_99！</text>
-  <text x="62" y="222" class="mono muted" fill="#b91c1c">t = 9.0s  第 3 次重发 → 你的 Agent 被拉起 3 份并行跑！</text>
-  <text x="62" y="242" class="sans muted" fill="#7f1d1d">结果：群里刷屏 3 条回复，更可怕的是写库/退款工具跑了 3 遍！</text>
-  <text x="48" y="282" class="sans sub" fill="#991b1b">平台不是故意坑你：IM 网关不能为每个机器人的慢接口挂死线程池。</text>
-  <text x="48" y="302" class="mono muted" fill="#b91c1c">Slack / 飞书 / 企微普遍卡死 3~5 秒 ACK 红线</text>
-
-  <!-- Right: Async ACK + Dedupe -->
-  <rect x="490" y="58" width="438" height="264" rx="10" fill="#f7fbf9" stroke="#86efac" />
-  <rect x="506" y="72" width="212" height="22" rx="11" fill="#d1fae5" />
-  <text x="612" y="87" text-anchor="middle" class="sans tag" fill="#065f46">✓ 极速 15ms 验签去重 + 异步 PATCH</text>
-  <rect x="506" y="106" width="406" height="92" rx="8" fill="#ffffff" stroke="#86efac" />
-  <text x="520" y="128" class="mono muted" fill="#065f46">t = 0.005s ① 验 HMAC 签名 + 校验时间戳 (&lt;5分钟防重放)</text>
-  <text x="520" y="148" class="mono muted" fill="#065f46" style="font-size:10px">t = 0.012s ② PG INSERT ... ON CONFLICT(event_id) DO NOTHING</text>
-  <text x="520" y="168" class="mono muted" fill="#065f46">t = 0.015s ③ 去重与入队一次事务落盘后，立刻回 HTTP 200 OK ✓</text>
-  <text x="520" y="188" class="sans muted">就算平台网络抖动重发 evt_99，第②步直接拦截丢弃！</text>
-  <rect x="506" y="212" width="406" height="92" rx="8" fill="#eff6ff" stroke="#93c5fd" />
-  <text x="520" y="234" class="sans tag" fill="#1d4ed8">后台 Worker 异步推进 + 节流刷新 IM 卡片</text>
-  <text x="520" y="256" class="sans sub">• 先发一条“思考中…”占位卡片，拿到 message_id</text>
-  <text x="520" y="276" class="sans sub">• 绝不要每来 1 个 Token 就调 PATCH（立刻触发平台 429 限流！）</text>
-  <text x="520" y="295" class="mono muted" fill="#1e40af">• 攒每 800ms 或 60 字 PATCH 更新一次卡片，结束时终态刷齐</text>
-
-  <line x1="32" y1="344" x2="928" y2="344" stroke="#eceae4" />
-  <text x="32" y="376" class="sans h1">二、HTTP Webhook vs 出站 WebSocket（飞书长连接 / Slack Socket Mode）怎么选？</text>
-
-  <rect x="32" y="394" width="438" height="122" rx="10" fill="#faf9f6" stroke="#dedbd3" />
-  <text x="48" y="420" class="sans h2">HTTP Webhook（平台推你）</text>
-  <text x="48" y="444" class="sans sub">• 需公网 HTTPS 域名 + 签名验签，但天生无状态、极易横向扩容</text>
-  <text x="48" y="466" class="sans sub">• 多副本部署只挂普通负载均衡，不怕某台机器重启断连</text>
-  <text x="48" y="496" class="mono muted" fill="#047857">✓ 适合：对外 SaaS 产品、高并发多实例生产部署</text>
-
-  <rect x="490" y="394" width="438" height="122" rx="10" fill="#eff6ff" stroke="#93c5fd" />
-  <text x="506" y="420" class="sans h2" fill="#1e3a8a">出站 WebSocket（你主动连平台）</text>
-  <text x="506" y="444" class="sans sub">• 无需公网 IP、无需配域名和内网穿透，Mac 本地起服务就能接消息</text>
-  <text x="506" y="466" class="sans sub">• 代价：连接数受平台限制，跨机房重连抖动和优雅停机要自己兜</text>
-  <text x="506" y="496" class="mono muted" fill="#1d4ed8">✓ 适合：本地调试、公司内网私有机器人、个人桌面 Agent</text>
+  <rect x="0.5" y="0.5" width="959" height="539" rx="14" fill="#ffffff" stroke="#dae1e9"/>
+  <text x="32" y="43" class="title" style="fill:#165bbb">11</text>
+  <text x="86" y="43" class="title">事件重复投递与后台任务重试怎样分别计数？</text>
+  <path d="M32 64L928 64" stroke="#dae1e9" stroke-width="1.5"/>
+  <text x="32" y="99" class="head">确认响应全部丢失 · 各次失败后的重试间隔</text>
+  <text x="928" y="99" text-anchor="end" class="small" style="fill:#506074">按顺序列出，横向距离不代表时长</text>
+  <rect x="32" y="119" width="896" height="56" rx="9" fill="#edf5ff" stroke="none"/>
+  <text x="48" y="142" class="head" style="fill:#165bbb">Slack</text>
+  <text x="48" y="163" class="small" style="fill:#506074">1 + 3 = 4 次投递</text>
+  <text x="242" y="153" text-anchor="middle" style="fill:#253449">首发</text>
+  <path d="M293 147L346 147" stroke="#165bbb" stroke-width="2" marker-end="url(#next)"/>
+  <text x="394" y="153" text-anchor="middle" style="fill:#253449">近乎立即</text>
+  <path d="M445 147L498 147" stroke="#165bbb" stroke-width="2" marker-end="url(#next)"/>
+  <text x="546" y="153" text-anchor="middle" style="fill:#253449">约 1 分钟</text>
+  <path d="M597 147L650 147" stroke="#165bbb" stroke-width="2" marker-end="url(#next)"/>
+  <text x="698" y="153" text-anchor="middle" style="fill:#253449">约 5 分钟</text>
+  <rect x="32" y="185" width="896" height="56" rx="9" fill="#eaf8f2" stroke="none"/>
+  <text x="48" y="208" class="head" style="fill:#087657">飞书</text>
+  <text x="48" y="229" class="small" style="fill:#506074">1 + 4 = 5 次投递</text>
+  <text x="242" y="219" text-anchor="middle" style="fill:#253449">首发</text>
+  <path d="M293 213L346 213" stroke="#165bbb" stroke-width="2" marker-end="url(#next)"/>
+  <text x="394" y="219" text-anchor="middle" style="fill:#253449">15 秒</text>
+  <path d="M445 213L498 213" stroke="#165bbb" stroke-width="2" marker-end="url(#next)"/>
+  <text x="546" y="219" text-anchor="middle" style="fill:#253449">5 分钟</text>
+  <path d="M597 213L650 213" stroke="#165bbb" stroke-width="2" marker-end="url(#next)"/>
+  <text x="698" y="219" text-anchor="middle" style="fill:#253449">1 小时</text>
+  <path d="M749 213L802 213" stroke="#165bbb" stroke-width="2" marker-end="url(#next)"/>
+  <text x="850" y="219" text-anchor="middle" style="fill:#253449">6 小时</text>
+  <text x="32" y="279" style="fill:#165bbb">Slack　HMAC-SHA256(v0:时间戳:原始请求体)　·　3 秒内回 2xx　·　event_id</text>
+  <text x="32" y="310" style="fill:#087657">飞书　SHA-256(时间戳 + nonce + Encrypt Key + 原始请求体)　·　3 秒内回 200　·　header.event_id</text>
+  <path d="M32 333L928 333" stroke="#dae1e9" stroke-width="1.5"/>
+  <text x="32" y="367" class="head">Slack 示例 · 工单创建成功后，Worker 在保存结果前退出一次</text>
+  <rect x="32" y="384" width="212" height="83" rx="9" fill="#f6f8fb" stroke="none"/>
+  <text x="47" y="417" class="title" style="fill:#165bbb">4 次</text>
+  <text x="115" y="416" class="head">投递</text>
+  <text x="47" y="447" class="small" style="fill:#506074">同一事件 evt99</text>
+  <rect x="260" y="384" width="212" height="83" rx="9" fill="#eaf8f2" stroke="none"/>
+  <text x="275" y="417" class="title" style="fill:#087657">1 次</text>
+  <text x="343" y="416" class="head">入队</text>
+  <text x="275" y="447" class="small" style="fill:#506074">事件唯一键</text>
+  <rect x="488" y="384" width="212" height="83" rx="9" fill="#f6f8fb" stroke="none"/>
+  <text x="503" y="417" class="title" style="fill:#165bbb">2 次</text>
+  <text x="571" y="416" class="head">调用工具</text>
+  <text x="503" y="447" class="small" style="fill:#506074">首次调用与恢复重试</text>
+  <rect x="716" y="384" width="212" height="83" rx="9" fill="#eaf8f2" stroke="none"/>
+  <text x="731" y="417" class="title" style="fill:#087657">1 次</text>
+  <text x="799" y="416" class="head">业务生效</text>
+  <text x="731" y="447" class="small" style="fill:#506074">操作键 case:88:create</text>
+  <text x="32" y="503" style="fill:#506074">更新进度 · 飞书 PATCH 单条卡片最多 5 次/秒　　Slack POST chat.update　　同一消息按顺序更新</text>
 </svg>

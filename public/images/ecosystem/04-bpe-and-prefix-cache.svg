@@ -1,66 +1,80 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 960 550" width="960" height="550" role="img" aria-label="BPE 分词原理与精确前缀缓存命中断裂对比图">
+<svg xmlns="http://www.w3.org/2000/svg" width="900" height="543" viewBox="0 0 900 543" role="img" aria-label="strawberry 在两种词表中的三个 Token 编号，以及首个不同编号从第一位移至第四位的比较">
   <defs>
     <style>
-      .sans { font-family: -apple-system, BlinkMacSystemFont, "PingFang SC", "Hiragino Sans GB", "Microsoft YaHei", sans-serif; }
-      .mono { font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; }
-      .h1:not([fill]) { fill: #1a1a1a; } .h1 { font-size: 16px; font-weight: 700; }
-      .h2:not([fill]) { fill: #1a1a1a; } .h2 { font-size: 13px; font-weight: 600; }
-      .sub:not([fill]) { fill: #525252; } .sub { font-size: 11.5px; }
-      .muted:not([fill]) { fill: #737373; } .muted { font-size: 10.5px; }
-      .tag { font-size: 11px; font-weight: 600; }
+      text { font-family: -apple-system, BlinkMacSystemFont, "PingFang SC", "Microsoft YaHei", sans-serif; }
+      .title { font-size: 23px; font-weight: 700; }
+      .label { font-size: 17px; font-weight: 650; }
+      .body { font-size: 16px; }
+      .code { font: 15px ui-monospace, Menlo, Consolas, monospace; }
     </style>
   </defs>
-  <rect width="960" height="550" rx="14" fill="#ffffff" />
-  <rect x="0.5" y="0.5" width="959" height="549" rx="13.5" fill="none" stroke="#e7e5e0" />
-
-  <text x="32" y="38" class="sans h1">一、为什么是 BPE 子词切分，而不是“按字母”或“按整个词”？</text>
-  <rect x="32" y="54" width="286" height="156" rx="10" fill="#fef2f2" stroke="#fecaca" />
-  <text x="48" y="80" class="sans h2" fill="#991b1b">✕ 按字母切（太碎）</text>
-  <text x="48" y="106" class="mono muted" fill="#7f1d1d" style="font-size:9.2px">["s","t","r","a","w","b","e","r","r","y"]</text>
-  <text x="48" y="132" class="sans sub">序列长度暴涨 4~5 倍，</text>
-  <text x="48" y="152" class="sans sub">注意力计算量 O(N²) 直接爆显存</text>
-  <text x="48" y="184" class="mono muted" fill="#b91c1c">词表极小，但推理慢到不能用</text>
-
-  <rect x="336" y="54" width="288" height="156" rx="10" fill="#eff6ff" stroke="#0081f2" stroke-width="1.6" />
-  <text x="352" y="80" class="sans h2" fill="#0081f2">✓ BPE 子词合并（黄金平衡）</text>
-  <text x="352" y="106" class="mono muted" fill="#1e3a8a">["straw", "berry"]  → 仅 2 Tokens</text>
-  <text x="352" y="132" class="sans sub">常见词整块存，生僻词拆成高频词根；</text>
-  <text x="352" y="152" class="sans sub">副作用：模型看不见内部字母，数不清 r</text>
-  <text x="352" y="184" class="mono muted" fill="#047857">词表 ~100K，兼顾速度与泛化</text>
-
-  <rect x="642" y="54" width="286" height="156" rx="10" fill="#fef2f2" stroke="#fecaca" />
-  <text x="658" y="80" class="sans h2" fill="#991b1b">✕ 按整词切（词表爆炸）</text>
-  <text x="658" y="106" class="mono muted" fill="#7f1d1d">遇到拼写错/新变量名 → [UNK]</text>
-  <text x="658" y="132" class="sans sub">全球词形+代码标识符数百万，</text>
-  <text x="658" y="152" class="sans sub">Softmax 输出层参数大到训不动</text>
-  <text x="658" y="184" class="mono muted" fill="#b91c1c">遇到新词直接变瞎子</text>
-
-  <line x1="32" y1="232" x2="928" y2="232" stroke="#eceae4" />
-  <text x="32" y="264" class="sans h1">二、为什么工业 Agent 靠“精确前缀 KV 缓存”，一行动态时间怎么把 90% 命中率干到 0？</text>
-
-  <!-- Good Prefix Cache -->
-  <rect x="32" y="282" width="896" height="114" rx="10" fill="#f7fbf9" stroke="#86efac" />
-  <text x="48" y="306" class="sans tag" fill="#065f46">✓ 正确排布：静态内容锁死在头部，动态时间戳放到最后一条 User 消息</text>
-  <rect x="48" y="320" width="180" height="44" rx="7" fill="#d1fae5" stroke="#10b981" />
-  <text x="138" y="346" text-anchor="middle" class="mono tag" fill="#065f46">System [HIT ✓]</text>
-  <rect x="240" y="320" width="210" height="44" rx="7" fill="#d1fae5" stroke="#10b981" />
-  <text x="345" y="346" text-anchor="middle" class="mono tag" fill="#065f46">Tools (固定排序) [HIT ✓]</text>
-  <rect x="462" y="320" width="210" height="44" rx="7" fill="#d1fae5" stroke="#10b981" />
-  <text x="567" y="346" text-anchor="middle" class="mono tag" fill="#065f46">History 1..8 [HIT ✓]</text>
-  <rect x="684" y="320" width="228" height="44" rx="7" fill="#eff6ff" stroke="#60a5fa" />
-  <text x="798" y="346" text-anchor="middle" class="mono muted" fill="#1e3a8a">新问题 + 时间 (仅算这截)</text>
-  <text x="48" y="384" class="sans muted" fill="#047857">结果：GPU 直接复用前面 92% 已算好的 KV 矩阵，首字快 3~5 倍，输入账单直接打 1~2.5 折！</text>
-
-  <!-- Bad Prefix Cache -->
-  <rect x="32" y="410" width="896" height="114" rx="10" fill="#fef2f2" stroke="#fecaca" />
-  <text x="48" y="434" class="sans tag" fill="#b91c1c">✕ 经典自杀排布：在 System Prompt 第一行塞了“当前时间: 12:30:05”</text>
-  <rect x="48" y="448" width="180" height="44" rx="7" fill="#fee2e2" stroke="#ef4444" />
-  <text x="138" y="474" text-anchor="middle" class="mono tag" fill="#b91c1c">时间变了 [MISS ✕]</text>
-  <rect x="240" y="448" width="210" height="44" rx="7" fill="#fee2e2" stroke="#fca5a5" />
-  <text x="345" y="474" text-anchor="middle" class="mono tag" fill="#b91c1c">Tools [连坐失效 ✕]</text>
-  <rect x="462" y="448" width="210" height="44" rx="7" fill="#fee2e2" stroke="#fca5a5" />
-  <text x="567" y="474" text-anchor="middle" class="mono tag" fill="#b91c1c">History [连坐失效 ✕]</text>
-  <rect x="684" y="448" width="228" height="44" rx="7" fill="#fee2e2" stroke="#fca5a5" />
-  <text x="798" y="474" text-anchor="middle" class="mono tag" fill="#b91c1c">新问题 [全量重算 ✕]</text>
-  <text x="48" y="512" class="sans muted" fill="#991b1b">原理：Transformer 每个后续 Token 的注意力都依赖前面所有 Token，第 1 字节一变，后面全部作废！</text>
+  <rect x="0.5" y="0.5" width="899" height="542" rx="14" fill="#fff" stroke="#dce1e7"/>
+  <text x="28" y="40" class="title" fill="#172334">先指定词表，再比较输入前缀</text>
+  <text x="28" y="70" class="body" fill="#435163">同一个单词在两份词表中的切分与编号。下面另用四个教学编号比较时间字段的位置。</text>
+  <line x1="28" y1="90" x2="872" y2="90" stroke="#dce1e7"/>
+  <text x="34" y="146" class="label" fill="#17569e">cl100k_base</text>
+  <rect x="232" y="108" width="202" height="65" rx="10" fill="#eff6ff" stroke="#b9d6fa"/>
+  <text x="333" y="133" class="label" fill="#17569e" text-anchor="middle">str</text>
+  <text x="333" y="157" class="code" fill="#172334" text-anchor="middle">496</text>
+  <rect x="448" y="108" width="202" height="65" rx="10" fill="#eff6ff" stroke="#b9d6fa"/>
+  <text x="549" y="133" class="label" fill="#17569e" text-anchor="middle">aw</text>
+  <text x="549" y="157" class="code" fill="#172334" text-anchor="middle">675</text>
+  <rect x="664" y="108" width="202" height="65" rx="10" fill="#eff6ff" stroke="#b9d6fa"/>
+  <text x="765" y="133" class="label" fill="#17569e" text-anchor="middle">berry</text>
+  <text x="765" y="157" class="code" fill="#172334" text-anchor="middle">15717</text>
+  <text x="34" y="224" class="label" fill="#63459a">o200k_base</text>
+  <rect x="232" y="186" width="202" height="65" rx="10" fill="#f4f1ff" stroke="#d5caf8"/>
+  <text x="333" y="211" class="label" fill="#63459a" text-anchor="middle">st</text>
+  <text x="333" y="235" class="code" fill="#172334" text-anchor="middle">302</text>
+  <rect x="448" y="186" width="202" height="65" rx="10" fill="#f4f1ff" stroke="#d5caf8"/>
+  <text x="549" y="211" class="label" fill="#63459a" text-anchor="middle">raw</text>
+  <text x="549" y="235" class="code" fill="#172334" text-anchor="middle">1618</text>
+  <rect x="664" y="186" width="202" height="65" rx="10" fill="#f4f1ff" stroke="#d5caf8"/>
+  <text x="765" y="211" class="label" fill="#63459a" text-anchor="middle">berry</text>
+  <text x="765" y="235" class="code" fill="#172334" text-anchor="middle">19772</text>
+  <text x="34" y="286" class="body" fill="#435163">两行都解码为 strawberry。第一行只保留 [496,675] 时，结果是 straw。</text>
+  <rect x="28" y="310" width="414" height="150" rx="10" fill="#f7f8fa" stroke="#dce1e7"/>
+  <text x="44" y="339" class="label" fill="#435163">时间在前</text>
+  <text x="228" y="339" class="body" fill="#172334">共同前缀长度 0</text>
+  <text x="47" y="378" class="label" fill="#435163">A</text>
+  <rect x="85" y="353" width="77" height="36" rx="6" fill="#fff1ef" stroke="#f4c2bc"/>
+  <text x="123" y="377" class="label" fill="#a33732" text-anchor="middle">4</text>
+  <rect x="171" y="353" width="77" height="36" rx="6" fill="#f7f8fa" stroke="#dce1e7"/>
+  <text x="209" y="377" class="label" fill="#435163" text-anchor="middle">1</text>
+  <rect x="257" y="353" width="77" height="36" rx="6" fill="#f7f8fa" stroke="#dce1e7"/>
+  <text x="295" y="377" class="label" fill="#435163" text-anchor="middle">2</text>
+  <rect x="343" y="353" width="77" height="36" rx="6" fill="#f7f8fa" stroke="#dce1e7"/>
+  <text x="381" y="377" class="label" fill="#435163" text-anchor="middle">3</text>
+  <text x="47" y="423" class="label" fill="#435163">B</text>
+  <rect x="85" y="398" width="77" height="36" rx="6" fill="#fff1ef" stroke="#f4c2bc"/>
+  <text x="123" y="422" class="label" fill="#a33732" text-anchor="middle">5</text>
+  <rect x="171" y="398" width="77" height="36" rx="6" fill="#f7f8fa" stroke="#dce1e7"/>
+  <text x="209" y="422" class="label" fill="#435163" text-anchor="middle">1</text>
+  <rect x="257" y="398" width="77" height="36" rx="6" fill="#f7f8fa" stroke="#dce1e7"/>
+  <text x="295" y="422" class="label" fill="#435163" text-anchor="middle">2</text>
+  <rect x="343" y="398" width="77" height="36" rx="6" fill="#f7f8fa" stroke="#dce1e7"/>
+  <text x="381" y="422" class="label" fill="#435163" text-anchor="middle">3</text>
+  <rect x="458" y="310" width="414" height="150" rx="10" fill="#f7f8fa" stroke="#dce1e7"/>
+  <text x="474" y="339" class="label" fill="#435163">时间在后</text>
+  <text x="658" y="339" class="body" fill="#172334">共同前缀长度 3</text>
+  <text x="477" y="378" class="label" fill="#435163">A</text>
+  <rect x="515" y="353" width="77" height="36" rx="6" fill="#eaf8f3" stroke="#a3deca"/>
+  <text x="553" y="377" class="label" fill="#086650" text-anchor="middle">1</text>
+  <rect x="601" y="353" width="77" height="36" rx="6" fill="#eaf8f3" stroke="#a3deca"/>
+  <text x="639" y="377" class="label" fill="#086650" text-anchor="middle">2</text>
+  <rect x="687" y="353" width="77" height="36" rx="6" fill="#eaf8f3" stroke="#a3deca"/>
+  <text x="725" y="377" class="label" fill="#086650" text-anchor="middle">3</text>
+  <rect x="773" y="353" width="77" height="36" rx="6" fill="#fff1ef" stroke="#f4c2bc"/>
+  <text x="811" y="377" class="label" fill="#a33732" text-anchor="middle">4</text>
+  <text x="477" y="423" class="label" fill="#435163">B</text>
+  <rect x="515" y="398" width="77" height="36" rx="6" fill="#eaf8f3" stroke="#a3deca"/>
+  <text x="553" y="422" class="label" fill="#086650" text-anchor="middle">1</text>
+  <rect x="601" y="398" width="77" height="36" rx="6" fill="#eaf8f3" stroke="#a3deca"/>
+  <text x="639" y="422" class="label" fill="#086650" text-anchor="middle">2</text>
+  <rect x="687" y="398" width="77" height="36" rx="6" fill="#eaf8f3" stroke="#a3deca"/>
+  <text x="725" y="422" class="label" fill="#086650" text-anchor="middle">3</text>
+  <rect x="773" y="398" width="77" height="36" rx="6" fill="#fff1ef" stroke="#f4c2bc"/>
+  <text x="811" y="422" class="label" fill="#a33732" text-anchor="middle">5</text>
+  <rect x="28" y="478" width="844" height="46" rx="8" fill="#eaf8f3" stroke="#a3deca"/>
+  <text x="44" y="507" class="body" fill="#086650">红色标记首个不同位置，绿色标记相同前缀。实际缓存命中量还要查看模型服务返回的用量。</text>
 </svg>

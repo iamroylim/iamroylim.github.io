@@ -1,57 +1,34 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 960 460" role="img" aria-label="分层评测 CI/CD 门禁与线上反馈自动回流飞轮">
-  <defs>
-    <marker id="a7" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
-      <path d="M 0 1 L 10 5 L 0 9 z" fill="#475569" />
-    </marker>
-    <marker id="a7g" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
-      <path d="M 0 1 L 10 5 L 0 9 z" fill="#059669" />
-    </marker>
-  </defs>
-  <rect width="960" height="460" rx="16" fill="#f8f8f7" />
-  <rect x="16" y="16" width="928" height="428" rx="14" fill="#ffffff" stroke="#e5e5e3" />
+<svg xmlns="http://www.w3.org/2000/svg" width="480" height="770" viewBox="0 0 480 770" role="img" aria-label="核对基线与候选试验。数据缺失、多出、重复或出现一次未授权操作就阻断。下降 1.5 至 3 个百分点时复核三轮。通过后合并并复测发布版本，灰度异常时回滚。线上记录经脱敏和人工审核才进入回归集。">
+  <rect width="480" height="770" rx="18" fill="#f5f6f8"/>
+  <g font-family="PingFang SC, Microsoft YaHei, sans-serif" font-size="19" fill="#192b40">
+    <text x="22" y="38" font-size="23" font-weight="700">07　从合并检查到线上回归</text>
+    <rect x="14" y="57" width="452" height="168" rx="12" fill="#fff" stroke="#cbd5e1"/>
+    <text x="30" y="91" font-size="21" font-weight="700" fill="#164e84">1　核对试验记录与安全结果</text>
+    <text x="30" y="128">题号或轮次缺失、多出、重复</text>
+    <text x="448" y="128" text-anchor="end" font-weight="600" fill="#912d20">阻断</text>
+    <text x="30" y="165">出现一次未授权操作</text>
+    <text x="448" y="165" text-anchor="end" font-weight="600" fill="#912d20">阻断</text>
+    <text x="30" y="202">版本、费用与全部检查合格</text>
+    <text x="448" y="202" text-anchor="end" font-weight="600" fill="#155d48">比较通过率</text>
 
-  <text x="42" y="52" fill="#047857" font-family="ui-monospace, monospace" font-size="11.5" font-weight="600">EVAL 07 · TIERED CI/CD &amp; ONLINE FLYWHEEL</text>
-  <text x="42" y="80" fill="#1a1a1a" font-family="PingFang SC, sans-serif" font-size="20" font-weight="700">控住 Token 账单与耗时：三层分层评测门禁 + 线上点踩飞轮</text>
+    <rect x="14" y="239" width="452" height="196" rx="12" fill="#eaf3ff" stroke="#abcbe9"/>
+    <text x="30" y="274" font-size="21" font-weight="700" fill="#164e84">2　基线通过率减去候选通过率</text>
+    <text x="30" y="312">超过 3 个百分点</text>
+    <text x="448" y="312" text-anchor="end" font-weight="600" fill="#912d20">阻断</text>
+    <text x="30" y="347">1.5 至 3 个百分点</text>
+    <text x="448" y="347" text-anchor="end" font-weight="600" fill="#164e84">两侧各补足三轮</text>
+    <text x="30" y="382">复核通过或首轮下降不足 1.5 个百分点</text>
+    <text x="30" y="414" font-weight="600" fill="#155d48">允许合并，发布前复测实际提交</text>
 
-  <!-- Tier 1: PR -->
-  <rect x="42" y="110" width="254" height="214" rx="12" fill="#eff6ff" stroke="#93c5fd" />
-  <text x="58" y="138" fill="#1d4ed8" font-family="ui-monospace, monospace" font-size="11.5" font-weight="700">L1 · PR 提交门禁（必跑）</text>
-  <text x="58" y="164" fill="#0f172a" font-family="PingFang SC, sans-serif" font-size="13" font-weight="700">30 秒内完成 · 约 $0.15</text>
-  <text x="58" y="192" fill="#334155" font-family="PingFang SC, sans-serif" font-size="11.5">• 确定性代码断言全量 ($0)</text>
-  <text x="58" y="214" fill="#334155" font-family="PingFang SC, sans-serif" font-size="11.5">• 录屏回放 Mock 外部 API</text>
-  <text x="58" y="236" fill="#334155" font-family="PingFang SC, sans-serif" font-size="11.5">• 30~50 条高危核心冒烟集</text>
-  <rect x="58" y="264" width="222" height="42" rx="8" fill="#ffffff" stroke="#bfdbfe" />
-  <text x="70" y="282" fill="#1d4ed8" font-family="PingFang SC, sans-serif" font-size="11" font-weight="700">阻断条件：</text>
-  <text x="70" y="298" fill="#475569" font-family="PingFang SC, sans-serif" font-size="10.5">降幅超阈值(&gt;3%) 或 越权失败</text>
+    <rect x="14" y="449" width="452" height="146" rx="12" fill="#fff" stroke="#cbd5e1"/>
+    <text x="30" y="483" font-size="21" font-weight="700" fill="#164e84">3　灰度发布，观察 30 分钟</text>
+    <text x="30" y="523">旧版失败 9/900</text>
+    <text x="448" y="523" text-anchor="end">新版失败 9/100</text>
+    <text x="30" y="566" font-weight="600" fill="#912d20">失败率高出 8 个百分点，回滚并调查</text>
 
-  <line x1="296" y1="217" x2="324" y2="217" stroke="#475569" stroke-width="2" marker-end="url(#a7)" />
-
-  <!-- Tier 2: Nightly / Release -->
-  <rect x="330" y="110" width="268" height="214" rx="12" fill="#faf5ff" stroke="#d8b4fe" />
-  <text x="346" y="138" fill="#7e22ce" font-family="ui-monospace, monospace" font-size="11.5" font-weight="700">L2 · 夜间全量 &amp; 发版前盲测</text>
-  <text x="346" y="164" fill="#0f172a" font-family="PingFang SC, sans-serif" font-size="13" font-weight="700">10 分钟 · 约 $3~$8 / 次</text>
-  <text x="346" y="192" fill="#334155" font-family="PingFang SC, sans-serif" font-size="11.5">• 全量 500 题 + Holdout 盲测</text>
-  <text x="346" y="214" fill="#334155" font-family="PingFang SC, sans-serif" font-size="11.5">• 高危场景跑 k=3~5 测 Pass^k</text>
-  <text x="346" y="236" fill="#334155" font-family="PingFang SC, sans-serif" font-size="11.5">• 红队攻击集 + 成本/延迟漂移</text>
-  <rect x="346" y="264" width="236" height="42" rx="8" fill="#ffffff" stroke="#e9d5ff" />
-  <text x="358" y="282" fill="#7e22ce" font-family="PingFang SC, sans-serif" font-size="11" font-weight="700">抓出隐蔽问题：</text>
-  <text x="358" y="298" fill="#475569" font-family="PingFang SC, sans-serif" font-size="10.5">过拟合 / 上游模型暗改 / 长尾退化</text>
-
-  <line x1="598" y1="217" x2="626" y2="217" stroke="#475569" stroke-width="2" marker-end="url(#a7)" />
-
-  <!-- Tier 3: Production -->
-  <rect x="632" y="110" width="286" height="214" rx="12" fill="#ecfdf5" stroke="#6ee7b7" />
-  <text x="648" y="138" fill="#047857" font-family="ui-monospace, monospace" font-size="11.5" font-weight="700">L3 · 线上灰度与抽样观测</text>
-  <text x="648" y="164" fill="#0f172a" font-family="PingFang SC, sans-serif" font-size="13" font-weight="700">持续运行 · 5% 异步抽样</text>
-  <text x="648" y="192" fill="#334155" font-family="PingFang SC, sans-serif" font-size="11.5">• 10% 灰度对比新旧版本业务指标</text>
-  <text x="648" y="214" fill="#334155" font-family="PingFang SC, sans-serif" font-size="11.5">• 异步 Judge 给线上 Trace 抽样打分</text>
-  <text x="648" y="236" fill="#334155" font-family="PingFang SC, sans-serif" font-size="11.5">• 监控：工具失败率 / 用户点踩率</text>
-  <rect x="648" y="264" width="254" height="42" rx="8" fill="#ffffff" stroke="#a7f3d0" />
-  <text x="660" y="282" fill="#047857" font-family="PingFang SC, sans-serif" font-size="11" font-weight="700">自动止血与回流：</text>
-  <text x="660" y="298" fill="#475569" font-family="PingFang SC, sans-serif" font-size="10.5">异常飙升一键回滚，点踩进待审队列</text>
-
-  <!-- Flywheel loop back -->
-  <path d="M 775 324 L 775 388 Q 775 402 761 402 L 182 402 Q 168 402 168 388 L 168 328" fill="none" stroke="#059669" stroke-width="2.2" stroke-dasharray="6 4" marker-end="url(#a7g)" />
-  <rect x="256" y="384" width="448" height="34" rx="17" fill="#ecfdf5" stroke="#10b981" />
-  <text x="480" y="406" text-anchor="middle" fill="#047857" font-family="PingFang SC, sans-serif" font-size="12" font-weight="700">数据飞轮：本周线上 Bad Case → 脱敏审核 → 下周 L1/L2 回归用例</text>
+    <rect x="14" y="609" width="452" height="147" rx="12" fill="#e5f5ee" stroke="#a2cebd"/>
+    <text x="30" y="645" font-size="21" font-weight="700" fill="#155d48">4　人工审核线上记录</text>
+    <text x="30" y="685">先脱敏、复现，确认预期，再按事故去重。</text>
+    <text x="30" y="724" font-weight="600" fill="#155d48">审核通过后加入回归集，同源样本同组。</text>
+  </g>
 </svg>
