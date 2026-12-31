@@ -4,43 +4,65 @@ export interface ChapterGuideMeta {
   question: string;
   files: string[];
   cardTitle?: string;
+  railTitle?: string;
 }
 
 export const industrialAgentChapterMeta: Record<string, ChapterGuideMeta> = {
+  'tiny-agent-data-model-preface': {
+    question: 'Worker 内存、PostgreSQL、对象存储和 Redis 分别存什么？高频变量名如何一一对应？',
+    cardTitle: '前言：数据结构、四层存储与高频变量名',
+    railTitle: '前言：数据结构与变量',
+    files: ['src/infra/schema.sql', 'src/core/runtime.ts', 'src/infra/checkpoints.ts', 'src/infra/bootstrap.ts', 'src/infra/event-bus.ts'],
+  },
   'tiny-agent-architecture': {
     question: '发出 POST /runs 后，谁负责去重、改文件、写回答案？',
+    railTitle: '宏观执行链',
     files: ['src/entrypoints/start.ts', 'src/api/server.ts', 'src/infra/db.ts', 'src/worker/worker.ts', 'src/core/runtime.ts', 'src/infra/checkpoints.ts'],
   },
   'agent-realtime-sse-and-redis-bellringer': {
     question: 'Redis 断开时，Worker 怎么发现任务？浏览器重连后能补回哪些内容？',
+    railTitle: 'Redis 通知与 SSE',
     files: ['src/infra/event-bus.ts', 'src/worker/worker.ts', 'src/api/server.ts'],
   },
   'durable-agent-runtime-notes': {
     question: '第 4 步等审批时保存了什么？重新认领后为什么能直接处理同一次编辑？',
+    railTitle: '检查点与审批恢复',
     files: ['src/core/runtime.ts', 'src/worker/worker.ts', 'src/infra/db.ts', 'src/core/budget.ts'],
   },
   'agent-git-session-and-snapshot-storage': {
     question: '会话如何选择下一轮的起始文件？撤销后还能读到原来的检查点吗？',
+    cardTitle: '会话版本、不可变检查点与无损撤销',
+    railTitle: '会话版本与对象存储',
     files: ['src/infra/checkpoints.ts', 'src/infra/object-store.ts', 'src/infra/sessions.ts', 'src/infra/db.ts'],
   },
   'context-budgeting-for-long-agents': {
     question: '工具历史超过输入上限时，模型这次实际收到哪些消息？',
+    cardTitle: '上下文工程：Token 预算、四级降载与 RunBudget',
+    railTitle: '上下文工程',
     files: ['src/core/context.ts', 'src/llm/model.ts', 'src/observability/context-preview.ts'],
   },
   'agent-model-gateway-and-routing': {
     question: '一次模型调用失败后，什么时候可以切换候选模型，什么时候必须停止？',
+    cardTitle: '模型网关：路由降级、冷却熔断与流式推理',
+    railTitle: '模型网关与路由',
     files: ['src/llm/gateway.ts', 'src/llm/router.ts', 'src/llm/model.ts', 'src/llm/reasoning.ts'],
   },
   'agent-memory-skills-and-trust-boundary': {
     question: '哪些资料在提交时固定，哪些按需读取？谁决定工具能否执行？',
+    cardTitle: '记忆分层、Skill 披露与防注入边界',
+    railTitle: '记忆、Skill 与权限',
     files: ['src/domains/memory/knowledge.ts', 'src/domains/memory/long-memory.ts', 'src/domains/project/guidance.ts', 'src/core/tools.ts'],
   },
   'agent-multimodal-assets-and-sandbox-evolution': {
     question: '工具进程能读写哪些文件？Worker 怎样检查沙箱返回的改动？',
+    cardTitle: '分层沙箱隔离与防篡改项目校验',
+    railTitle: '沙箱隔离与校验',
     files: ['src/sandbox/lease-sandbox.ts', 'src/sandbox/tool-process.ts', 'src/sandbox/shell-workspace.ts', 'src/worker/worker.ts'],
   },
   'agent-orchestration-observability-and-fault-eval': {
     question: '子任务中断后怎样核对开销和结果？如何复现一次失败？',
+    cardTitle: '子 Agent 编排、可观测排障与编码评测',
+    railTitle: '子 Agent、观测与评测',
     files: ['src/core/subagents/subagents.ts', 'src/observability/trace.ts', 'src/observability/eval-suite.ts', 'src/worker/worker.ts'],
   },
 };

@@ -175,9 +175,9 @@ TINY_MODEL=qwen3:4b-instruct npm run eval:agent -- --trials=2
 
 ---
 
-## 全系列 9 篇总复盘
+## 全系列总复盘
 
-回顾整个 **《从零搭建工业级 Agent Runtime》** 系列，9 篇文章只贯彻了一条工程主线：**把不确定性收敛在模型提案层，把状态流转、并发仲裁、预算上限、权限门禁与隔离验证全部交给确定性的数据库、对象存储与运行时代码**：
+回顾整个 **《从零搭建工业级 Agent Runtime》** 系列，[00 前言](/posts/tiny-agent-data-model-preface/) 加上 9 篇正文只贯彻了一条工程主线：**把不确定性收敛在模型提案层，把状态流转、并发仲裁、预算上限、权限门禁与隔离验证全部交给确定性的数据库、对象存储与运行时代码**：
 
 1. **宏观与跨进程通信（第 01–02 篇）**：统一入口（`src/entrypoints/start.ts`: `dev | api | worker`）解耦无状态 API Server 与并发 Worker，零直连 RPC；PostgreSQL 承担唯一真相源，Redis 作为可降级低延迟信号与流式转发总线，SSE 凭 `Last-Event-ID` 补齐持久事件；
 2. **五大核心模块（第 03–07 篇）**：

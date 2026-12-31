@@ -74,7 +74,7 @@ const seriesCards = SERIES_LIST.map((series) => {
                 </a>
                 {firstPost && (
                   <a class="ghost-btn" href={`/posts/${firstPost.id}/`}>
-                    从第 01 篇读起
+                    {firstPost.data.seriesOrder === 0 ? '从 00 前言读起' : '从第 01 篇读起'}
                   </a>
                 )}
               </div>

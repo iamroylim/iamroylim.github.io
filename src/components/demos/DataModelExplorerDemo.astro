@@ -1,0 +1,354 @@
+---
+import DemoFrame from './DemoFrame.astro';
+---
+
+<DemoFrame
+  id="data-model-explorer"
+  kicker="交互对照 · 00 前言"
+  title="一次 sum.js 修复，四层存储里分别存了什么？"
+  subtitle="按默认 demo 练习（无会话、mock 模型，R 代表任务 UUID）依次点击 4 个独立时刻，对照四层真实字段变化；勾选「模拟 Worker 崩溃」只针对当前所选时刻独立模拟崩溃后果。"
+  badge="schema.sql × runtime.ts × checkpoints.ts × event-bus.ts"
+>
+  <div data-lab-root="data-model-explorer">
+    <div class="lab-controls">
+      <button type="button" class="lab-btn is-primary" data-stage="0">1. 提交后 (queued)</button>
+      <button type="button" class="lab-btn" data-stage="1">2. 第 4 步提案已保存</button>
+      <button type="button" class="lab-btn" data-stage="2">3. 等审批 (waiting)</button>
+      <button type="button" class="lab-btn" data-stage="3">4. 批准完成 (done)</button>
+      <span class="lab-spacer"></span>
+      <label class="lab-toggle">
+        <input type="checkbox" data-opt="crash" />
+        <span>模拟当前时刻 Worker 崩溃</span>
+      </label>
+    </div>
+
+    <div class="lab-status-bar" role="status">
+      <span class="lab-step-pill" data-pill>1 / 4</span>
+      <span data-caption>API Server 把任务写入 runs 表并返回 201，对象存储里还没有任何检查点。</span>
+    </div>
+
+    <div class="dm-grid">
+      <section class="dm-card dm-mem" data-card="memory">
+        <header class="dm-head">
+          <strong>1. Worker 进程内存</strong>
+          <span class="dm-badge is-warn" data-badge="memory">仅内存 · 崩溃清空</span>
+        </header>
+        <p class="dm-crash-note" data-crash-note hidden>
+          Worker 进程意外退出，这格里的内存对象已全部消失。等当前租约到期后，新 Worker 重新认领并按 PostgreSQL 的 <code>checkpoint_path</code> 从对象存储重建 <code>Checkpoint</code>。
+        </p>
+        <dl class="lab-kv" data-fields="memory">
+          <dt>LeasedRun</dt><dd data-field="mem-lease">无（尚未认领）</dd>
+          <dt>loopState.stepsUsed</dt><dd data-field="mem-steps">—</dd>
+          <dt>toolHistory.length</dt><dd data-field="mem-history">—</dd>
+          <dt>pendingToolCall</dt><dd data-field="mem-pending">—</dd>
+          <dt>files["sum.js"]</dt><dd data-field="mem-file">—</dd>
+        </dl>
+      </section>
+
+      <section class="dm-card dm-pg" data-card="pg">
+        <header class="dm-head">
+          <strong>2. PostgreSQL（runs / 附表）</strong>
+          <span class="dm-badge is-ok">唯一真相源 · 崩溃保留</span>
+        </header>
+        <dl class="lab-kv">
+          <dt>runs.status</dt><dd data-field="pg-status">queued</dd>
+          <dt>lease_version / expires</dt><dd data-field="pg-lease">0 / NULL</dd>
+          <dt>steps_used</dt><dd data-field="pg-steps">0</dd>
+          <dt>checkpoint_path</dt><dd data-field="pg-path">NULL</dd>
+          <dt>approval_request / allowed</dt><dd data-field="pg-approval">NULL / NULL</dd>
+          <dt>answer / verification</dt><dd data-field="pg-answer">NULL / NULL</dd>
+        </dl>
+      </section>
+
+      <section class="dm-card dm-obj" data-card="obj">
+        <header class="dm-head">
+          <strong>3. 对象存储（Local / S3 / OSS）</strong>
+          <span class="dm-badge is-purple">不可变 .json.gz · 保留</span>
+        </header>
+        <dl class="lab-kv">
+          <dt>最新对象路径</dt><dd data-field="obj-path">无文件</dd>
+          <dt>内含 loopState</dt><dd data-field="obj-loop">—</dd>
+          <dt>内含 files["sum.js"]</dt><dd data-field="obj-file">—</dd>
+          <dt>stored_objects 登记</dt><dd data-field="obj-reg">0 条</dd>
+        </dl>
+      </section>
+
+      <section class="dm-card dm-redis" data-card="redis">
+        <header class="dm-head">
+          <strong>4. Redis（可选）&amp; 浏览器 SSE</strong>
+          <span class="dm-badge is-muted">可降级 · 易失预览</span>
+        </header>
+        <dl class="lab-kv">
+          <dt>Redis Pub/Sub（启用时）</dt><dd data-field="redis-pub">tiny:wake → R</dd>
+          <dt>Redis Stream（启用时）</dt><dd data-field="redis-stream">tiny:run:R:signals → submit</dd>
+          <dt>run_events 最新行</dt><dd data-field="sse-event">kind = queued（可按 Last-Event-ID 补读）</dd>
+          <dt>API 内存流式前缀</dt><dd data-field="sse-preview">无（mock 练习无流式文字切片）</dd>
+        </dl>
+      </section>
+    </div>
+
+    <div class="dm-recovery" role="note" data-recovery>
+      <strong>此时进程崩溃会怎样？</strong>
+      <span data-recovery-text>任务安静留在 PostgreSQL（status = queued），Worker 启动或轮询到这一行即可正常认领，无数据损失。</span>
+    </div>
+  </div>
+</DemoFrame>
+
+<style>
+  .dm-grid {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 12px;
+    padding: 14px 16px 0;
+  }
+  @media (max-width: 720px) {
+    .dm-grid {
+      grid-template-columns: 1fr;
+    }
+  }
+  .dm-card {
+    background: #ffffff;
+    border: 1px solid #e6e6e6;
+    border-radius: 12px;
+    padding: 14px 16px;
+    transition: opacity 0.18s ease, border-color 0.18s ease, background-color 0.18s ease;
+  }
+  .dm-card.dm-pg { border-color: #c7d9f8; background: #fafcff; }
+  .dm-card.dm-obj { border-color: #dfd0fb; background: #fdfbff; }
+  .dm-card.dm-mem { border-color: #efd99d; background: #fffdf6; }
+  .dm-card.dm-redis { border-style: dashed; border-color: #d4d4d4; background: #fafafa; }
+  .dm-card.is-crashed {
+    border-style: dashed;
+    border-color: #dc2626;
+    background: #fef2f2;
+  }
+  .dm-card.is-crashed .lab-kv {
+    opacity: 0.32;
+    text-decoration: line-through;
+  }
+  .dm-head {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+    margin-bottom: 10px;
+    font-size: 13px;
+  }
+  .dm-badge {
+    font-family: var(--font-mono);
+    font-size: 10.5px;
+    font-weight: 600;
+    padding: 2px 8px;
+    border-radius: 9999px;
+    white-space: nowrap;
+  }
+  .dm-badge.is-warn { background: #f6ebd1; color: #7c4a03; }
+  .dm-badge.is-ok { background: #e3efff; color: #1649a8; }
+  .dm-badge.is-purple { background: #efe7fe; color: #5b21b6; }
+  .dm-badge.is-muted { background: #f1f1f1; color: #4a4a4a; }
+  .dm-badge.is-danger { background: #fee2e2; color: #b91c1c; }
+  .dm-crash-note {
+    margin: 0 0 10px;
+    padding: 8px 10px;
+    border-radius: 8px;
+    background: #fee2e2;
+    color: #991b1b;
+    font-size: 12px;
+    line-height: 1.5;
+  }
+  .dm-recovery {
+    margin: 12px 16px 16px;
+    padding: 11px 14px;
+    border-radius: 10px;
+    background: #f7f7f5;
+    border: 1px solid #e6e6e6;
+    font-size: 12.5px;
+    line-height: 1.6;
+    color: #141414;
+  }
+  .dm-recovery strong {
+    margin-right: 6px;
+  }
+  .lab-kv {
+    margin: 0;
+  }
+  .lab-kv dd {
+    overflow-wrap: anywhere;
+  }
+</style>
+
+<script>
+  interface StageSnapshot {
+    pill: string;
+    caption: string;
+    recovery: string;
+    recoveryCrashed: string;
+    fields: Record<string, string>;
+  }
+
+  const STAGES: StageSnapshot[] = [
+    {
+      pill: '1 / 4',
+      caption: 'API Server 把任务和初始文件写入 runs 表并返回 201，对象存储里还没有任何检查点。',
+      recovery: '任务已落在 PostgreSQL（status = queued），此时就算重启 Worker，启动后查表即可正常认领。',
+      recoveryCrashed: '（独立模拟）Worker 崩溃无影响：任务尚未被认领，重启或其它 Worker 轮询到 runs.status = queued 后立即执行。',
+      fields: {
+        'mem-lease': '无（尚未认领）',
+        'mem-steps': '—',
+        'mem-history': '—',
+        'mem-pending': '—',
+        'mem-file': '—（初始 sum.js 已冻结在 runs.frozen_inputs.base.initialFiles）',
+        'pg-status': 'queued',
+        'pg-lease': '0 / NULL',
+        'pg-steps': '0',
+        'pg-path': 'NULL',
+        'pg-approval': 'NULL / NULL',
+        'pg-answer': 'NULL / NULL',
+        'obj-path': '尚未写入',
+        'obj-loop': '—',
+        'obj-file': '—',
+        'obj-reg': '0 条',
+        'redis-pub': 'tiny:wake → R',
+        'redis-stream': 'tiny:run:R:signals → submit',
+        'sse-event': 'kind = queued（已写 run_events）',
+        'sse-preview': '无（mock 练习无流式文字切片）',
+      },
+    },
+    {
+      pill: '2 / 4',
+      caption: 'Worker 认领任务（lease_version = 1），跑完前 3 个只读工具；第 4 步先预留 stepsUsed = 4 存第一次盘，拿到 edit_file 提案后再把 R/4 存第二次盘（pending-tool-saved）。',
+      recovery: '即使马上断电，前 3 次工具结果和第 4 步提案 R/4 都已在对象存储和 PostgreSQL 里落盘。',
+      recoveryCrashed: '（独立模拟）Worker 内存全部清空！等当前租约到期（lease_expires_at <= now）后，新 Worker 认领（lease_version → 2），按 checkpoint_path 读回 stepsUsed = 4 与 pendingToolCall = R/4，无需重跑前 3 步；随后若挂起审批并获批，则会以 lease_version = 3 继续执行。',
+      fields: {
+        'mem-lease': 'lease_version = 1 · leaseDeadlineMs = now + 15s',
+        'mem-steps': '4（第 4 步在模型调用前已先落盘计数）',
+        'mem-history': '3（前 3 个只读工具已完成）',
+        'mem-pending': 'id = "R/4", call = edit_file(sum.js: a-b → a+b)',
+        'mem-file': 'function sum(a, b) { return a - b }（尚未改写）',
+        'pg-status': 'running',
+        'pg-lease': '1 / now + 15s（每 5s 续租）',
+        'pg-steps': '4（model_calls 已记 1..4 步）',
+        'pg-path': 'checkpoints/R/1/<uuid-4b>.json.gz（本步第 2 次提交）',
+        'pg-approval': 'NULL / NULL（尚未挂起）',
+        'pg-answer': 'NULL / NULL',
+        'obj-path': 'checkpoints/R/1/<uuid-4b>.json.gz',
+        'obj-loop': 'stepsUsed=4, toolHistory[0..2], pendingToolCall=R/4',
+        'obj-file': 'function sum(a, b) { return a - b }',
+        'obj-reg': '已登记多条历史路径（仅最新一条被 runs 指向）',
+        'redis-pub': 'tiny:wake → R（进度事件触发 SSE flush）',
+        'redis-stream': 'tiny:run:R:signals → claim / model / tool / model',
+        'sse-event': 'kind = model（pending-tool-saved 时刻）',
+        'sse-preview': '无（项目流式模型才写 textPreviewByRun）',
+      },
+    },
+    {
+      pill: '3 / 4',
+      caption: 'edit_file 需要人工确认：Worker 先保存最新预算检查点，再把 status 改为 waiting 并释放租约。',
+      recovery: '等待审批期间 Worker 不占并发槽位；哪怕等待 3 天、所有 Worker 全部重启，批准后照样从 R/4 继续。',
+      recoveryCrashed: '（独立模拟）零损失！此时 lease_expires_at 本就是 NULL，Worker 早已主动释放租约。重启后所有状态都在 runs 表与对象存储检查点里。',
+      fields: {
+        'mem-lease': '已释放（Worker 腾出槽位去跑别的任务）',
+        'mem-steps': '—（不再驻留内存）',
+        'mem-history': '—',
+        'mem-pending': '—（已保存在对象存储检查点中）',
+        'mem-file': '—',
+        'pg-status': 'waiting',
+        'pg-lease': '1 / NULL（run_leases.outcome = waiting）',
+        'pg-steps': '4',
+        'pg-path': 'checkpoints/R/1/<uuid-wait>.json.gz',
+        'pg-approval': '{ id: "R/4", path: "sum.js", before, after } / NULL',
+        'pg-answer': 'NULL / NULL',
+        'obj-path': 'checkpoints/R/1/<uuid-wait>.json.gz',
+        'obj-loop': 'stepsUsed=4, pendingToolCall=R/4, budgetUsage 已更新',
+        'obj-file': 'function sum(a, b) { return a - b }（等批准才改）',
+        'obj-reg': 'runs.checkpoint_path 指向本次检查点',
+        'redis-pub': 'tiny:wake → R（通知前端展示审批按钮）',
+        'redis-stream': 'tiny:run:R:signals → state',
+        'sse-event': 'kind = waiting（"等待确认 sum.js"）',
+        'sse-preview': '无',
+      },
+    },
+    {
+      pill: '4 / 4',
+      caption: '正常无崩溃路径下，批准后由 lease_version = 2 直接执行 R/4；主循环先保存含 stopResult 的最终检查点，随后执行 demo 复核，最后由 finishLease 在另一短事务中写入 status、answer 与 verification。',
+      recovery: '任务已终态（done）。最终检查点已提前保存，本例的 demo 复核报告只存在 PostgreSQL，未回写最终检查点。',
+      recoveryCrashed: '（独立模拟）完全无影响：最终检查点早已落盘，finishLease 也已在独立短事务中把 status = done、answer 与 verification 写入 PostgreSQL。',
+      fields: {
+        'mem-lease': '已结束（lease_version = 2 释放）',
+        'mem-steps': '6（执行完毕后释放内存）',
+        'mem-history': '5（R/1..R/5 全部完成，R/6 模型直接回答）',
+        'mem-pending': 'undefined（已清空）',
+        'mem-file': 'function sum(a, b) { return a + b }',
+        'pg-status': 'done（published = false，因无关联会话）',
+        'pg-lease': '2 / NULL（无崩溃路径：v1 waiting，v2 done）',
+        'pg-steps': '6',
+        'pg-path': 'checkpoints/R/2/<uuid-final>.json.gz',
+        'pg-approval': 'NULL / NULL（执行完成后已清理）',
+        'pg-answer': '"Verified both cases." / verification.status = passed（仅写 PG）',
+        'obj-path': 'checkpoints/R/2/<uuid-final>.json.gz',
+        'obj-loop': 'stepsUsed=6, toolHistory[0..4], stopResult.reason=done（不含 demo 复核报告）',
+        'obj-file': 'function sum(a, b) { return a + b }',
+        'obj-reg': '旧检查点超 1 小时后由 deleteOrphanObjects 分批清理',
+        'redis-pub': 'tiny:wake → R',
+        'redis-stream': 'tiny:run:R:signals → approve / claim / stop / state',
+        'sse-event': 'kind = done（"本轮已结束"）',
+        'sse-preview': '无',
+      },
+    },
+  ];
+
+  document.querySelectorAll<HTMLElement>('[data-lab-root="data-model-explorer"]').forEach((root) => {
+    const buttons = Array.from(root.querySelectorAll<HTMLButtonElement>('[data-stage]'));
+    const crashBox = root.querySelector<HTMLInputElement>('[data-opt="crash"]')!;
+    const memCard = root.querySelector<HTMLElement>('[data-card="memory"]')!;
+    const memBadge = root.querySelector<HTMLElement>('[data-badge="memory"]')!;
+    const crashNote = root.querySelector<HTMLElement>('[data-crash-note]')!;
+    const pill = root.querySelector<HTMLElement>('[data-pill]')!;
+    const caption = root.querySelector<HTMLElement>('[data-caption]')!;
+    const recoveryText = root.querySelector<HTMLElement>('[data-recovery-text]')!;
+
+    let current = 0;
+
+    const render = () => {
+      const snap = STAGES[current];
+      const crashed = crashBox.checked;
+      pill.textContent = snap.pill;
+      caption.textContent = snap.caption;
+      recoveryText.textContent = crashed ? snap.recoveryCrashed : snap.recovery;
+
+      for (const [key, val] of Object.entries(snap.fields)) {
+        const el = root.querySelector<HTMLElement>(`[data-field="${key}"]`);
+        if (el) el.textContent = val;
+      }
+
+      buttons.forEach((btn, idx) => {
+        btn.classList.toggle('is-primary', idx === current);
+        btn.setAttribute('aria-pressed', String(idx === current));
+      });
+
+      const hasInFlightMemory = current === 1;
+      memCard.classList.toggle('is-crashed', crashed && hasInFlightMemory);
+      crashNote.hidden = !(crashed && hasInFlightMemory);
+      if (crashed && hasInFlightMemory) {
+        memBadge.textContent = '进程已崩溃 · 内存清空';
+        memBadge.className = 'dm-badge is-danger';
+      } else if (crashed) {
+        memBadge.textContent = '进程重启 · 无在途内存';
+        memBadge.className = 'dm-badge is-muted';
+      } else {
+        memBadge.textContent = '仅内存 · 崩溃清空';
+        memBadge.className = 'dm-badge is-warn';
+      }
+    };
+
+    buttons.forEach((btn, idx) => {
+      btn.addEventListener('click', () => {
+        current = idx;
+        crashBox.checked = false;
+        render();
+      });
+    });
+    crashBox.addEventListener('change', render);
+    render();
+  });
+</script>

@@ -3,18 +3,22 @@ import type { ChapterGuideMeta, SlideDeck } from '../types';
 export const evalCh01To04ChapterMeta: Record<string, ChapterGuideMeta> = {
   'eval-why-unit-tests-fail-and-pass-k': {
     question: '5 次通过 4 次，为什么至少成功一次和全部成功会得到不同结论？',
+    railTitle: '多次运行与 Pass@k',
     chips: ['Pass@k', 'Pass^k', '组合估计'],
   },
   'eval-golden-dataset-and-bad-case-flywheel': {
     question: '半年后订单状态已经改变，怎样重现今天的失败并检查修改是否有效？',
+    railTitle: '评测集与数据切分',
     chips: ['EvalCase', '工具快照', '分组切分'],
   },
   'eval-graders-code-llm-judge-and-bias': {
     question: '两条退款回答互换顺序后评分变化，怎样发现分歧并计算人工与模型的一致程度？',
+    railTitle: '评分器与一致性',
     chips: ['硬断言', '换序检查', 'Cohen κ'],
   },
   'eval-trajectory-and-tool-calling': {
     question: '两次运行都回复「已取消 #88」，怎样判断有没有操作其他订单？',
+    railTitle: '工具轨迹与状态核对',
     chips: ['有序子序列', '无序工具集合', '状态差异'],
   },
 };

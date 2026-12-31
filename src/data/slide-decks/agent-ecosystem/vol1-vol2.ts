@@ -3,26 +3,32 @@ import type { ChapterGuideMeta, SlideDeck } from '../types';
 export const ecoVol1To2ChapterMeta: Record<string, ChapterGuideMeta> = {
   'why-sse-for-agent-streaming': {
     question: '一次读取只有半个汉字时，浏览器怎样还原完整事件？',
+    railTitle: 'SSE 流式传输',
     chips: ['SSE', 'TextDecoder', 'Last-Event-ID', 'AbortSignal'],
   },
   'why-markdown-and-partial-json-for-streaming-ui': {
     question: '哪些内容可以先显示，哪些参数必须等调用结束才能使用？',
+    railTitle: '流式渲染与部分 JSON',
     chips: ['Markdown', '节点复用', 'JSON 预览'],
   },
   'why-openai-compatible-cracks-and-responses-api': {
     question: '两个工具的参数交错到达时，怎样把结果交回对应的调用？',
+    railTitle: 'Chat vs Responses API',
     chips: ['tool_calls', 'index', 'call_id', 'usage'],
   },
   'why-bpe-tokenizer-and-prefix-cache': {
     question: '怎样核对文本的 Token 编号、共同前缀和实际命中量？',
+    railTitle: '分词与前缀缓存',
     chips: ['BPE', 'Token ID', 'KV 缓存'],
   },
   'why-json-schema-and-constrained-decoding': {
     question: '为什么格式正确的审批结果仍可能违反业务规则？',
+    railTitle: '结构化输出与校验',
     chips: ['JSON Schema', '受限解码', 'Zod'],
   },
   'why-hybrid-search-and-rrf': {
     question: '两份检索结果怎样合并，按租户过滤后为什么可能少于两条？',
+    railTitle: '混合检索与 RRF',
     chips: ['BM25', 'RRF', 'pgvector', 'HNSW'],
   },
 };

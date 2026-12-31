@@ -1,6 +1,7 @@
 ---
 export type CoverTheme =
   | 'agent'
+  | 'data-map'
   | 'context'
   | 'growth'
   | 'seo'
@@ -139,6 +140,72 @@ const uid = `cover-${coverTheme}-${++renderSeq}`;
       >
         API SERVER · PG · S3/OSS · REDIS · SANDBOX
       </text>
+    </svg>
+  ) : coverTheme === 'data-map' ? (
+    <svg
+      class="cover-svg"
+      viewBox="0 0 800 450"
+      preserveAspectRatio="xMidYMid slice"
+      role="img"
+      aria-label={alt}
+      xmlns="http://www.w3.org/2000/svg"
+    >
+      <defs>
+        <linearGradient id={`${uid}-bg`} x1="0" y1="0" x2="1" y2="1">
+          <stop offset="0%" stop-color="#0b101b" />
+          <stop offset="55%" stop-color="#111a2c" />
+          <stop offset="100%" stop-color="#162238" />
+        </linearGradient>
+        <radialGradient id={`${uid}-glow`} cx="50%" cy="46%" r="58%">
+          <stop offset="0%" stop-color="#38bdf8" stop-opacity="0.18" />
+          <stop offset="55%" stop-color="#6366f1" stop-opacity="0.08" />
+          <stop offset="100%" stop-color="#0b101b" stop-opacity="0" />
+        </radialGradient>
+      </defs>
+      <rect width="800" height="450" fill={`url(#${uid}-bg)`} />
+      <rect width="800" height="450" fill={`url(#${uid}-glow)`} />
+      <g stroke="#ffffff" stroke-opacity="0.05" stroke-width="1">
+        <path d="M0 112.5H800M0 225H800M0 337.5H800" />
+        <path d="M200 0V450M400 0V450M600 0V450" />
+      </g>
+      <text x="64" y="66" fill="#7dd3fc" font-family="JetBrains Mono Variable, ui-monospace, monospace" font-size="13" letter-spacing="1.4">
+        PREFACE 00 · TINY-AGENT DATA MAP
+      </text>
+      <text x="64" y="106" fill="#f8fafc" font-family="Inter Variable, system-ui, sans-serif" font-size="30" font-weight="600">
+        四层存储 · 外键指针 · 高频变量名
+      </text>
+      <g font-family="JetBrains Mono Variable, ui-monospace, monospace">
+        {/* Card 1: Worker Memory */}
+        <rect x="64" y="138" width="320" height="114" rx="12" fill="#172033" stroke="#f59e0b" stroke-opacity="0.65" stroke-width="1.4" />
+        <text x="82" y="166" fill="#fbbf24" font-size="11.5" font-weight="700">WORKER MEMORY · 崩溃清空</text>
+        <text x="82" y="192" fill="#f8fafc" font-size="13">Checkpoint = &#123; loopState, files &#125;</text>
+        <text x="82" y="216" fill="#cbd5e1" font-size="10.2">stepsUsed · toolHistory · pendingToolCall</text>
+        <text x="82" y="236" fill="#94a3b8" font-size="11">RunBudget · leaseDeadlineMs</text>
+
+        {/* Card 2: PostgreSQL */}
+        <rect x="416" y="138" width="320" height="114" rx="12" fill="#132238" stroke="#60a5fa" stroke-opacity="0.75" stroke-width="1.5" />
+        <text x="434" y="166" fill="#60a5fa" font-size="11.5" font-weight="700">POSTGRESQL · 18 张持久表</text>
+        <text x="434" y="192" fill="#f8fafc" font-size="13">runs · sessions · run_leases</text>
+        <text x="434" y="216" fill="#cbd5e1" font-size="11">lease_version · checkpoint_path</text>
+        <text x="434" y="236" fill="#94a3b8" font-size="11">run_events · model_calls</text>
+
+        {/* Card 3: Object Store */}
+        <rect x="64" y="280" width="320" height="114" rx="12" fill="#1f1836" stroke="#c084fc" stroke-opacity="0.75" stroke-width="1.4" />
+        <text x="82" y="308" fill="#c084fc" font-size="11.5" font-weight="700">OBJECT STORE · LOCAL / S3 / OSS</text>
+        <text x="82" y="334" fill="#f8fafc" font-size="11.2">checkpoints/&lt;run&gt;/&lt;v&gt;/&lt;id&gt;.json.gz</text>
+        <text x="82" y="358" fill="#cbd5e1" font-size="11">model-inputs/... (&gt; 32 KiB)</text>
+        <text x="82" y="378" fill="#94a3b8" font-size="11">不可变写入 · 新路径切换指针</text>
+
+        {/* Card 4: Redis & SSE */}
+        <rect x="416" y="280" width="320" height="114" rx="12" fill="#152420" stroke="#34d399" stroke-opacity="0.65" stroke-width="1.4" stroke-dasharray="5 3" />
+        <text x="434" y="308" fill="#34d399" font-size="11.5" font-weight="700">REDIS &amp; SSE · 可选通知与预览</text>
+        <text x="434" y="334" fill="#f8fafc" font-size="12.5">tiny:wake · tiny:text-delta</text>
+        <text x="434" y="358" fill="#cbd5e1" font-size="11">tiny:run:&lt;id&gt;:signals (300s)</text>
+        <text x="434" y="378" fill="#94a3b8" font-size="11">Last-Event-ID 补读 run_events</text>
+      </g>
+      <path d="M384 195H416" stroke="#93c5fd" stroke-width="2" />
+      <path d="M224 252V280" stroke="#c084fc" stroke-width="2" />
+      <path d="M576 252V280" stroke="#34d399" stroke-width="2" stroke-dasharray="4 3" />
     </svg>
   ) : coverTheme === 'context' ? (
     <svg

@@ -133,6 +133,8 @@ export interface ChapterGuideMeta {
   chips?: string[];
   chipsLabel?: string;
   cardTitle?: string;
+  /** Ultra-concise 1-line label for the floating right-side series switcher rail. */
+  railTitle?: string;
 }
 
 export function githubBlobUrl(file: string, range: [number, number]): string {

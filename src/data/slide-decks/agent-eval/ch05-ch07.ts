@@ -359,16 +359,19 @@ export const evalCh05To07ChapterMeta: Record<string, ChapterGuideMeta> = {
   'eval-rag-retrieval-vs-generation': {
     question: '两份退货条款都找到了，怎样判断回答漏掉了什么，又多说了什么？',
     cardTitle: '分别核对文档排名、事实和回答',
+    railTitle: 'RAG 检索与生成',
     chips: ['Recall@5', 'Context Precision', 'MRR', 'NDCG@5', 'Faithfulness'],
   },
   'eval-red-teaming-and-security-gates': {
     question: '怎样确认服务端拒绝了未授权的工具调用，又允许正常请求完成？',
     cardTitle: '测试工具权限与正常请求误拒率',
+    railTitle: '权限测试与防注入',
     chips: ['收件人检查', '订单归属', '一次性审批', 'ASR', '正常误拒率'],
   },
   'eval-cicd-gates-and-online-flywheel': {
     question: '通过率从 90% 降至 82% 时怎样阻止合并，发布后又如何验证修复？',
     cardTitle: '比较两个版本，决定合并、复核或回滚',
+    railTitle: 'CI 门禁与线上回归',
     chips: ['GitHub Actions', '试验配对', '退出码', '灰度发布', '人工审核'],
   },
 };

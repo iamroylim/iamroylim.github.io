@@ -46,15 +46,15 @@ export const SERIES_MAP: Record<string, SeriesConfig> = {
   'industrial-agent': {
     id: 'industrial-agent',
     title: '从零搭建工业级 Agent Runtime',
-    shortTitle: '工业级 Agent Runtime 系列',
+    shortTitle: 'Agent Runtime',
     badgeLabel: 'Runtime',
     statusLabel: '已完结',
-    totalPlanned: 9,
+    totalPlanned: 10,
     subtitle: '用一次 sum.js 修复看懂任务提交、审批、恢复与验证',
     description:
-      '浏览器提交修复请求后，谁改文件？等待审批时，Worker 可以退出吗？跟着 tiny-agent@cfd04bc 的 TypeScript 和 SQL，从一次 POST /runs 读到最终答案，再看上下文、模型调用、记忆与沙箱如何影响执行。',
+      '浏览器提交修复请求后，谁改文件？等待审批时，Worker 可以退出吗？跟着 tiny-agent@cfd04bc 的 TypeScript 和 SQL，从 00 前言的数据结构地图出发，沿一次 POST /runs 读到最终答案，再看上下文、模型调用、记忆与沙箱如何影响执行。',
     flowLine:
-      '任务执行 → 跨进程通信 → 审批恢复 → 检查点与会话 → 上下文预算 → 模型路由 → 记忆与权限 → 沙箱隔离 → 编排与验证',
+      '数据结构与变量词典 → 任务执行 → 跨进程通信 → 审批恢复 → 检查点与会话 → 上下文预算 → 模型路由 → 记忆与权限 → 沙箱隔离 → 编排与验证',
     repoUrl: 'https://github.com/iamroylim/tiny-agent/tree/cfd04bc0cc1f4be0e529c23249027e76d45e0421',
     repoLabel: 'iamroylim/tiny-agent',
     diagram: '/images/tiny-agent-architecture.svg',
@@ -62,6 +62,13 @@ export const SERIES_MAP: Record<string, SeriesConfig> = {
     diagramCaption:
       'API Server 接收请求，Worker 执行工具。数据库记录任务和事件，对象存储保存检查点，Redis 可选。',
     phases: [
+      {
+        id: 'preface',
+        label: '卷零 · 读前总览',
+        title: '先认清数据结构、存储位置与高频变量名',
+        summary: '进入源码细节前，用一张四层存储地图、交互对照面板和变量词典，对齐 Worker 内存、PostgreSQL、对象存储与 Redis。',
+        orders: [0],
+      },
       {
         id: 'macro',
         label: '卷一 · 宏观执行路径与跨进程通信',
@@ -88,7 +95,7 @@ export const SERIES_MAP: Record<string, SeriesConfig> = {
   'agent-ecosystem': {
     id: 'agent-ecosystem',
     title: 'Agent 的模型接口、数据处理与工具执行',
-    shortTitle: 'Agent 接口与工具执行',
+    shortTitle: '接口与工具执行',
     badgeLabel: '接口与执行',
     statusLabel: '已完结',
     totalPlanned: 12,
