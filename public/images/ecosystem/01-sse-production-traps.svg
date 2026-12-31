@@ -1,108 +1,44 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 960 580" width="960" height="580" role="img" aria-label="生产环境 SSE 链路五大隐形坑：浏览器连接池、Nginx缓冲、Gzip攒包、UTF-8劈裂与断流止损">
+<svg xmlns="http://www.w3.org/2000/svg" width="900" height="542" viewBox="0 0 900 542" role="img" aria-label="SSE 写入、代理转发、UTF-8 分段解码、空行派发以及取消与恢复的两条路径">
   <defs>
     <style>
-      .sans { font-family: -apple-system, BlinkMacSystemFont, "PingFang SC", "Hiragino Sans GB", "Microsoft YaHei", sans-serif; }
-      .mono { font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; }
-      .h1:not([fill]) { fill: #1a1a1a; }
-      .h1 { font-size: 16px; font-weight: 700; }
-      .h2:not([fill]) { fill: #1a1a1a; }
-      .h2 { font-size: 13px; font-weight: 600; }
-      .sub:not([fill]) { fill: #525252; }
-      .sub { font-size: 11.5px; }
-      .muted:not([fill]) { fill: #737373; }
-      .muted { font-size: 10.6px; }
-      .tag { font-size: 11px; font-weight: 600; }
+      text { font-family: -apple-system, BlinkMacSystemFont, "PingFang SC", "Microsoft YaHei", sans-serif; }
+      .title { font-size: 23px; font-weight: 700; }
+      .label { font-size: 17px; font-weight: 650; }
+      .body { font-size: 16px; }
+      .code { font: 15px ui-monospace, Menlo, Consolas, monospace; }
+      .edge { stroke: #66788d; stroke-width: 1.7; fill: none; }
     </style>
-    <marker id="arr-b" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6.5" markerHeight="6.5" orient="auto">
-      <path d="M0 1L9 5L0 9Z" fill="#0081f2" />
-    </marker>
-    <marker id="arr-r" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6.5" markerHeight="6.5" orient="auto">
-      <path d="M0 1L9 5L0 9Z" fill="#dc2626" />
-    </marker>
-    <marker id="arr-g" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6.5" markerHeight="6.5" orient="auto">
-      <path d="M0 1L9 5L0 9Z" fill="#047857" />
-    </marker>
+    <marker id="arrow" viewBox="0 0 8 8" refX="7" refY="4" markerWidth="6" markerHeight="6" orient="auto"><path d="M0 0 L8 4 L0 8 Z" fill="#66788d"/></marker>
   </defs>
-
-  <rect width="960" height="580" rx="14" fill="#ffffff" />
-  <rect x="0.5" y="0.5" width="959" height="579" rx="13.5" fill="none" stroke="#e7e5e0" />
-
-  <text x="32" y="38" class="sans h1">本地丝滑、上线翻车：一条 SSE 请求从大模型到浏览器要过 4 道鬼门关</text>
-  <text x="32" y="58" class="sans sub">上面画真实链路，下面标出每一段最容易悄悄“吞字、乱码、卡死、白烧钱”的坑与解法</text>
-
-  <!-- Main Pipeline Boxes -->
-  <rect x="36" y="84" width="184" height="84" rx="10" fill="#1a1a19" />
-  <text x="128" y="112" text-anchor="middle" class="sans h2" fill="#ffffff">上游 LLM 引擎</text>
-  <text x="128" y="133" text-anchor="middle" class="mono muted" fill="#93c5fd">每 30ms 吐 1 个 Token</text>
-  <text x="128" y="152" text-anchor="middle" class="sans muted" fill="#fca5a5">不停掉就会一直扣钱</text>
-
-  <rect x="272" y="84" width="184" height="84" rx="10" fill="#f7fbf9" stroke="#10b981" stroke-width="1.5" />
-  <text x="364" y="112" text-anchor="middle" class="sans h2" fill="#065f46">你的业务后端 (BFF)</text>
-  <text x="364" y="133" text-anchor="middle" class="mono muted" fill="#047857">Node / Go / Python</text>
-  <text x="364" y="152" text-anchor="middle" class="sans muted">组装事件 + 透传流</text>
-
-  <rect x="508" y="84" width="184" height="84" rx="10" fill="#fef2f2" stroke="#f87171" stroke-width="1.5" />
-  <text x="600" y="112" text-anchor="middle" class="sans h2" fill="#991b1b">Nginx / ALB / CDN</text>
-  <text x="600" y="133" text-anchor="middle" class="mono muted" fill="#b91c1c">反代网关与压缩层</text>
-  <text x="600" y="152" text-anchor="middle" class="sans muted">最爱“攒够一袋再发”</text>
-
-  <rect x="744" y="84" width="180" height="84" rx="10" fill="#eff6ff" stroke="#3b82f6" stroke-width="1.5" />
-  <text x="834" y="112" text-anchor="middle" class="sans h2" fill="#1e3a8a">浏览器前端</text>
-  <text x="834" y="133" text-anchor="middle" class="mono muted" fill="#1d4ed8">fetch ReadableStream</text>
-  <text x="834" y="152" text-anchor="middle" class="sans muted">解码 UTF-8 + 切行渲染</text>
-
-  <!-- Forward token flow arrows -->
-  <path d="M220 118H266" stroke="#047857" stroke-width="2" marker-end="url(#arr-g)" />
-  <path d="M456 118H502" stroke="#0081f2" stroke-width="2" marker-end="url(#arr-b)" />
-  <path d="M692 118H738" stroke="#0081f2" stroke-width="2" marker-end="url(#arr-b)" />
-
-  <!-- Reverse AbortSignal cancellation line -->
-  <path d="M834 172 V196 H128 V174" fill="none" stroke="#dc2626" stroke-width="1.7" stroke-dasharray="5 4" marker-end="url(#arr-r)" />
-  <rect x="308" y="183" width="348" height="24" rx="12" fill="#fef2f2" stroke="#fecaca" />
-  <text x="482" y="199" text-anchor="middle" class="sans tag" fill="#b91c1c">坑⑤ 关标签页 / 点停止：必须把 AbortSignal 一路透传到上游省钱！</text>
-
-  <!-- Trap Cards (2x2 Grid below) -->
-  <!-- Trap 1 -->
-  <rect x="32" y="226" width="438" height="156" rx="10" fill="#fef2f2" stroke="#fecaca" />
-  <rect x="48" y="240" width="90" height="22" rx="11" fill="#fee2e2" />
-  <text x="93" y="255" text-anchor="middle" class="sans tag" fill="#b91c1c">坑① 吞字憋大招</text>
-  <text x="148" y="256" class="sans h2" fill="#7f1d1d">Nginx 缓冲 + Gzip 攒包 + 网关超时</text>
-  <text x="48" y="282" class="sans sub">症状：本地逐字丝滑，一上测试/生产就卡 10 秒，然后整段蹦出。</text>
-  <text x="48" y="303" class="sans sub">原因：Nginx 默认攒满 4KB~8KB 缓冲区或 Gzip 攒够一块才发。</text>
-  <rect x="48" y="318" width="406" height="50" rx="7" fill="#ffffff" stroke="#fca5a5" />
-  <text x="60" y="338" class="mono muted" fill="#065f46" style="font-size:9.8px">✓ 响应头：X-Accel-Buffering: no + Cache-Control: no-transform</text>
-  <text x="60" y="357" class="mono muted" fill="#065f46">✓ 每 15s 发一行注释 ": ping\n\n" 防 Cloudflare/ALB 空闲断连</text>
-
-  <!-- Trap 2 -->
-  <rect x="490" y="226" width="438" height="156" rx="10" fill="#fffbeb" stroke="#fde68a" />
-  <rect x="506" y="240" width="96" height="22" rx="11" fill="#fef3c7" />
-  <text x="554" y="255" text-anchor="middle" class="sans tag" fill="#b45309">坑② 6 连接死锁</text>
-  <text x="612" y="256" class="sans h2" fill="#78350f">HTTP/1.1 同域最多 6 条并发连接</text>
-  <text x="506" y="282" class="sans sub">症状：用户连开 6 个聊天标签页，整个网站所有按钮和接口全卡死！</text>
-  <text x="506" y="303" class="sans sub">原因：HTTP/1.1 浏览器限死同域 6 条连接，6 条长 SSE 把名额占光。</text>
-  <rect x="506" y="318" width="406" height="50" rx="7" fill="#ffffff" stroke="#fcd34d" />
-  <text x="518" y="338" class="mono muted" fill="#065f46">✓ 强制开启 HTTP/2（单 TCP 复用 100+ 并发流，彻底根治）</text>
-  <text x="518" y="357" class="mono muted" fill="#065f46">✓ 无法升 H2 时，把 SSE 放到独立子域名 stream.example.com</text>
-
-  <!-- Trap 3 -->
-  <rect x="32" y="398" width="438" height="156" rx="10" fill="#eff6ff" stroke="#bfdbfe" />
-  <rect x="48" y="412" width="102" height="22" rx="11" fill="#dbeafe" />
-  <text x="99" y="427" text-anchor="middle" class="sans tag" fill="#1d4ed8">坑③ 汉字裂乱码</text>
-  <text x="160" y="428" class="sans h2" fill="#1e3a8a">TCP 分包把 3 字节汉字从中间劈开</text>
-  <text x="48" y="454" class="sans sub">症状：偶尔蹦出问号乱码 &#xFFFD;，或一行 data: 被劈成两半 JSON.parse 报错。</text>
-  <text x="48" y="475" class="sans sub">原因：网络层按字节切包，不管 UTF-8 字符边界，也不管 \n\n 事件边界。</text>
-  <rect x="48" y="490" width="406" height="50" rx="7" fill="#ffffff" stroke="#93c5fd" />
-  <text x="60" y="510" class="mono muted" fill="#065f46">✓ decoder.decode(chunk, { stream: true }) 保留半截多字节</text>
-  <text x="60" y="529" class="mono muted" fill="#065f46">✓ 用 buffer 拼接直到遇到 "\n\n" 再切事件，绝不直接 parse(chunk)</text>
-
-  <!-- Trap 4 -->
-  <rect x="490" y="398" width="438" height="156" rx="10" fill="#f7fbf9" stroke="#bbf7d0" />
-  <rect x="506" y="412" width="112" height="22" rx="11" fill="#d1fae5" />
-  <text x="562" y="427" text-anchor="middle" class="sans tag" fill="#065f46">坑④ EventSource 局限</text>
-  <text x="628" y="428" class="sans h2" fill="#064e3b">原生只能 GET，且不能带 Auth 头</text>
-  <text x="506" y="454" class="sans sub">症状：要把长 Prompt 放进 Body、带上 Bearer Token，原生 API 直接哑火。</text>
-  <text x="506" y="475" class="sans sub">原因：W3C 早期 EventSource 设计不支持 POST，也不支持自定义 Header。</text>
-  <rect x="506" y="490" width="406" height="50" rx="7" fill="#ffffff" stroke="#86efac" />
-  <text x="518" y="510" class="mono muted" fill="#065f46">✓ 方案 A：POST + fetch() ReadableStream（需自补断线重连）</text>
-  <text x="518" y="529" class="mono muted" fill="#065f46">✓ 方案 B：先 POST 拿 runId，再用 GET EventSource 享原生续传</text>
+  <rect x="0.5" y="0.5" width="899" height="541" rx="14" fill="#fff" stroke="#dce1e7"/>
+  <text x="28" y="40" class="title" fill="#172334">从应用写入到浏览器显示</text>
+  <text x="28" y="70" class="body" fill="#435163">同一段文字要经过写入、转发、字节解码和事件解析。分别记录各处的时间。</text>
+  <line x1="28" y1="90" x2="872" y2="90" stroke="#dce1e7"/>
+  <rect x="28" y="110" width="246" height="122" rx="10" fill="#eff6ff" stroke="#b9d6fa"/>
+  <text x="44" y="139" class="label" fill="#17569e">01 · 应用写入</text>
+  <text x="44" y="169" class="body" fill="#172334">write 返回 false 时暂停</text>
+  <text x="44" y="196" class="body" fill="#172334">等 drain 或连接关闭</text>
+  <rect x="327" y="110" width="246" height="122" rx="10" fill="#fff7e7" stroke="#efd49c"/>
+  <text x="343" y="139" class="label" fill="#925112">02 · 代理转发</text>
+  <text x="343" y="169" class="body" fill="#172334">对照直连与代理的时序</text>
+  <text x="343" y="196" class="body" fill="#172334">分别检查缓冲和压缩</text>
+  <rect x="626" y="110" width="246" height="122" rx="10" fill="#eaf8f3" stroke="#a3deca"/>
+  <text x="642" y="139" class="label" fill="#086650">03 · 浏览器解码</text>
+  <text x="642" y="169" class="code" fill="#086650">E4 BD  +  A0  →  你</text>
+  <text x="642" y="196" class="body" fill="#172334">保留不完整的字节序列</text>
+  <path d="M278 171 L321 171" class="edge" marker-end="url(#arrow)"/>
+  <path d="M577 171 L620 171" class="edge" marker-end="url(#arrow)"/>
+  <rect x="28" y="253" width="844" height="46" rx="8" fill="#eaf8f3" stroke="#a3deca"/>
+  <text x="44" y="282" class="body" fill="#086650">04 · 先按行读取，把同一事件的多行 data 用换行符连接。遇到空行后再处理这条事件。</text>
+  <text x="29" y="338" class="label" fill="#435163">连接结束时，先检查原因</text>
+  <rect x="28" y="356" width="410" height="108" rx="10" fill="#eff6ff" stroke="#b9d6fa"/>
+  <text x="44" y="385" class="label" fill="#17569e">意外断线</text>
+  <text x="44" y="415" class="body" fill="#172334">已处理到 102，恢复时携带 Last-Event-ID。</text>
+  <text x="44" y="442" class="body" fill="#172334">服务端需保留记录，客户端按编号去重。</text>
+  <rect x="462" y="356" width="410" height="108" rx="10" fill="#fff1ef" stroke="#f4c2bc"/>
+  <text x="478" y="385" class="label" fill="#a33732">主动停止</text>
+  <text x="478" y="415" class="body" fill="#172334">客户端取消读取，服务端转发取消信号。</text>
+  <text x="478" y="442" class="body" fill="#172334">是否停止推理与计费需核对远端状态。</text>
+  <rect x="28" y="478" width="844" height="46" rx="8" fill="#f7f8fa" stroke="#dce1e7"/>
+  <text x="44" y="507" class="body" fill="#435163">HTTP/1.1 同源连接数受浏览器限制。HTTP/2 在一条连接上复用多个流，并发数量可协商。</text>
 </svg>

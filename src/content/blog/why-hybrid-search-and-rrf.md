@@ -1,117 +1,126 @@
 ---
-title: 06｜为什么生产检索必须做 Hybrid Search，而不是纯向量库或 1M 长上下文？
-description: 「为什么是它：AI Agent 周边生态技术深潜」第 06 篇：讲透纯向量检索的语义盲区、1M 长上下文的隐形代价、pgvector 加 WHERE 过滤变 0 条的 HNSW 灾难，以及 BM25 + 向量 + RRF 融合与量化省内存的实战伪代码。
+title: 06｜怎样合并关键词和向量检索结果，并按租户过滤？
+description: 用四篇文档手算 ERR_4092 的两路排名，再用 pgvector 1.0.0 对照顺序扫描、HNSW 过滤与迭代扫描的结果。
 pubDate: 2026-12-30T12:10:00+08:00
 category: 工程
 tags: [Agent 生态, RAG, Hybrid Search, pgvector, HNSW, RRF]
 coverTheme: hybrid-search
 series: agent-ecosystem
 seriesOrder: 6
-seriesStage: 卷二 · 编码与约束
+seriesStage: 卷二 · 文本编码、结构化输出与文档检索
 ---
 
-很多团队做 RAG 或 Agent 长期记忆的第一版，架构都长得一模一样：把文档每 500 字切一块，调一下 Embedding 接口，塞进向量库，查询时按余弦相似度捞 Top-5 塞给大模型。
+输入 `ERR_4092 怎么解决？`。先在下面四篇公开教学文档中查找，租户编号暂时只用于标记文档归属。
 
-演示当天老板觉得挺惊艳，可一到真实业务里，吐槽马上炸锅：
-- 运维同事问 **“报错 `ERR_4092` 怎么排查？”**，纯向量库给你召回了 5 篇讲 `HTTP 409` 和 `ERR_4001` 的文档，唯独把写着 `ERR_4092` 的那篇排在了第 18 名！
-- 后端给 `pgvector` 查询加上了一句最普通的 **`WHERE tenant_id = 42`** 做多租户隔离，结果明明库里有 200 篇文档，接口却诡异地返回了 **`0` 条结果**！
+| 文档 | 租户 | 标题 | 关键词名次 | 向量名次 |
+| :--- | ---: | :--- | ---: | ---: |
+| A | 42 | ERR_4092 支付幂等冲突 | 1 | 3 |
+| B | 42 | 防止重复扣款 | — | 2 |
+| C | 99 | 按钮防抖 | — | 4 |
+| D | 99 | HTTP 409 说明 | — | 1 |
 
-还有人会问：“现在模型都支持 100 万（1M）长上下文了，我干脆别做检索，把文档全塞进 Prompt 不香吗？”
+按错误码检索得到 `[A]`，按语义检索得到 `[D,B,A,C]`。如果只拿第二份列表的前两篇，模型看到的是 HTTP 409 和重复扣款，缺少解释 `ERR_4092` 的文档。合并两份排名得到 **`[A,D,B,C]`**。这里的两份原始排名是预设数据，合并结果可以手算。
 
-这篇文章用大白话把 **纯向量、纯关键词、1M 长上下文、混合检索（Hybrid Search）** 四条路线摊开对比，再让你亲手点一个 Demo 复现上面的翻车现场。
+## 一、为什么会出现两份排名？
 
-## 一、先做一次清醒对比：为什么最后生产都收口到 Hybrid Search？
+先取回相关文档，再把内容交给模型生成回答，这个过程叫检索增强生成（RAG）。在同一次查询中结合不同的检索方式，就是混合检索。
 
-| 检索方案 | 擅长什么 | 致命盲区 | 真实生产结论 |
-| :--- | :--- | :--- | :--- |
-| **纯向量检索（Dense Vector）** | 懂同义词与口语（“防扣两次钱” ≈ “支付幂等”） | **对精确符号极度迟钝**：错误码 `ERR_4092`、人名、型号、版本号、函数名、否定词（“不要用 X”）经常捞错 | 单独用一定会丢精确事实，**不能单挑大梁** |
-| **纯关键词检索（BM25 / ES）** | 精确字面狙击，毫秒级极快、极便宜 | 词没对上就变瞎子（用户问“重复扣款”，文档只写了“幂等键”，直接召回为空） | 适合代码/日志精确查，单独用不懂语义 |
-| **把知识全塞进 1M 长上下文** | 零索引维护，几百页以内跨段落综合推理极强 | ① 每次提问几百 K 输入，延迟动辄 10–30 秒且账单爆炸；② 数据超百万条根本塞不下；③ 无关噪音越多，模型越容易“大海捞针漏看中间”（Lost in the Middle） | **适合几份文档的临时精读**，替代不了百万级知识库检索 |
-| **Hybrid Search（BM25 + 向量 + RRF）★** | 两路互补：关键词抓精确标识符，向量抓口语语义 | 多维护一条倒排索引（其实 PostgreSQL 原生自带 `tsvector` + `pgvector`，一份库就能全搞定） | **生产检索的事实默认答案** |
+- **关键词检索。** 从问题中提取 `ERR_4092`。倒排索引按词记录包含它的文档。BM25 是一种关键词打分方法，考虑词在文档里出现的次数、在整个文档集里的稀有程度和文档长度。分数没有通用的固定范围。
+- **向量检索。** 用嵌入模型把问题和文档分别转换成一组数字，这组数字叫嵌入向量（Embedding）。余弦相似度用两个非零向量的夹角比较方向，范围为 `[-1,1]`，越大表示方向越接近。余弦距离等于 1 减去相似度，所以按距离升序取结果。
 
-![混合检索 BM25 加 HNSW 向量与 RRF 融合及 pgvector 后过滤空召回对比图](/images/ecosystem/06-hybrid-search-rrf.svg)
+例如查询向量为 `[1,0]`，文档向量为 `[1,0]` 时相似度为 1，文档向量为 `[0,1]` 时相似度为 0。真实模型给错误码怎样的向量，取决于模型和输入，不能由这四行排名推断。
 
-## 二、为什么两路分数不能直接相加？RRF 倒数排名融合的妙处
+## 二、手算倒数排名融合
 
-既然要同时跑 BM25 和向量检索，新手最容易顺手写：`finalScore = 0.5 * bm25Score + 0.5 * cosineScore`。
+BM25 分数和余弦相似度的量纲不同。倒数排名融合（RRF）只看名次。这里把常数 `k` 设为 60，第一名的贡献是 `1/(60+1)`，第二名是 `1/(60+2)`，未入榜的贡献为 0。
 
-**这行代码藏着一个巨大的数学坑**：BM25 的打分是无上限的（可能是 `14.8`，也可能是 `32.5`），而余弦相似度永远卡在 `0` 到 `1` 之间。你把 `14.8` 和 `0.89` 直接硬加，向量那一票几乎被淹没成零头！就算做归一化，不同查询的分布也会剧烈漂移。
+| 文档 | 关键词贡献 | 向量贡献 | 总分，保留四位小数 |
+| :--- | :--- | :--- | ---: |
+| A | 1/61 | 1/63 | 0.0323 |
+| D | 0 | 1/61 | 0.0164 |
+| B | 0 | 1/62 | 0.0161 |
+| C | 0 | 1/64 | 0.0156 |
 
-工业界最稳、最省心的标准答案叫 **RRF（Reciprocal Rank Fusion，倒数排名融合）**：**干脆不管原始分数是多少，只看每篇文档在两路榜单里分别排第几名！**
+用未舍入的总分降序排列，同分按文档编号升序。两路都排第三的文档也能得到 `2/63`，高于只在一路排第一的 `1/61`。如果 A 在向量检索阶段就被截去，它只剩关键词贡献，会与 D 同分。候选数会直接影响最终排名。
 
-公式简单到中学生一眼看懂：
-
-```text title="RRF 核心公式（k 通常取经验常数 60）"
-RRF(doc) = 1 / (60 + rank_bm25) + 1 / (60 + rank_vector)
-```
-
-举个大白话例子：如果一篇文档在 BM25 排第 1、向量排第 4，另一篇只在向量排第 1、BM25 根本没上榜，算一下 RRF，**两路都靠前的那篇立刻稳稳胜出**；哪怕只有一路排第 1（比如精确命中 `ERR_4092`），也照样能拿到极高票数冲进前列，完全不需要手工调魔术权重！
-
-### 点一下试试：亲测 BM25 + 向量融合，再一键复现 `pgvector` 加 `WHERE` 变 0 条
-
-你可以在下面切换 3 条真实查询（特别是第 3 个 **「加 WHERE 租户过滤」**，试试开关 **`hnsw.iterative_scan`**），亲眼看看数据是怎么被滤成空的，以及怎么瞬间救回来：
+![两份排名合并为 RRF 分数，以及 pgvector 1.0.0 中租户过滤后继续扫描候选的过程](/images/ecosystem/06-hybrid-search-rrf.svg)
 
 <div class="demo-mount" data-demo="hybrid-rrf"></div>
 
-## 三、最隐蔽的数据库地雷：为什么 HNSW 加了 `WHERE` 会返回 `0` 条？
+切到「租户过滤」会换一组预设候选，向量顺序变为 `[D,C,B,A]`，只允许访问租户 42。取消迭代扫描，模拟只找到 D 和 C 的情形，两篇都被过滤。重新开启后继续找到 B 和 A。只选 BM25 时没有向量扫描，所以不显示这个开关。
 
-这可能是用 `pgvector` / 向量库做多租户 Agent 踩过最冤的坑。你写了最正常不过的一句 SQL：
+## 三、把过滤条件写到两路查询里
 
-```sql title="sql/hnsw-post-filter-trap.sql · 看似正常却会在生产返回 0 条的查询"
--- 危险：默认 HNSW 是“先在全库搜近邻，再按 WHERE 筛”
-SELECT id, content FROM knowledge_chunks
- WHERE tenant_id = 42 AND revoked_at IS NULL
- ORDER BY embedding <=> $1
- LIMIT 5;
-```
+PostgreSQL 可以用 [pgvector](https://github.com/pgvector/pgvector) 扩展保存向量。下例假设 `docs` 表的 `id` 全局唯一，`embedding` 为文档向量，`search_vector` 为按相同语言配置生成的全文检索字段。应用把三个参数分别绑定为查询向量 `$1`、从已验证身份取得的租户编号 `$2`、提取出的错误码 `$3`。
 
-幕后发生了什么？HNSW 索引为了快，默认只顺着向量图往外扫 **`ef_search`（默认 40）个全库最相似的邻居**，然后才拿 `WHERE tenant_id = 42` 过筛子。如果你们库里有几个大客户占了 98% 的数据，捞出来的这 40 条全是大客户的文档——筛子一晃，**全军覆没，直接给你返回 0 条**！
+这里用 PostgreSQL 内置的 [`ts_rank_cd` 覆盖密度排序](https://www.postgresql.org/docs/current/textsearch-controls.html#TEXTSEARCH-RANKING) 生成关键词排名。它会考虑匹配词的位置与距离，算法与演示里的 BM25 不同。两者都能向 RRF 提供名次。
 
-解决办法特别干脆（`pgvector 0.8+` 原生支持）：
-
-```sql title="sql/pgvector-hybrid-rrf.sql · 开启迭代扫描 + 单条 SQL 完成 PG 全文检索 (FTS) 与向量 RRF 融合"
-BEGIN;
--- 关键开关：strict_order 保证严格距离序给 ROW_NUMBER() 排名（受 hnsw.max_scan_tuples 等上限约束；极稀疏小租户仍建议配合分区表或部分索引）
-SET LOCAL hnsw.iterative_scan = strict_order;
-
-WITH vec_top AS (
-  SELECT id, ROW_NUMBER() OVER (ORDER BY embedding <=> $1) AS r_vec
-  FROM knowledge_chunks
-  WHERE tenant_id = $2 AND revoked_at IS NULL
-  ORDER BY embedding <=> $1 LIMIT 40
-),
--- 注：PG 原生 ts_rank_cd 属于覆盖密度全文检索 (FTS)；如需严格 BM25 可换用 pg_search 或 Elasticsearch
-fts_top AS (
-  SELECT id, ROW_NUMBER() OVER (ORDER BY ts_rank_cd(fts, websearch_to_tsquery($3)) DESC) AS r_fts
-  FROM knowledge_chunks
-  WHERE tenant_id = $2 AND revoked_at IS NULL
-    AND fts @@ websearch_to_tsquery($3)
-  ORDER BY ts_rank_cd(fts, websearch_to_tsquery($3)) DESC LIMIT 40
+```sql title="每路先取最多 20 条有权访问的文档，再合并名次"
+WITH nearest AS (
+  SELECT id, embedding <=> $1 AS distance
+  FROM docs
+  WHERE tenant_id = $2 AND approved = true AND revoked_at IS NULL
+  ORDER BY embedding <=> $1
+  LIMIT 20
+), v AS (
+  SELECT id, row_number() OVER (ORDER BY distance, id) AS pos
+  FROM nearest
+), matches AS (
+  SELECT id, ts_rank_cd(search_vector, plainto_tsquery('english', $3)) AS score
+  FROM docs
+  WHERE tenant_id = $2 AND approved = true AND revoked_at IS NULL
+    AND search_vector @@ plainto_tsquery('english', $3)
+  ORDER BY score DESC, id
+  LIMIT 20
+), k AS (
+  SELECT id, row_number() OVER (ORDER BY score DESC, id) AS pos
+  FROM matches
 )
-SELECT COALESCE(v.id, f.id) AS id,
-       COALESCE(1.0 / (60 + v.r_vec), 0) + COALESCE(1.0 / (60 + f.r_fts), 0) AS rrf_score
-FROM vec_top v FULL OUTER JOIN fts_top f ON v.id = f.id
-ORDER BY rrf_score DESC
-LIMIT 10;
-COMMIT;
+SELECT id,
+       coalesce(1.0 / (60 + v.pos), 0) +
+       coalesce(1.0 / (60 + k.pos), 0) AS rrf
+FROM v FULL OUTER JOIN k USING (id)
+ORDER BY rrf DESC, id
+LIMIT 2;
 ```
 
-一条 SQL、零额外组件，PostgreSQL 直接同时搞定租户隔离、撤回过滤、混合双路召回和 RRF 融合（还可以顺手把专栏一第 07 篇 [记忆、技能与安全防线](/posts/agent-memory-skills-and-trust-boundary/) 里的 `approved` 和 `revoked_at IS NULL` 过滤严丝合缝嵌进来）。
+逐段核对查询。
 
-## 四、进阶避坑：什么时候才该上 Reranker？以及向量库的内存瘦身术
+1. `<=>` 返回余弦距离，放在 `ORDER BY` 中。`WHERE` 需要真假条件，不能把距离表达式直接接在 `AND` 后面。`LIMIT 2` 只限制最多返回两行。
+2. `plainto_tsquery` 把字符串变成查询词，`@@` 判断全文字段是否匹配。在本例的英文配置下，单独查询 `ERR_4092` 能匹配 A，直接输入「报错 ERR_4092 怎么解决？」却可能因其他词未匹配而丢掉 A。中文内容要验证分词配置，精确编号也可以单独建字段。
+3. `row_number()` 按指定顺序从 1 编号。`FULL OUTER JOIN` 保留任意一路出现的文档，`coalesce` 给缺失名次对应的贡献填 0。
+4. 两路都包含租户、已批准与未撤回条件。这里借用[记忆、项目 Skill 与工具权限](/posts/agent-memory-skills-and-trust-boundary/)的审批语义，表结构是独立示例。最终交给模型的正文也只能来自允许访问的记录。
 
-1. **Reranker（精排模型）不是必选项，而是按延迟买单的放大镜**：
-   - Embedding 把问题和文档各自单独压成向量，互相没见过面；Cross-Encoder Reranker 则是把“问题 + 候选段落”拼在一起逐字比对打分，精度高一大截，但要额外多花 **150–400ms**。
-   - 经验法则：先用 Hybrid RRF 快速捞出 Top-20，**只在对准确率极度敏感的知识问答 / 客服 / 法律场景**才对这 20 条跑一遍 Rerank 挑 Top-5。
-2. **内存瘦身与模型迁移地狱**：
-   - 100 万条 `1536` 维 `float32` 向量光裸数据就占 **6GB** 内存，建上 HNSW 图直接翻倍到 12GB+。换用 **`halfvec`（半精度 `float16`）** 几乎无损直接砍半内存；配合 **Matryoshka（套娃向量）** 截到 512 维或 **二值量化（Binary Quantization）** 甚至能把内存压低 8–32 倍。
-   - **一定要在表里记录 `embedding_model_version`！** 向量空间在不同模型之间完全鸡同鸭讲，哪天想升级 Embedding 模型，如果不做双列灰度重算，直接切模型等于把整个旧库废掉。
+## 四、为什么数据库有匹配行，索引却可能返回空结果？
 
-## 五、它的反面：什么时候不要搞 Hybrid Search 向量库？
+HNSW 是一种把相邻向量连接成分层图的近似检索索引。使用它时，数据库可能先从索引取得候选，再检查租户条件。`hnsw.ef_search` 控制搜索时动态候选列表的大小，设为 40 并不表示固定读取全库最相近的 40 行。
 
-1. **代码仓库搜索（Coding Agent 找代码）**：实践里给 Coding Agent 一个 **`ripgrep (rg)` + 符号跳转（LSP）+ 文件树**，几乎吊打把源码切片塞进向量库——代码讲究精确调用链和完整文件上下文，切片向量化反而把函数上下文切碎了。
-2. **文档总量只有十几篇、总计不到 3 万 Token**：直接按需加载整篇文件（或用 Prefix Cache 缓存整份手册），既省掉一套索引同步基建，准确率还比切片 RAG 更高。
+[pgvector 1.0.0 更新记录](https://github.com/pgvector/pgvector/blob/master/CHANGELOG.md)说明，HNSW 默认启用迭代扫描。候选过滤后数量不足时，索引可以继续查找，仍受扫描数量与内存等限制。先用 `EXPLAIN` 查看查询计划。四行小表可能直接顺序扫描（`Seq Scan`），此时切换 HNSW 参数并不能说明索引的行为。
 
----
+下面用独立的临时表复现。前 63 行属于租户 99，后 7 行属于租户 42，编号越大，向量与 `[1,0]` 的距离越大。需要已安装 pgvector 扩展的 PostgreSQL 环境。
 
-至此，**卷二《编码、约束与检索底座》** 全部 3 篇收官。下一卷 **卷三《生态互操作与环境感知》**，我们走出模型内部，去看看 Agent 是怎么“长出手和眼”的——第一篇先拆当下最火也最容易用错的协议：**MCP 到底怎么跑通的，为什么一句 `console.log` 能把它打崩，以及什么时候直接给 Agent 一个 CLI 反而吊打 MCP？**
+```sql title="只在当前事务内偏向索引扫描，对照 off 和 strict_order"
+BEGIN;
+CREATE TEMP TABLE sample_docs (id int, tenant_id int, embedding vector(2));
+INSERT INTO sample_docs
+SELECT i, CASE WHEN i < 64 THEN 99 ELSE 42 END, ARRAY[1,i/100.0]::vector
+FROM generate_series(1,70) AS i;
+CREATE INDEX sample_hnsw ON sample_docs USING hnsw (embedding vector_cosine_ops);
+ANALYZE sample_docs;
+SET LOCAL enable_seqscan = off;
+SET LOCAL hnsw.ef_search = 40;
+SET LOCAL hnsw.iterative_scan = 'off';
+EXPLAIN SELECT id FROM sample_docs WHERE tenant_id = 42
+ORDER BY embedding <=> '[1,0]' LIMIT 2;
+SELECT id FROM sample_docs WHERE tenant_id = 42
+ORDER BY embedding <=> '[1,0]' LIMIT 2;
+
+SET LOCAL hnsw.iterative_scan = 'strict_order';
+SELECT id FROM sample_docs WHERE tenant_id = 42
+ORDER BY embedding <=> '[1,0]' LIMIT 2;
+ROLLBACK;
+```
+
+在内存版 PostgreSQL 环境 PGlite 与 pgvector 1.0.0 中，计划显示 `Index Scan using sample_hnsw`。显式关闭迭代扫描时得到 `[]`，切到 `strict_order` 后得到 `[64,65]`。`SET LOCAL` 只影响当前事务，回滚后临时表和局部设置一并撤销。实际结果还与数据分布和索引计划有关。
+
+如果过滤后经常不足两条，先比较精确查询与近似查询，再决定调整扫描上限、建立部分索引或按租户分区。评估存储时，100 万条、每条 1,536 个四字节浮点数，单是向量数据就有 `1,000,000 × 1,536 × 4 = 6.144 GB`，还要实测表、索引和其他字段的额外空间。

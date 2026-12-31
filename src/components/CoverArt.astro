@@ -51,10 +51,9 @@ const {
 } = Astro.props;
 
 const alt = coverAlt ?? title;
-// Unique SVG gradient ID prefix so multiple covers on the same page never collide
-const uid = `${coverTheme}-${Math.abs(
-  Array.from(title).reduce((acc, ch) => (acc * 31 + ch.charCodeAt(0)) | 0, 7)
-).toString(36)}`;
+// Astro hoists exports to module scope. A post can appear twice on the same page.
+export let renderSeq = 0;
+const uid = `cover-${coverTheme}-${++renderSeq}`;
 ---
 
 <div class="cover-media-inner">
@@ -196,38 +195,17 @@ const uid = `${coverTheme}-${Math.abs(
       </defs>
       <rect width="800" height="104" fill={`url(#${uid}-top)`} />
       <line x1="0" y1="104" x2="800" y2="104" stroke="#1a1a1a" stroke-opacity="0.06" />
-      <text x="56" y="54" fill="#1a1a1a" font-family="Lora Variable, Georgia, serif" font-size="23" font-weight="600">
-        Schema &amp; Attribution Contracts
-      </text>
-      <text x="56" y="82" fill="#737373" font-family="JetBrains Mono Variable, ui-monospace, monospace" font-size="12.5" letter-spacing="0.4">
-        CI-VERIFIED EVENTS · ZERO PII LEAKS
-      </text>
-      <g stroke="#1a1a1a" stroke-opacity="0.07" stroke-width="1">
-        <line x1="72" y1="364" x2="728" y2="364" />
-        <line x1="72" y1="296" x2="728" y2="296" stroke-dasharray="3 4" />
-        <line x1="72" y1="228" x2="728" y2="228" stroke-dasharray="3 4" />
-        <line x1="72" y1="160" x2="728" y2="160" stroke-dasharray="3 4" />
+      <text x="64" y="66" fill="#1a1a1a" font-size="28" font-weight="600">注册成功，报表能读到套餐吗？</text>
+      <g font-family="JetBrains Mono Variable, ui-monospace, monospace" font-size="19">
+        <text x="64" y="158" fill="#475569">signup_completed · properties</text>
+        <rect x="64" y="184" width="672" height="76" rx="10" fill="#ecf8f3" stroke="#a7d6c5" />
+        <text x="90" y="231" fill="#08583d">&#123;"plan": "pro"&#125;</text>
+        <text x="706" y="231" text-anchor="end" fill="#08583d">通过 · 退出码 0</text>
+        <rect x="64" y="278" width="672" height="76" rx="10" fill="#fff1ee" stroke="#efbdb2" />
+        <text x="90" y="325" fill="#982f24">&#123;"plan_name": "pro"&#125;</text>
+        <text x="706" y="325" text-anchor="end" fill="#982f24">校验失败 · 退出码 1</text>
+        <text x="64" y="400" fill="#475569" font-size="17">缺少必填字段 plan，多出未声明的 plan_name。</text>
       </g>
-      <rect x="112" y="294" width="52" height="70" rx="6" fill="#d9e2ec" />
-      <rect x="204" y="264" width="52" height="100" rx="6" fill="#c7d6e6" />
-      <rect x="296" y="236" width="52" height="128" rx="6" fill="#a8c3b8" />
-      <rect x="388" y="210" width="52" height="154" rx="6" fill="#d9b47a" />
-      <rect x="480" y="182" width="52" height="182" rx="6" fill="#5e7fa6" />
-      <rect x="572" y="148" width="52" height="216" rx="6" fill="#1a1a19" />
-      <rect x="652" y="138" width="52" height="226" rx="6" fill="#0081f2" />
-      <path
-        d="M138 282 L230 252 L322 224 L414 198 L506 170 L598 136 L678 126"
-        fill="none"
-        stroke="#1a1a1a"
-        stroke-width="2"
-        stroke-linecap="round"
-        stroke-linejoin="round"
-      />
-      <circle cx="678" cy="126" r="5" fill="#0081f2" stroke="#ffffff" stroke-width="2" />
-      <text x="138" y="394" text-anchor="middle" fill="#8c8c8c" font-family="JetBrains Mono Variable, ui-monospace, monospace" font-size="11">SCHEMA</text>
-      <text x="322" y="394" text-anchor="middle" fill="#8c8c8c" font-family="JetBrains Mono Variable, ui-monospace, monospace" font-size="11">CI GATE</text>
-      <text x="506" y="394" text-anchor="middle" fill="#8c8c8c" font-family="JetBrains Mono Variable, ui-monospace, monospace" font-size="11">REDIRECT</text>
-      <text x="678" y="394" text-anchor="middle" fill="#1a1a1a" font-family="JetBrains Mono Variable, ui-monospace, monospace" font-size="11" font-weight="600">VERIFIED</text>
     </svg>
   ) : coverTheme === 'seo' ? (
     <svg
@@ -259,26 +237,13 @@ const uid = `${coverTheme}-${Math.abs(
       <rect x="132" y="108" width="536" height="40" rx="20" fill="#f5f7f6" stroke="#1b3a2b" stroke-opacity="0.1" />
       <circle cx="158" cy="128" r="6.5" fill="none" stroke="#10b981" stroke-width="2" />
       <line x1="163" y1="133" x2="167" y2="137" stroke="#10b981" stroke-width="2" stroke-linecap="round" />
-      <text x="182" y="133" fill="#1a1a1a" font-family="JetBrains Mono Variable, ui-monospace, monospace" font-size="13.5">ai product demo video generator</text>
-      <rect x="576" y="116" width="78" height="24" rx="12" fill="#10b981" fill-opacity="0.14" />
-      <text x="615" y="132" text-anchor="middle" fill="#047857" font-family="JetBrains Mono Variable, ui-monospace, monospace" font-size="11" font-weight="600">INTENT ✓</text>
-      <text x="136" y="182" fill="#047857" font-family="JetBrains Mono Variable, ui-monospace, monospace" font-size="11.5">https://example.com/studio/tools/ai-product-demo-video-generator/</text>
-      <text x="136" y="212" fill="#0081f2" font-family="Inter Variable, system-ui, sans-serif" font-size="21" font-weight="600">AI Product Demo Video Generator | Studio</text>
-      <text x="136" y="238" fill="#525252" font-family="Inter Variable, system-ui, sans-serif" font-size="13.5">Turn screenshots into 60s demos in 3 steps · Self-canonical · Money Page Funnel</text>
-      <line x1="136" y1="264" x2="664" y2="264" stroke="#1a1a1a" stroke-opacity="0.08" />
-      <g font-family="JetBrains Mono Variable, ui-monospace, monospace" font-size="11">
-        <rect x="136" y="286" width="118" height="54" rx="8" fill="#f8faf9" stroke="#1b3a2b" stroke-opacity="0.08" />
-        <text x="148" y="308" fill="#737373" font-size="10">STAGE 01</text>
-        <text x="148" y="328" fill="#1a1a1a" font-weight="600">Intent Cluster</text>
-        <rect x="272" y="286" width="118" height="54" rx="8" fill="#f8faf9" stroke="#1b3a2b" stroke-opacity="0.08" />
-        <text x="284" y="308" fill="#737373" font-size="10">STAGE 02</text>
-        <text x="284" y="328" fill="#1a1a1a" font-weight="600">Tech Index</text>
-        <rect x="408" y="286" width="118" height="54" rx="8" fill="#f8faf9" stroke="#1b3a2b" stroke-opacity="0.08" />
-        <text x="420" y="308" fill="#737373" font-size="10">STAGE 03</text>
-        <text x="420" y="328" fill="#1a1a1a" font-weight="600">Info Gain</text>
-        <rect x="544" y="286" width="120" height="54" rx="8" fill="#1a1a19" />
-        <text x="556" y="308" fill="#a3a3a3" font-size="10">STAGE 04</text>
-        <text x="556" y="328" fill="#ffffff" font-weight="600">Money Page</text>
+      <text x="182" y="134" fill="#1a1a1a" font-family="Inter Variable, system-ui, sans-serif" font-size="18">AI demo video maker</text>
+      <g font-family="JetBrains Mono Variable, ui-monospace, monospace">
+        <text x="136" y="192" fill="#475e54" font-size="17">/tools/video/?utm_source=partner</text>
+        <text x="136" y="233" fill="#145f49" font-size="20" font-weight="600">&lt;title&gt;AI Demo Video Maker&lt;/title&gt;</text>
+        <path d="M136 258H664" stroke="#cadbd3" />
+        <text x="136" y="298" fill="#475e54" font-size="17">&lt;link rel="canonical"</text>
+        <text x="158" y="330" fill="#145f49" font-size="17" font-weight="600">href="https://example.com/tools/video/"&gt;</text>
       </g>
     </svg>
   ) : coverTheme === 'stream' ? (
@@ -529,30 +494,19 @@ const uid = `${coverTheme}-${Math.abs(
         <path d="M0 112H800M0 225H800M0 338H800" />
         <path d="M200 0V450M400 0V450M600 0V450" />
       </g>
-      <text x="56" y="56" fill="#7dd3fc" font-family="JetBrains Mono Variable, ui-monospace, monospace" font-size="12" letter-spacing="1.6">ECOSYSTEM 01 · STREAMING WIRE</text>
-      <text x="56" y="96" fill="#ffffff" font-family="Inter Variable, system-ui, sans-serif" font-size="27" font-weight="600">Why SSE Won LLM Streaming</text>
-      <rect x="56" y="132" width="328" height="248" rx="12" fill="#0f172a" fill-opacity="0.72" stroke="#38bdf8" stroke-opacity="0.55" />
-      <text x="80" y="166" fill="#38bdf8" font-family="JetBrains Mono Variable, ui-monospace, monospace" font-size="12" font-weight="600">WINNER · text/event-stream</text>
-      <text x="80" y="198" fill="#f8fafc" font-family="JetBrains Mono Variable, ui-monospace, monospace" font-size="13">HTTP/2 · Stateless Proxy Friendly</text>
-      <text x="80" y="228" fill="#cbd5e1" font-family="JetBrains Mono Variable, ui-monospace, monospace" font-size="12">data: &#123;"delta":"你好"&#125;</text>
-      <text x="80" y="254" fill="#94a3b8" font-family="JetBrains Mono Variable, ui-monospace, monospace" font-size="12">: keep-alive (防 CDN 掐断)</text>
-      <text x="80" y="280" fill="#6ee7b7" font-family="JetBrains Mono Variable, ui-monospace, monospace" font-size="12">X-Accel-Buffering: no</text>
-      <text x="80" y="308" fill="#7dd3fc" font-family="JetBrains Mono Variable, ui-monospace, monospace" font-size="12">AbortSignal → Upstream Cancel</text>
-      <rect x="80" y="330" width="280" height="28" rx="6" fill="#10b981" fill-opacity="0.16" />
-      <text x="94" y="349" fill="#6ee7b7" font-family="JetBrains Mono Variable, ui-monospace, monospace" font-size="11.5">✓ 1-Way Token Stream Match</text>
-      <g font-family="JetBrains Mono Variable, ui-monospace, monospace">
-        <rect x="416" y="132" width="328" height="52" rx="9" fill="#ffffff" fill-opacity="0.06" stroke="#ffffff" stroke-opacity="0.14" />
-        <text x="438" y="154" fill="#e2e8f0" font-size="13" font-weight="600">WebSocket</text>
-        <text x="438" y="173" fill="#94a3b8" font-size="11">双向强交互 · 有状态扩容重</text>
-        <rect x="416" y="198" width="328" height="52" rx="9" fill="#ffffff" fill-opacity="0.06" stroke="#ffffff" stroke-opacity="0.14" />
-        <text x="438" y="220" fill="#e2e8f0" font-size="13" font-weight="600">NDJSON / Chunked</text>
-        <text x="438" y="239" fill="#94a3b8" font-size="11">无心跳注释 · 适合本地 Ollama/CLI</text>
-        <rect x="416" y="264" width="328" height="52" rx="9" fill="#ffffff" fill-opacity="0.06" stroke="#ffffff" stroke-opacity="0.14" />
-        <text x="438" y="286" fill="#e2e8f0" font-size="13" font-weight="600">gRPC / WebRTC</text>
-        <text x="438" y="305" fill="#94a3b8" font-size="11">内部 RPC · 超低延迟实时语音</text>
-        <rect x="416" y="330" width="328" height="50" rx="9" fill="#ffffff" fill-opacity="0.04" stroke="#ffffff" stroke-opacity="0.1" />
-        <text x="438" y="351" fill="#cbd5e1" font-size="13" font-weight="600">Long Polling</text>
-        <text x="438" y="370" fill="#94a3b8" font-size="11">受限防火墙兜底 · 难做丝滑逐字</text>
+      <text x="56" y="58" fill="#7dd3fc" font-size="15" letter-spacing="1.3">ECOSYSTEM 01 · SSE</text>
+      <text x="56" y="104" fill="#ffffff" font-size="28" font-weight="600">两条 SSE 消息怎样显示成「你好」？</text>
+      <g font-family="JetBrains Mono Variable, ui-monospace, monospace" font-size="19">
+        <rect x="56" y="142" width="398" height="230" rx="12" fill="#0f172a" stroke="#398bc0" />
+        <text x="82" y="184" fill="#7dd3fc">text/event-stream</text>
+        <text x="82" y="243" fill="#f8fafc">data: &#123;"text":"你"&#125;\n\n</text>
+        <text x="82" y="321" fill="#f8fafc">data: &#123;"text":"好"&#125;\n\n</text>
+        <path d="M454 236H518m-10 -8 10 8 -10 8 M454 314H518m-10 -8 10 8 -10 8" fill="none" stroke="#7dd3fc" stroke-width="2" />
+        <rect x="524" y="142" width="220" height="230" rx="12" fill="#ffffff" fill-opacity=".06" stroke="#6ee7b7" stroke-opacity=".6" />
+        <text x="550" y="184" fill="#6ee7b7">浏览器追加文本</text>
+        <text x="550" y="244" fill="#f8fafc" font-size="26">你</text>
+        <text x="550" y="322" fill="#f8fafc" font-size="26">你好</text>
+        <text x="56" y="411" fill="#cbd5e1" font-size="16">\n 表示换行，空行标记一条事件结束。</text>
       </g>
     </svg>
   ) : coverTheme === 'stream-ui' ? (
@@ -569,27 +523,19 @@ const uid = `${coverTheme}-${Math.abs(
         <path d="M0 90H800M0 180H800M0 270H800M0 360H800" />
         <path d="M160 0V450M320 0V450M480 0V450M640 0V450" />
       </g>
-      <text x="56" y="54" fill="#737373" font-family="JetBrains Mono Variable, ui-monospace, monospace" font-size="12" letter-spacing="1.5">ECOSYSTEM 02 · STREAMING RENDER</text>
-      <text x="56" y="92" fill="#1a1a1a" font-family="Lora Variable, Georgia, serif" font-size="25" font-weight="600">Markdown Memoization &amp; Partial JSON</text>
-      <rect x="56" y="124" width="330" height="260" rx="12" fill="#ffffff" stroke="#1a1a1a" stroke-opacity="0.1" />
-      <text x="78" y="156" fill="#047857" font-family="JetBrains Mono Variable, ui-monospace, monospace" font-size="11.5" font-weight="600">BLOCK FREEZE · O(1) PER TOKEN</text>
-      <rect x="78" y="174" width="286" height="44" rx="8" fill="#f4f4f1" stroke="#d4d4d0" />
-      <text x="94" y="201" fill="#525252" font-family="JetBrains Mono Variable, ui-monospace, monospace" font-size="12">Block #1 · Heading   [FROZEN]</text>
-      <rect x="78" y="230" width="286" height="44" rx="8" fill="#f4f4f1" stroke="#d4d4d0" />
-      <text x="94" y="257" fill="#525252" font-family="JetBrains Mono Variable, ui-monospace, monospace" font-size="12">Block #2 · Code ```  [FROZEN]</text>
-      <rect x="78" y="286" width="286" height="72" rx="8" fill="#eef6ff" stroke="#0081f2" stroke-width="1.5" />
-      <text x="94" y="312" fill="#0081f2" font-family="JetBrains Mono Variable, ui-monospace, monospace" font-size="12" font-weight="600">Block #3 · Tail [ACTIVE]</text>
-      <text x="94" y="338" fill="#1a1a1a" font-family="JetBrains Mono Variable, ui-monospace, monospace" font-size="12">**未闭合加粗▌ → 自动补齐 **</text>
-      <rect x="414" y="124" width="330" height="260" rx="12" fill="#1a1a19" />
-      <text x="436" y="156" fill="#60a5fa" font-family="JetBrains Mono Variable, ui-monospace, monospace" font-size="11.5" font-weight="600">PARTIAL JSON · STACK AUTOCLOSE</text>
-      <text x="436" y="192" fill="#a3a3a3" font-family="JetBrains Mono Variable, ui-monospace, monospace" font-size="11.5">Raw chunk from LLM:</text>
-      <rect x="436" y="204" width="286" height="52" rx="8" fill="#ffffff" fill-opacity="0.07" />
-      <text x="450" y="226" fill="#fca5a5" font-family="JetBrains Mono Variable, ui-monospace, monospace" font-size="11.5">&#123;"files":[&#123;"path":"app.ts",</text>
-      <text x="450" y="245" fill="#fca5a5" font-family="JetBrains Mono Variable, ui-monospace, monospace" font-size="11.5">"code":"const a = 1</text>
-      <text x="436" y="284" fill="#a3a3a3" font-family="JetBrains Mono Variable, ui-monospace, monospace" font-size="11.5">Stack补齐: " &#125; ] &#125; → JSON.parse ✓</text>
-      <rect x="436" y="298" width="286" height="60" rx="8" fill="#10b981" fill-opacity="0.16" stroke="#34d399" stroke-opacity="0.55" />
-      <text x="450" y="324" fill="#6ee7b7" font-family="JetBrains Mono Variable, ui-monospace, monospace" font-size="12" font-weight="600">✓ Render Card Live (60fps)</text>
-      <text x="450" y="346" fill="#d1fae5" font-family="JetBrains Mono Variable, ui-monospace, monospace" font-size="11.5">Zero syntax crash mid-stream</text>
+      <text x="56" y="58" fill="#525252" font-size="15" letter-spacing="1.3">ECOSYSTEM 02 · JSON</text>
+      <text x="56" y="104" fill="#1a1a1a" font-size="28" font-weight="600">路径还没传完，页面可以先显示什么？</text>
+      <g font-family="JetBrains Mono Variable, ui-monospace, monospace" font-size="19">
+        <rect x="56" y="140" width="332" height="206" rx="12" fill="#ffffff" stroke="#d4d4d0" />
+        <text x="80" y="185" fill="#525252">收到的原文</text>
+        <text x="80" y="244" fill="#8c392b" font-size="21">&#123;"path":"src/a</text>
+        <text x="80" y="302" fill="#525252" font-size="17">继续等待后续片段</text>
+        <rect x="412" y="140" width="332" height="206" rx="12" fill="#152820" />
+        <text x="436" y="185" fill="#a7f3d0">临时预览</text>
+        <text x="436" y="244" fill="#ffffff" font-size="21">&#123;"path":"src/a<tspan fill="#6ee7b7">"&#125;</tspan></text>
+        <text x="436" y="302" fill="#a7f3d0" font-size="17">只给副本补上引号和括号</text>
+      </g>
+      <text x="56" y="401" fill="#333a37" font-size="19">预览不能直接执行。等原文收完，再解析并校验参数。</text>
     </svg>
   ) : coverTheme === 'api-compat' ? (
     <svg
@@ -612,214 +558,203 @@ const uid = `${coverTheme}-${Math.abs(
       </defs>
       <rect width="800" height="450" fill={`url(#${uid}-bg)`} />
       <rect width="800" height="450" fill={`url(#${uid}-glow)`} />
-      <text x="56" y="54" fill="#fcd34d" fill-opacity="0.85" font-family="JetBrains Mono Variable, ui-monospace, monospace" font-size="12" letter-spacing="1.6">ECOSYSTEM 03 · MODEL API REALITY</text>
-      <text x="56" y="92" fill="#ffffff" font-family="Inter Variable, system-ui, sans-serif" font-size="25" font-weight="600">OpenAI-Compatible Cracks → Responses</text>
-      <rect x="56" y="138" width="212" height="236" rx="12" fill="#ffffff" fill-opacity="0.07" stroke="#ffffff" stroke-opacity="0.2" />
-      <text x="76" y="172" fill="#fbbf24" font-family="JetBrains Mono Variable, ui-monospace, monospace" font-size="11.5" font-weight="600">SAME TYPE-C PLUG</text>
-      <text x="76" y="202" fill="#ffffff" font-family="JetBrains Mono Variable, ui-monospace, monospace" font-size="13.5" font-weight="600">POST /v1/chat</text>
-      <text x="76" y="226" fill="#ffffff" font-family="JetBrains Mono Variable, ui-monospace, monospace" font-size="13.5" font-weight="600">/completions</text>
-      <line x1="76" y1="248" x2="248" y2="248" stroke="#ffffff" stroke-opacity="0.14" />
-      <text x="76" y="276" fill="#d6d3d1" font-family="JetBrains Mono Variable, ui-monospace, monospace" font-size="11.5">baseURL = provider</text>
-      <text x="76" y="302" fill="#d6d3d1" font-family="JetBrains Mono Variable, ui-monospace, monospace" font-size="11.5">messages: [...]</text>
-      <text x="76" y="344" fill="#fca5a5" font-family="JetBrains Mono Variable, ui-monospace, monospace" font-size="11">⚠ 7 Hidden Dialects</text>
-      <path d="M268 188H326M268 238H326M268 288H326M268 338H326" stroke="#f59e0b" stroke-opacity="0.7" stroke-width="1.8" stroke-dasharray="4 3" />
-      <g font-family="JetBrains Mono Variable, ui-monospace, monospace">
-        <rect x="332" y="146" width="412" height="44" rx="8" fill="#ef4444" fill-opacity="0.12" stroke="#f87171" stroke-opacity="0.45" />
-        <text x="352" y="173" fill="#fecaca" font-size="12">1. tool_calls 分片乱序 / 缺 id 与 index</text>
-        <rect x="332" y="202" width="412" height="44" rx="8" fill="#f59e0b" fill-opacity="0.12" stroke="#fbbf24" stroke-opacity="0.45" />
-        <text x="352" y="229" fill="#fde68a" font-size="12">2. usage 缺帧 · role 交替与 tool_call_id 冲突</text>
-        <rect x="332" y="258" width="412" height="44" rx="8" fill="#a855f7" fill-opacity="0.14" stroke="#c084fc" stroke-opacity="0.45" />
-        <text x="352" y="285" fill="#e9d5ff" font-size="12">3. Thinking 加密签名丢失 → 推理直接降智</text>
-        <rect x="332" y="318" width="412" height="54" rx="8" fill="#10b981" fill-opacity="0.15" stroke="#34d399" stroke-opacity="0.6" />
-        <text x="352" y="341" fill="#6ee7b7" font-size="12" font-weight="600">→ Next: Responses API / Messages API</text>
-        <text x="352" y="360" fill="#d1fae5" font-size="11">Native items · Reasoning blocks · Built-in tools</text>
+      <text x="56" y="58" fill="#fcd34d" font-size="15" letter-spacing="1.3">ECOSYSTEM 03 · CHAT COMPLETIONS</text>
+      <text x="56" y="104" fill="#ffffff" font-size="28" font-weight="600">工具结果属于哪一次调用？</text>
+      <g font-family="JetBrains Mono Variable, ui-monospace, monospace" font-size="18">
+        <rect x="56" y="138" width="688" height="112" rx="12" fill="#10b981" fill-opacity=".1" stroke="#34d399" stroke-opacity=".6" />
+        <text x="80" y="179" fill="#6ee7b7" font-weight="600">read_file · 保留调用标识</text>
+        <text x="80" y="220" fill="#ffffff">id = "call_A"　→　tool_call_id = "call_A"</text>
+        <rect x="56" y="270" width="688" height="112" rx="12" fill="#ef4444" fill-opacity=".1" stroke="#f87171" stroke-opacity=".6" />
+        <text x="80" y="311" fill="#fca5a5" font-weight="600">read_file · 完整调用缺少 id</text>
+        <text x="80" y="352" fill="#ffffff">index = 0 只能归并本轮片段，无法据此回填原始 id。</text>
       </g>
     </svg>
   ) : coverTheme === 'bpe-cache' ? (
     <svg class="cover-svg" viewBox="0 0 800 450" preserveAspectRatio="xMidYMid slice" role="img" aria-label={alt} xmlns="http://www.w3.org/2000/svg">
       <rect width="800" height="450" fill="#0d1520" />
-      <text x="56" y="54" fill="#93c5fd" font-family="JetBrains Mono Variable, ui-monospace, monospace" font-size="12" letter-spacing="1.6">ECOSYSTEM 04 · TOKENIZER &amp; CACHE</text>
-      <text x="56" y="94" fill="#ffffff" font-family="Inter Variable, system-ui, sans-serif" font-size="26" font-weight="600">BPE Tokens &amp; Exact Prefix Cache</text>
-      <g font-family="JetBrains Mono Variable, ui-monospace, monospace" font-size="13">
+      <text x="56" y="54" fill="#93c5fd" font-family="JetBrains Mono Variable, ui-monospace, monospace" font-size="15" letter-spacing="1.6">ECOSYSTEM 04 · 输入缓存模拟</text>
+      <text x="56" y="94" fill="#ffffff" font-family="Inter Variable, system-ui, sans-serif" font-size="28" font-weight="600">紧凑 JSON 的第三轮能复用多少输入？</text>
+      <g font-family="JetBrains Mono Variable, ui-monospace, monospace" font-size="16">
         <rect x="56" y="134" width="110" height="44" rx="8" fill="#1e3a8a" stroke="#60a5fa" />
-        <text x="111" y="161" text-anchor="middle" fill="#dbeafe">System</text>
+        <text x="111" y="161" text-anchor="middle" fill="#dbeafe">固定输入</text>
         <rect x="178" y="134" width="126" height="44" rx="8" fill="#1e3a8a" stroke="#60a5fa" />
-        <text x="241" y="161" text-anchor="middle" fill="#dbeafe">Tools[12]</text>
+        <text x="241" y="161" text-anchor="middle" fill="#dbeafe">8,000</text>
         <rect x="316" y="134" width="150" height="44" rx="8" fill="#065f46" stroke="#34d399" />
-        <text x="391" y="161" text-anchor="middle" fill="#d1fae5">History[1..8]</text>
+        <text x="391" y="161" text-anchor="middle" fill="#d1fae5">前两轮 2,300</text>
         <rect x="478" y="134" width="266" height="44" rx="8" fill="#334155" stroke="#94a3b8" />
-        <text x="611" y="161" text-anchor="middle" fill="#f8fafc">New User Turn + Timestamp</text>
+        <text x="611" y="161" text-anchor="middle" fill="#f8fafc">本轮新增 1,150 个 Token</text>
       </g>
       <rect x="56" y="210" width="688" height="72" rx="10" fill="#10b981" fill-opacity="0.14" stroke="#34d399" stroke-opacity="0.6" />
-      <text x="80" y="242" fill="#6ee7b7" font-family="JetBrains Mono Variable, ui-monospace, monospace" font-size="14" font-weight="600">✓ STABLE PREFIX HIT: 92% KV REUSED (0.1x COST)</text>
-      <text x="80" y="266" fill="#d1fae5" font-family="JetBrains Mono Variable, ui-monospace, monospace" font-size="12">Put dynamic timestamp at tail · Compact JSON saves 25% tokens</text>
+      <text x="80" y="242" fill="#6ee7b7" font-family="JetBrains Mono Variable, ui-monospace, monospace" font-size="20" font-weight="600">命中比例　10,300 / 11,450 ≈ 90%</text>
+      <text x="80" y="266" fill="#d1fae5" font-family="JetBrains Mono Variable, ui-monospace, monospace" font-size="16">示例假设前两轮的输入全部命中，命中单价为普通输入的 0.1 倍。</text>
       <rect x="56" y="302" width="688" height="72" rx="10" fill="#ef4444" fill-opacity="0.12" stroke="#f87171" stroke-opacity="0.55" />
-      <text x="80" y="334" fill="#fca5a5" font-family="JetBrains Mono Variable, ui-monospace, monospace" font-size="14" font-weight="600">✕ 1 DYNAMIC TIMESTAMP AT BYTE 0 → 0% CACHE HIT</text>
-      <text x="80" y="358" fill="#fecaca" font-family="JetBrains Mono Variable, ui-monospace, monospace" font-size="12">Prefix byte mismatch invalidates every following token</text>
+      <text x="80" y="334" fill="#fca5a5" font-family="JetBrains Mono Variable, ui-monospace, monospace" font-size="19" font-weight="600">如果首个 Token 发生变化</text>
+      <text x="80" y="358" fill="#fecaca" font-family="JetBrains Mono Variable, ui-monospace, monospace" font-size="16">本例按共同前缀计算，首个编号不同，可复用的前缀长度为 0。</text>
     </svg>
   ) : coverTheme === 'constrained-json' ? (
     <svg class="cover-svg" viewBox="0 0 800 450" preserveAspectRatio="xMidYMid slice" role="img" aria-label={alt} xmlns="http://www.w3.org/2000/svg">
       <rect width="800" height="450" fill="#f7f6f2" />
-      <text x="56" y="54" fill="#737373" font-family="JetBrains Mono Variable, ui-monospace, monospace" font-size="12" letter-spacing="1.5">ECOSYSTEM 05 · CONSTRAINED DECODING</text>
-      <text x="56" y="94" fill="#1a1a1a" font-family="Lora Variable, Georgia, serif" font-size="26" font-weight="600">JSON Schema × FSM Logit Masking</text>
+      <text x="56" y="54" fill="#737373" font-family="JetBrains Mono Variable, ui-monospace, monospace" font-size="15" letter-spacing="1.5">ECOSYSTEM 05 · JSON SCHEMA</text>
+      <text x="56" y="94" fill="#1a1a1a" font-family="Lora Variable, Georgia, serif" font-size="28" font-weight="600">字段类型正确，审批结果就对了吗？</text>
       <rect x="56" y="132" width="320" height="250" rx="12" fill="#ffffff" stroke="#d4d4d0" />
-      <text x="78" y="166" fill="#0081f2" font-family="JetBrains Mono Variable, ui-monospace, monospace" font-size="12" font-weight="600">SAMPLING MASK (FSM)</text>
-      <g font-family="JetBrains Mono Variable, ui-monospace, monospace" font-size="13">
+      <text x="78" y="166" fill="#0081f2" font-family="JetBrains Mono Variable, ui-monospace, monospace" font-size="17" font-weight="600">approved 要求布尔值</text>
+      <g font-family="JetBrains Mono Variable, ui-monospace, monospace" font-size="17">
         <rect x="78" y="186" width="276" height="36" rx="7" fill="#ecfdf5" stroke="#10b981" />
-        <text x="94" y="209" fill="#065f46">true    → p = 0.72 ✓</text>
+        <text x="94" y="209" fill="#065f46">true　允许</text>
         <rect x="78" y="232" width="276" height="36" rx="7" fill="#ecfdf5" stroke="#10b981" />
-        <text x="94" y="255" fill="#065f46">false   → p = 0.28 ✓</text>
+        <text x="94" y="255" fill="#065f46">false　允许</text>
         <rect x="78" y="278" width="276" height="36" rx="7" fill="#fef2f2" stroke="#fca5a5" />
-        <text x="94" y="301" fill="#b91c1c">"yes"   → logit = -∞ ✕</text>
+        <text x="94" y="301" fill="#b91c1c">"yes"　拒绝</text>
         <rect x="78" y="324" width="276" height="36" rx="7" fill="#fef2f2" stroke="#fca5a5" />
-        <text x="94" y="347" fill="#b91c1c">好的     → logit = -∞ ✕</text>
+        <text x="94" y="347" fill="#b91c1c">"true"　拒绝</text>
       </g>
       <rect x="404" y="132" width="340" height="250" rx="12" fill="#1a1a19" />
-      <text x="428" y="166" fill="#fbbf24" font-family="JetBrains Mono Variable, ui-monospace, monospace" font-size="12" font-weight="600">FIELD ORDER MATTERS</text>
-      <text x="428" y="206" fill="#6ee7b7" font-family="JetBrains Mono Variable, ui-monospace, monospace" font-size="13">&#123;</text>
-      <text x="428" y="234" fill="#93c5fd" font-family="JetBrains Mono Variable, ui-monospace, monospace" font-size="13">  "reasoning": "先分析证据...",</text>
-      <text x="428" y="262" fill="#6ee7b7" font-family="JetBrains Mono Variable, ui-monospace, monospace" font-size="13">  "approved": true</text>
-      <text x="428" y="290" fill="#6ee7b7" font-family="JetBrains Mono Variable, ui-monospace, monospace" font-size="13">&#125;</text>
-      <text x="428" y="340" fill="#a3a3a3" font-family="JetBrains Mono Variable, ui-monospace, monospace" font-size="11.5">Put reasoning BEFORE decision</text>
-      <text x="428" y="360" fill="#a3a3a3" font-family="JetBrains Mono Variable, ui-monospace, monospace" font-size="11.5">Avoid Zod → JSON Schema traps</text>
+      <text x="428" y="166" fill="#fbbf24" font-family="JetBrains Mono Variable, ui-monospace, monospace" font-size="18" font-weight="600">检查结果</text>
+      <text x="428" y="206" fill="#6ee7b7" font-family="JetBrains Mono Variable, ui-monospace, monospace" font-size="19">&#123;</text>
+      <text x="450" y="234" fill="#93c5fd" font-family="JetBrains Mono Variable, ui-monospace, monospace" font-size="20">"approved": true</text>
+      <text x="428" y="262" fill="#6ee7b7" font-family="JetBrains Mono Variable, ui-monospace, monospace" font-size="19">&#125;</text>
+      <text x="428" y="298" fill="#6ee7b7" font-family="JetBrains Mono Variable, ui-monospace, monospace" font-size="18">字段类型符合要求</text>
+      <text x="428" y="331" fill="#cbd5e1" font-family="JetBrains Mono Variable, ui-monospace, monospace" font-size="16">审批是否正确，还要核对业务条件。</text>
+      <text x="428" y="359" fill="#cbd5e1" font-family="JetBrains Mono Variable, ui-monospace, monospace" font-size="16">调整字段顺序也无法保证判断正确。</text>
     </svg>
   ) : coverTheme === 'hybrid-search' ? (
     <svg class="cover-svg" viewBox="0 0 800 450" preserveAspectRatio="xMidYMid slice" role="img" aria-label={alt} xmlns="http://www.w3.org/2000/svg">
       <rect width="800" height="450" fill="#f1f7f5" />
-      <text x="56" y="54" fill="#047857" font-family="JetBrains Mono Variable, ui-monospace, monospace" font-size="12" letter-spacing="1.5">ECOSYSTEM 06 · HYBRID SEARCH &amp; RRF</text>
-      <text x="56" y="94" fill="#1a1a1a" font-family="Inter Variable, system-ui, sans-serif" font-size="26" font-weight="600">BM25 + HNSW Vector → RRF Fusion</text>
+      <text x="56" y="54" fill="#047857" font-family="JetBrains Mono Variable, ui-monospace, monospace" font-size="15" letter-spacing="1.5">ECOSYSTEM 06 · 混合检索示例</text>
+      <text x="56" y="94" fill="#1a1a1a" font-family="Inter Variable, system-ui, sans-serif" font-size="27" font-weight="600">搜索 ERR_4092，怎样合并文档 A 的两次排名？</text>
       <rect x="56" y="136" width="212" height="106" rx="10" fill="#ffffff" stroke="#0081f2" stroke-width="1.5" />
-      <text x="76" y="168" fill="#0081f2" font-family="JetBrains Mono Variable, ui-monospace, monospace" font-size="12" font-weight="600">LEXICAL · BM25</text>
-      <text x="76" y="196" fill="#1a1a1a" font-family="JetBrains Mono Variable, ui-monospace, monospace" font-size="13">ERR_4092 ✓</text>
-      <text x="76" y="220" fill="#525252" font-family="JetBrains Mono Variable, ui-monospace, monospace" font-size="11.5">Exact IDs &amp; Symbols</text>
+      <text x="76" y="168" fill="#0081f2" font-family="JetBrains Mono Variable, ui-monospace, monospace" font-size="17" font-weight="600">关键词检索</text>
+      <text x="76" y="196" fill="#1a1a1a" font-family="JetBrains Mono Variable, ui-monospace, monospace" font-size="17">文档 A 排第 1</text>
+      <text x="76" y="220" fill="#525252" font-family="JetBrains Mono Variable, ui-monospace, monospace" font-size="15">贡献 1 / (60 + 1)</text>
       <rect x="56" y="268" width="212" height="106" rx="10" fill="#ffffff" stroke="#10b981" stroke-width="1.5" />
-      <text x="76" y="300" fill="#047857" font-family="JetBrains Mono Variable, ui-monospace, monospace" font-size="12" font-weight="600">SEMANTIC · HNSW</text>
-      <text x="76" y="328" fill="#1a1a1a" font-family="JetBrains Mono Variable, ui-monospace, monospace" font-size="13">cosine &lt;=&gt; q ✓</text>
-      <text x="76" y="352" fill="#525252" font-family="JetBrains Mono Variable, ui-monospace, monospace" font-size="11.5">Intent &amp; Synonyms</text>
+      <text x="76" y="300" fill="#047857" font-family="JetBrains Mono Variable, ui-monospace, monospace" font-size="17" font-weight="600">向量检索</text>
+      <text x="76" y="328" fill="#1a1a1a" font-family="JetBrains Mono Variable, ui-monospace, monospace" font-size="17">文档 A 排第 3</text>
+      <text x="76" y="352" fill="#525252" font-family="JetBrains Mono Variable, ui-monospace, monospace" font-size="15">贡献 1 / (60 + 3)</text>
       <path d="M268 189 C 330 189, 330 255, 386 255" fill="none" stroke="#0081f2" stroke-width="2" />
       <path d="M268 321 C 330 321, 330 255, 386 255" fill="none" stroke="#10b981" stroke-width="2" />
       <rect x="392" y="176" width="352" height="158" rx="12" fill="#1a1a19" />
-      <text x="418" y="212" fill="#34d399" font-family="JetBrains Mono Variable, ui-monospace, monospace" font-size="12" font-weight="600">RRF FUSION · 1 / (60 + rank)</text>
-      <text x="418" y="246" fill="#ffffff" font-family="JetBrains Mono Variable, ui-monospace, monospace" font-size="15" font-weight="600">#1 Top Verified Chunk</text>
-      <text x="418" y="278" fill="#93c5fd" font-family="JetBrains Mono Variable, ui-monospace, monospace" font-size="12">+ pgvector iterative_scan</text>
-      <text x="418" y="304" fill="#d4d4d4" font-family="JetBrains Mono Variable, ui-monospace, monospace" font-size="12">+ halfvec 50% RAM cut</text>
+      <text x="418" y="212" fill="#34d399" font-family="JetBrains Mono Variable, ui-monospace, monospace" font-size="17" font-weight="600">RRF · 两项相加</text>
+      <text x="418" y="246" fill="#ffffff" font-family="JetBrains Mono Variable, ui-monospace, monospace" font-size="20" font-weight="600">1/61 + 1/63 ≈ 0.0323</text>
+      <text x="418" y="278" fill="#93c5fd" font-family="JetBrains Mono Variable, ui-monospace, monospace" font-size="16">按得分从高到低排列</text>
+      <text x="418" y="304" fill="#d4d4d4" font-family="JetBrains Mono Variable, ui-monospace, monospace" font-size="16">缺席的列表贡献为 0</text>
     </svg>
   ) : coverTheme === 'mcp-cli' ? (
     <svg class="cover-svg" viewBox="0 0 800 450" preserveAspectRatio="xMidYMid slice" role="img" aria-label={alt} xmlns="http://www.w3.org/2000/svg">
       <rect width="800" height="450" fill="#13161f" />
-      <text x="56" y="54" fill="#6ee7b7" font-family="JetBrains Mono Variable, ui-monospace, monospace" font-size="12" letter-spacing="1.6">ECOSYSTEM 07 · MCP VS CLI</text>
-      <text x="56" y="94" fill="#ffffff" font-family="Inter Variable, system-ui, sans-serif" font-size="26" font-weight="600">MCP Internals &amp; When CLI Wins</text>
+      <text x="56" y="54" fill="#6ee7b7" font-family="JetBrains Mono Variable, ui-monospace, monospace" font-size="15" letter-spacing="1.6">ECOSYSTEM 07 · 工具说明用量模拟</text>
+      <text x="56" y="94" fill="#ffffff" font-family="Inter Variable, system-ui, sans-serif" font-size="27" font-weight="600">一次提供 120 个工具，需要多少 Token？</text>
       <rect x="56" y="136" width="328" height="244" rx="12" fill="#ffffff" fill-opacity="0.06" stroke="#34d399" stroke-opacity="0.55" />
-      <text x="80" y="170" fill="#6ee7b7" font-family="JetBrains Mono Variable, ui-monospace, monospace" font-size="12" font-weight="600">MCP · JSON-RPC 2.0</text>
-      <text x="80" y="204" fill="#f8fafc" font-family="JetBrains Mono Variable, ui-monospace, monospace" font-size="12.5">stdio · Streamable HTTP</text>
-      <text x="80" y="236" fill="#fca5a5" font-family="JetBrains Mono Variable, ui-monospace, monospace" font-size="12">⚠ console.log() kills stdout</text>
-      <text x="80" y="268" fill="#fde68a" font-family="JetBrains Mono Variable, ui-monospace, monospace" font-size="12">⚠ 120 tools = 30K token tax</text>
-      <text x="80" y="346" fill="#94a3b8" font-family="JetBrains Mono Variable, ui-monospace, monospace" font-size="11.5">Best for: OAuth SaaS &amp; GUI hosts</text>
+      <text x="80" y="170" fill="#6ee7b7" font-family="JetBrains Mono Variable, ui-monospace, monospace" font-size="18" font-weight="600">MCP · 加载全部定义</text>
+      <text x="80" y="204" fill="#f8fafc" font-family="JetBrains Mono Variable, ui-monospace, monospace" font-size="16">每份定义假设占 220 个 Token</text>
+      <text x="80" y="252" fill="#fca5a5" font-family="JetBrains Mono Variable, ui-monospace, monospace" font-size="21">120 × 220</text>
+      <text x="80" y="288" fill="#fde68a" font-family="JetBrains Mono Variable, ui-monospace, monospace" font-size="21">= 26,400 个 Token</text>
+      <text x="80" y="346" fill="#94a3b8" font-family="JetBrains Mono Variable, ui-monospace, monospace" font-size="16">只计发给模型的工具定义</text>
       <rect x="416" y="136" width="328" height="244" rx="12" fill="#ffffff" fill-opacity="0.06" stroke="#60a5fa" stroke-opacity="0.55" />
-      <text x="440" y="170" fill="#93c5fd" font-family="JetBrains Mono Variable, ui-monospace, monospace" font-size="12" font-weight="600">PLAIN CLI + --help</text>
-      <text x="440" y="204" fill="#f8fafc" font-family="JetBrains Mono Variable, ui-monospace, monospace" font-size="12.5">$ gh pr view 42 --json body</text>
-      <text x="440" y="236" fill="#6ee7b7" font-family="JetBrains Mono Variable, ui-monospace, monospace" font-size="12">✓ 0 upfront schema bloat</text>
-      <text x="440" y="268" fill="#6ee7b7" font-family="JetBrains Mono Variable, ui-monospace, monospace" font-size="12">✓ Composable via unix pipes</text>
-      <text x="440" y="346" fill="#94a3b8" font-family="JetBrains Mono Variable, ui-monospace, monospace" font-size="11.5">Best for: Coding Agents w/ Shell</text>
+      <text x="440" y="170" fill="#93c5fd" font-family="JetBrains Mono Variable, ui-monospace, monospace" font-size="18" font-weight="600">CLI · 按需查看帮助</text>
+      <text x="440" y="204" fill="#f8fafc" font-family="JetBrains Mono Variable, ui-monospace, monospace" font-size="18">$ gh pr view --help</text>
+      <text x="440" y="252" fill="#6ee7b7" font-family="JetBrains Mono Variable, ui-monospace, monospace" font-size="17">先提供命令说明</text>
+      <text x="440" y="288" fill="#6ee7b7" font-family="JetBrains Mono Variable, ui-monospace, monospace" font-size="17">再按需读取参数和示例</text>
+      <text x="440" y="346" fill="#94a3b8" font-family="JetBrains Mono Variable, ui-monospace, monospace" font-size="16">帮助文本也占用输入空间</text>
     </svg>
   ) : coverTheme === 'protocol-layers' ? (
     <svg class="cover-svg" viewBox="0 0 800 450" preserveAspectRatio="xMidYMid slice" role="img" aria-label={alt} xmlns="http://www.w3.org/2000/svg">
       <rect width="800" height="450" fill="#f8f7f3" />
-      <text x="56" y="54" fill="#64748b" font-family="JetBrains Mono Variable, ui-monospace, monospace" font-size="12" letter-spacing="1.5">ECOSYSTEM 08 · 4-LAYER PROTOCOL STACK</text>
-      <text x="56" y="94" fill="#1a1a1a" font-family="Lora Variable, Georgia, serif" font-size="25" font-weight="600">Why MCP, AG-UI, A2A &amp; ACP Stay Separate</text>
+      <text x="56" y="54" fill="#64748b" font-family="JetBrains Mono Variable, ui-monospace, monospace" font-size="15" letter-spacing="1.5">ECOSYSTEM 08 · 通信协议</text>
+      <text x="56" y="94" fill="#1a1a1a" font-family="Lora Variable, Georgia, serif" font-size="28" font-weight="600">检查 pay.ts 时，谁在和谁通信？</text>
       <g font-family="JetBrains Mono Variable, ui-monospace, monospace">
         <rect x="56" y="132" width="330" height="114" rx="11" fill="#eff6ff" stroke="#3b82f6" />
-        <text x="78" y="164" fill="#1d4ed8" font-size="14" font-weight="600">AG-UI</text>
-        <text x="78" y="190" fill="#1e3a8a" font-size="12">Agent ◄──► Frontend UI</text>
-        <text x="78" y="216" fill="#525252" font-size="11">Stream tokens · state · HITL</text>
+        <text x="78" y="164" fill="#1d4ed8" font-size="19" font-weight="600">AG-UI</text>
+        <text x="78" y="190" fill="#1e3a8a" font-size="17">前端 ↔ Agent</text>
+        <text x="78" y="216" fill="#525252" font-size="16">显示进度，收集审批结果</text>
         <rect x="414" y="132" width="330" height="114" rx="11" fill="#f5f3ff" stroke="#8b5cf6" />
-        <text x="436" y="164" fill="#6d28d9" font-size="14" font-weight="600">ACP</text>
-        <text x="436" y="190" fill="#4c1d95" font-size="12">IDE / Editor ◄──► Coding Agent</text>
-        <text x="436" y="216" fill="#525252" font-size="11">Workspace · diff · terminal</text>
+        <text x="436" y="164" fill="#6d28d9" font-size="19" font-weight="600">ACP</text>
+        <text x="436" y="190" fill="#4c1d95" font-size="17">编辑器 ↔ 编程 Agent</text>
+        <text x="436" y="216" fill="#525252" font-size="16">建立会话，提交修改请求</text>
         <rect x="56" y="268" width="330" height="114" rx="11" fill="#ecfdf5" stroke="#10b981" />
-        <text x="78" y="300" fill="#047857" font-size="14" font-weight="600">MCP</text>
-        <text x="78" y="326" fill="#064e3b" font-size="12">Agent ◄──► Tools &amp; Data</text>
-        <text x="78" y="352" fill="#525252" font-size="11">Typed JSON-RPC tool server</text>
+        <text x="78" y="300" fill="#047857" font-size="19" font-weight="600">MCP</text>
+        <text x="78" y="326" fill="#064e3b" font-size="17">工具客户端 ↔ 工具服务</text>
+        <text x="78" y="352" fill="#525252" font-size="16">查询工具列表，读取文件</text>
         <rect x="414" y="268" width="330" height="114" rx="11" fill="#fffbeb" stroke="#f59e0b" />
-        <text x="436" y="300" fill="#b45309" font-size="14" font-weight="600">A2A</text>
-        <text x="436" y="326" fill="#78350f" font-size="12">Agent ◄──► External Agent</text>
-        <text x="436" y="352" fill="#525252" font-size="11">Agent Card · async task handoff</text>
+        <text x="436" y="300" fill="#b45309" font-size="19" font-weight="600">A2A</text>
+        <text x="436" y="326" fill="#78350f" font-size="17">请求方 Agent ↔ 审查 Agent</text>
+        <text x="436" y="352" fill="#525252" font-size="16">提交审查任务，接收结果</text>
       </g>
     </svg>
   ) : coverTheme === 'cdp-axtree' ? (
     <svg class="cover-svg" viewBox="0 0 800 450" preserveAspectRatio="xMidYMid slice" role="img" aria-label={alt} xmlns="http://www.w3.org/2000/svg">
       <rect width="800" height="450" fill="#eef4fb" />
-      <text x="56" y="54" fill="#1d4ed8" font-family="JetBrains Mono Variable, ui-monospace, monospace" font-size="12" letter-spacing="1.5">ECOSYSTEM 09 · BROWSER &amp; GUI AGENT</text>
-      <text x="56" y="94" fill="#0f172a" font-family="Inter Variable, system-ui, sans-serif" font-size="25" font-weight="600">CDP + Accessibility Tree vs Pixels</text>
+      <text x="56" y="54" fill="#1d4ed8" font-family="JetBrains Mono Variable, ui-monospace, monospace" font-size="15" letter-spacing="1.5">ECOSYSTEM 09 · CDP</text>
+      <text x="56" y="94" fill="#0f172a" font-family="Inter Variable, system-ui, sans-serif" font-size="27" font-weight="600">按钮下移后，怎样确认提交的是订单 42？</text>
       <rect x="56" y="132" width="330" height="252" rx="12" fill="#1a1a19" />
-      <text x="78" y="166" fill="#6ee7b7" font-family="JetBrains Mono Variable, ui-monospace, monospace" font-size="12" font-weight="600">AXTREE SNAPSHOT (8 LINES)</text>
-      <text x="78" y="200" fill="#e5e7eb" font-family="JetBrains Mono Variable, ui-monospace, monospace" font-size="12">[e11] heading "结算确认"</text>
-      <text x="78" y="228" fill="#93c5fd" font-family="JetBrains Mono Variable, ui-monospace, monospace" font-size="12">[e12] textbox "收件邮箱"</text>
-      <text x="78" y="256" fill="#6ee7b7" font-family="JetBrains Mono Variable, ui-monospace, monospace" font-size="12">[e14] button "提交订单" ◀</text>
-      <text x="78" y="302" fill="#a3a3a3" font-family="JetBrains Mono Variable, ui-monospace, monospace" font-size="11.5">98% smaller than raw HTML DOM</text>
-      <text x="78" y="326" fill="#a3a3a3" font-family="JetBrains Mono Variable, ui-monospace, monospace" font-size="11.5">Immune to window resize drift</text>
+      <text x="78" y="166" fill="#6ee7b7" font-family="JetBrains Mono Variable, ui-monospace, monospace" font-size="18" font-weight="600">无障碍树节选</text>
+      <text x="78" y="200" fill="#e5e7eb" font-family="JetBrains Mono Variable, ui-monospace, monospace" font-size="16">StaticText "订单 #42"</text>
+      <text x="78" y="228" fill="#93c5fd" font-family="JetBrains Mono Variable, ui-monospace, monospace" font-size="16">[e14] button "提交订单"</text>
+      <text x="78" y="256" fill="#6ee7b7" font-family="JetBrains Mono Variable, ui-monospace, monospace" font-size="16">StaticText "待提交"</text>
+      <text x="78" y="302" fill="#a3a3a3" font-family="JetBrains Mono Variable, ui-monospace, monospace" font-size="16">e14 是本次快照中的标识</text>
+      <text x="78" y="333" fill="#a3a3a3" font-family="JetBrains Mono Variable, ui-monospace, monospace" font-size="16">页面变化后要重新核对目标</text>
       <rect x="414" y="132" width="330" height="252" rx="12" fill="#ffffff" stroke="#cbd5e1" />
-      <text x="436" y="166" fill="#b45309" font-family="JetBrains Mono Variable, ui-monospace, monospace" font-size="12" font-weight="600">WHEN VISION FALLBACK WINS</text>
+      <text x="436" y="166" fill="#b45309" font-family="JetBrains Mono Variable, ui-monospace, monospace" font-size="18" font-weight="600">提交前后检查</text>
       <rect x="436" y="190" width="286" height="44" rx="8" fill="#fffbeb" stroke="#fcd34d" />
-      <text x="454" y="217" fill="#78350f" font-family="JetBrains Mono Variable, ui-monospace, monospace" font-size="12">Canvas / WebGL / Figma Maps</text>
+      <text x="454" y="217" fill="#78350f" font-family="JetBrains Mono Variable, ui-monospace, monospace" font-size="17">限定在订单 42 的区域</text>
       <rect x="436" y="248" width="286" height="44" rx="8" fill="#fffbeb" stroke="#fcd34d" />
-      <text x="454" y="275" fill="#78350f" font-family="JetBrains Mono Variable, ui-monospace, monospace" font-size="12">Scanned PDFs &amp; Visual QA</text>
+      <text x="454" y="275" fill="#78350f" font-family="JetBrains Mono Variable, ui-monospace, monospace" font-size="17">核对唯一的「提交订单」按钮</text>
       <rect x="436" y="310" width="286" height="48" rx="8" fill="#ecfdf5" stroke="#86efac" />
-      <text x="454" y="339" fill="#065f46" font-family="JetBrains Mono Variable, ui-monospace, monospace" font-size="12" font-weight="600">Hybrid: AXTree First + VLM</text>
+      <text x="454" y="339" fill="#065f46" font-family="JetBrains Mono Variable, ui-monospace, monospace" font-size="18" font-weight="600">待提交　→　已提交</text>
     </svg>
   ) : coverTheme === 'pty-sandbox' ? (
     <svg class="cover-svg" viewBox="0 0 800 450" preserveAspectRatio="xMidYMid slice" role="img" aria-label={alt} xmlns="http://www.w3.org/2000/svg">
       <rect width="800" height="450" fill="#141413" />
-      <text x="56" y="54" fill="#fb923c" font-family="JetBrains Mono Variable, ui-monospace, monospace" font-size="12" letter-spacing="1.6">ECOSYSTEM 10 · OS EXECUTION BASE</text>
-      <text x="56" y="94" fill="#ffffff" font-family="Inter Variable, system-ui, sans-serif" font-size="26" font-weight="600">PTY + PGID + MicroVM Sandbox</text>
+      <text x="56" y="54" fill="#fb923c" font-family="JetBrains Mono Variable, ui-monospace, monospace" font-size="15" letter-spacing="1.6">ECOSYSTEM 10 · 进程管理</text>
+      <text x="56" y="94" fill="#ffffff" font-family="Inter Variable, system-ui, sans-serif" font-size="27" font-weight="600">向进程组发送信号后，子进程退出了吗？</text>
       <g font-family="JetBrains Mono Variable, ui-monospace, monospace">
         <rect x="56" y="138" width="212" height="236" rx="11" fill="#ffffff" fill-opacity="0.06" stroke="#fb923c" stroke-opacity="0.55" />
-        <text x="76" y="172" fill="#fdba74" font-size="12" font-weight="600">01 · PTY</text>
-        <text x="76" y="206" fill="#f8fafc" font-size="13">Line-Buffered</text>
-        <text x="76" y="238" fill="#a3a3a3" font-size="11.5">Fixes 4KB glibc</text>
-        <text x="76" y="258" fill="#a3a3a3" font-size="11.5">pipe hang + strip</text>
-        <text x="76" y="278" fill="#a3a3a3" font-size="11.5">ANSI / \r noise</text>
+        <text x="76" y="172" fill="#fdba74" font-size="17" font-weight="600">01 · PTY</text>
+        <text x="76" y="206" fill="#f8fafc" font-size="18">提供终端环境</text>
+        <text x="76" y="248" fill="#a3a3a3" font-size="16">程序可能改变</text>
+        <text x="76" y="275" fill="#a3a3a3" font-size="16">输出缓冲方式</text>
+        <text x="76" y="318" fill="#a3a3a3" font-size="16">仍需读取输出</text>
         <rect x="294" y="138" width="212" height="236" rx="11" fill="#ffffff" fill-opacity="0.06" stroke="#38bdf8" stroke-opacity="0.55" />
-        <text x="314" y="172" fill="#7dd3fc" font-size="12" font-weight="600">02 · PGID</text>
-        <text x="314" y="206" fill="#f8fafc" font-size="13">kill(-pgid)</text>
-        <text x="314" y="238" fill="#a3a3a3" font-size="11.5">Reaps entire</text>
-        <text x="314" y="258" fill="#a3a3a3" font-size="11.5">grandchild tree</text>
-        <text x="314" y="278" fill="#a3a3a3" font-size="11.5">Zero orphan ports</text>
+        <text x="314" y="172" fill="#7dd3fc" font-size="17" font-weight="600">02 · kill</text>
+        <text x="314" y="206" fill="#f8fafc" font-size="18">向进程组发信号</text>
+        <text x="314" y="248" fill="#a3a3a3" font-size="14">kill(-100, SIGTERM)</text>
+        <text x="314" y="275" fill="#a3a3a3" font-size="16">只针对组内进程</text>
+        <text x="314" y="318" fill="#a3a3a3" font-size="16">发出后仍可能在运行</text>
         <rect x="532" y="138" width="212" height="236" rx="11" fill="#ffffff" fill-opacity="0.06" stroke="#34d399" stroke-opacity="0.55" />
-        <text x="552" y="172" fill="#6ee7b7" font-size="12" font-weight="600">03 · MICROVM</text>
-        <text x="552" y="206" fill="#f8fafc" font-size="13">Own Kernel</text>
-        <text x="552" y="238" fill="#a3a3a3" font-size="11.5">Docker shares</text>
-        <text x="552" y="258" fill="#a3a3a3" font-size="11.5">host Linux kernel;</text>
-        <text x="552" y="278" fill="#a3a3a3" font-size="11.5">KVM isolates it</text>
+        <text x="552" y="172" fill="#6ee7b7" font-size="17" font-weight="600">03 · waitpid</text>
+        <text x="552" y="206" fill="#f8fafc" font-size="18">父进程等待子进程</text>
+        <text x="552" y="248" fill="#a3a3a3" font-size="16">读取退出状态</text>
+        <text x="552" y="275" fill="#a3a3a3" font-size="16">回收已退出的子进程</text>
+        <text x="552" y="318" fill="#a3a3a3" font-size="16">另查端口占用情况</text>
       </g>
     </svg>
   ) : coverTheme === 'webhook-im' ? (
     <svg class="cover-svg" viewBox="0 0 800 450" preserveAspectRatio="xMidYMid slice" role="img" aria-label={alt} xmlns="http://www.w3.org/2000/svg">
       <rect width="800" height="450" fill="#faf6f0" />
-      <text x="56" y="54" fill="#9a3412" font-family="JetBrains Mono Variable, ui-monospace, monospace" font-size="12" letter-spacing="1.5">ECOSYSTEM 11 · IM &amp; WEBHOOKS</text>
-      <text x="56" y="94" fill="#1a1a1a" font-family="Lora Variable, Georgia, serif" font-size="25" font-weight="600">The 3-Second ACK &amp; Idempotency Rule</text>
-      <rect x="56" y="136" width="688" height="104" rx="12" fill="#ffffff" stroke="#10b981" stroke-width="1.5" />
-      <text x="80" y="170" fill="#047857" font-family="JetBrains Mono Variable, ui-monospace, monospace" font-size="12.5" font-weight="600">✓ FAST PATH (15ms): HMAC Verify → Dedupe event_id → Enqueue → 200 OK</text>
-      <text x="80" y="206" fill="#525252" font-family="JetBrains Mono Variable, ui-monospace, monospace" font-size="12">Worker runs 20s async → Throttled PATCH updates IM card every 800ms</text>
-      <rect x="56" y="264" width="688" height="114" rx="12" fill="#fef2f2" stroke="#fca5a5" />
-      <text x="80" y="298" fill="#b91c1c" font-family="JetBrains Mono Variable, ui-monospace, monospace" font-size="12.5" font-weight="600">✕ SYNC WAIT TRAP: Hold HTTP 15s → Platform Timeout @ 3s</text>
-      <text x="80" y="334" fill="#7f1d1d" font-family="JetBrains Mono Variable, ui-monospace, monospace" font-size="12">Retry #1 (3s) + Retry #2 (6s) + Retry #3 (9s) = 3x Duplicate Tool Runs!</text>
+      <text x="56" y="58" fill="#9a3412" font-size="15" letter-spacing="1.3">ECOSYSTEM 11 · WEBHOOK</text>
+      <text x="56" y="102" fill="#1a1a1a" font-size="27" font-weight="600">同一事件再次送达，怎样避免重复创建工单？</text>
+      <rect x="56" y="135" width="688" height="129" rx="12" fill="#fff" stroke="#d1c7b9" />
+      <text x="82" y="173" fill="#754322" font-size="17" font-weight="600">确认响应丢失时的重试间隔示例</text>
+      <text x="82" y="211" fill="#1a1a1a" font-size="19">Slack　近乎立即、约 1 分钟、约 5 分钟</text>
+      <text x="82" y="242" fill="#1a1a1a" font-size="19">飞书　 15 秒、5 分钟、1 小时、6 小时</text>
+      <rect x="56" y="284" width="688" height="108" rx="12" fill="#e6f5ee" stroke="#86bca6" />
+      <text x="82" y="326" fill="#065f46" font-size="19" font-weight="600">接收端用事件唯一键防止重复入队</text>
+      <text x="82" y="364" fill="#17463c" font-size="18">后台重试时，用同一操作键 case:88:create 找回已有工单。</text>
     </svg>
   ) : coverTheme === 'ai-gateway-ops' ? (
     <svg class="cover-svg" viewBox="0 0 800 450" preserveAspectRatio="xMidYMid slice" role="img" aria-label={alt} xmlns="http://www.w3.org/2000/svg">
       <rect width="800" height="450" fill="#0f172a" />
-      <text x="56" y="54" fill="#38bdf8" font-family="JetBrains Mono Variable, ui-monospace, monospace" font-size="12" letter-spacing="1.6">ECOSYSTEM 12 · LAST-MILE OPS</text>
-      <text x="56" y="94" fill="#ffffff" font-family="Inter Variable, system-ui, sans-serif" font-size="25" font-weight="600">TPM Limits, Split Timeouts &amp; OTel GenAI</text>
+      <text x="56" y="54" fill="#38bdf8" font-family="JetBrains Mono Variable, ui-monospace, monospace" font-size="15" letter-spacing="1.6">ECOSYSTEM 12 · 网关超时配置示例</text>
+      <text x="56" y="94" fill="#ffffff" font-family="Inter Variable, system-ui, sans-serif" font-size="27" font-weight="600">收到第一段文字后，下一段可以等多久？</text>
       <g font-family="JetBrains Mono Variable, ui-monospace, monospace">
         <rect x="56" y="138" width="688" height="72" rx="10" fill="#ffffff" fill-opacity="0.07" stroke="#38bdf8" stroke-opacity="0.5" />
-        <text x="80" y="168" fill="#7dd3fc" font-size="13" font-weight="600">01 · TWO-PHASE TPM BUCKET</text>
-        <text x="80" y="193" fill="#cbd5e1" font-size="12">Reserve(est_tokens) → Stream → Settle(actual - est)</text>
+        <text x="80" y="168" fill="#7dd3fc" font-size="18" font-weight="600">01　首次输出 · 30 秒</text>
+        <text x="80" y="193" fill="#cbd5e1" font-size="16">从请求开始计时，等待第一段文字。</text>
         <rect x="56" y="226" width="688" height="72" rx="10" fill="#ffffff" fill-opacity="0.07" stroke="#34d399" stroke-opacity="0.5" />
-        <text x="80" y="256" fill="#6ee7b7" font-size="13" font-weight="600">02 · SPLIT TIMEOUTS</text>
-        <text x="80" y="281" fill="#cbd5e1" font-size="12">TTFT Timeout (30s) + Inter-Token Timeout (8s) ≠ Total 30s</text>
+        <text x="80" y="256" fill="#6ee7b7" font-size="18" font-weight="600">02　输出间隔 · 8 秒</text>
+        <text x="80" y="281" fill="#cbd5e1" font-size="16">每次收到新文字就重新计时，心跳消息不重置这个计时器。</text>
         <rect x="56" y="314" width="688" height="72" rx="10" fill="#ffffff" fill-opacity="0.07" stroke="#a78bfa" stroke-opacity="0.5" />
-        <text x="80" y="344" fill="#c4b5fd" font-size="13" font-weight="600">03 · OTEL GENAI SPANS</text>
-        <text x="80" y="369" fill="#cbd5e1" font-size="12">gen_ai.usage · ttft_ms · nested tool spans · PII scrubbed</text>
+        <text x="80" y="344" fill="#c4b5fd" font-size="18" font-weight="600">03　总时长 · 90 秒</text>
+        <text x="80" y="369" fill="#cbd5e1" font-size="16">从请求开始累计，即使持续收到文字也有总时长限制。</text>
       </g>
     </svg>
   ) : coverTheme === 'eval-pyramid' ? (
@@ -831,166 +766,155 @@ const uid = `${coverTheme}-${Math.abs(
         </linearGradient>
       </defs>
       <rect width="800" height="450" fill={`url(#${uid}-bg)`} />
-      <text x="56" y="54" fill="#93c5fd" font-family="JetBrains Mono Variable, ui-monospace, monospace" font-size="12" letter-spacing="1.6">AGENT EVAL 01 · RELIABILITY MATH</text>
-      <text x="56" y="94" fill="#ffffff" font-family="Inter Variable, system-ui, sans-serif" font-size="25" font-weight="600">Pass@k vs Pass^k &amp; The Eval Pyramid</text>
+      <text x="56" y="54" fill="#93c5fd" font-family="JetBrains Mono Variable, ui-monospace, monospace" font-size="15" letter-spacing="1.6">AGENT EVAL 01 · 理论概率</text>
+      <text x="56" y="94" fill="#ffffff" font-family="Inter Variable, system-ui, sans-serif" font-size="26" font-weight="600">假设同一题独立运行 5 次，每次成功率都是 80%</text>
       <g font-family="JetBrains Mono Variable, ui-monospace, monospace">
         <rect x="56" y="136" width="328" height="240" rx="12" fill="#ffffff" fill-opacity="0.06" stroke="#34d399" stroke-opacity="0.5" />
-        <text x="78" y="170" fill="#6ee7b7" font-size="13" font-weight="600">Pass@5 (p = 0.8)</text>
+        <text x="78" y="170" fill="#6ee7b7" font-size="18" font-weight="600">Pass@5 · 至少成功一次</text>
         <text x="78" y="226" fill="#ffffff" font-size="44" font-weight="700">99.97%</text>
-        <text x="78" y="264" fill="#cbd5e1" font-size="12">1 - (1 - p)^k</text>
-        <text x="78" y="294" fill="#94a3b8" font-size="11.5">At least 1 win in 5 tries</text>
-        <text x="78" y="318" fill="#6ee7b7" font-size="11.5">Good for: Code drafts / Brainstorm</text>
+        <text x="78" y="264" fill="#cbd5e1" font-size="20">1 − (1 − 0.8)⁵</text>
+        <text x="78" y="306" fill="#94a3b8" font-size="16">只要有一次成功就满足条件</text>
+        <text x="78" y="335" fill="#6ee7b7" font-size="16">例如从多份草稿中挑选一份</text>
 
         <rect x="416" y="136" width="328" height="240" rx="12" fill="#ffffff" fill-opacity="0.06" stroke="#f87171" stroke-opacity="0.55" />
-        <text x="438" y="170" fill="#fca5a5" font-size="13" font-weight="600">Pass^5 (p = 0.8)</text>
+        <text x="438" y="170" fill="#fca5a5" font-size="18" font-weight="600">Pass^5 · 五次全部成功</text>
         <text x="438" y="226" fill="#ffffff" font-size="44" font-weight="700">32.77%</text>
-        <text x="438" y="264" fill="#cbd5e1" font-size="12">p^k (All 5 must pass)</text>
-        <text x="438" y="294" fill="#94a3b8" font-size="11.5">Zero failures across 5 runs</text>
-        <text x="438" y="318" fill="#fca5a5" font-size="11.5">Required for: Refunds / Production Ops</text>
+        <text x="438" y="264" fill="#cbd5e1" font-size="20">0.8⁵</text>
+        <text x="438" y="306" fill="#94a3b8" font-size="16">任何一次失败都不满足条件</text>
+        <text x="438" y="335" fill="#fca5a5" font-size="16">例如检查重复运行的稳定性</text>
       </g>
     </svg>
   ) : coverTheme === 'eval-dataset' ? (
     <svg class="cover-svg" viewBox="0 0 800 450" preserveAspectRatio="xMidYMid slice" role="img" aria-label={alt} xmlns="http://www.w3.org/2000/svg">
       <rect width="800" height="450" fill="#f7f5ef" />
-      <text x="56" y="54" fill="#047857" font-family="JetBrains Mono Variable, ui-monospace, monospace" font-size="12" letter-spacing="1.6">AGENT EVAL 02 · GOLDEN DATASET</text>
-      <text x="56" y="94" fill="#1a1a1a" font-family="Lora Variable, Georgia, serif" font-size="25" font-weight="600">From Production Bad Cases to Holdout Sets</text>
+      <text x="56" y="54" fill="#047857" font-family="JetBrains Mono Variable, ui-monospace, monospace" font-size="15" letter-spacing="1.6">AGENT EVAL 02 · 评测数据</text>
+      <text x="56" y="94" fill="#1a1a1a" font-family="Lora Variable, Georgia, serif" font-size="28" font-weight="600">一次退款投诉怎样变成可重复的测试？</text>
       <g font-family="JetBrains Mono Variable, ui-monospace, monospace">
         <rect x="56" y="146" width="156" height="196" rx="12" fill="#ffffff" stroke="#d6d3d1" />
-        <text x="74" y="180" fill="#dc2626" font-size="11.5" font-weight="600">01 · PROD LOG</text>
-        <text x="74" y="214" fill="#1a1a1a" font-size="12.5" font-weight="600">Thumbs Down</text>
-        <text x="74" y="246" fill="#525252" font-size="11">Real failure</text>
-        <text x="74" y="268" fill="#525252" font-size="11">trace + tools</text>
+        <text x="74" y="180" fill="#dc2626" font-size="17" font-weight="600">01 · 反馈</text>
+        <text x="74" y="214" fill="#1a1a1a" font-size="19" font-weight="600">用户点踩</text>
+        <text x="74" y="246" fill="#525252" font-size="16">标为待核实</text>
+        <text x="74" y="277" fill="#525252" font-size="16">保留操作记录</text>
 
         <rect x="234" y="146" width="156" height="196" rx="12" fill="#ffffff" stroke="#d6d3d1" />
-        <text x="252" y="180" fill="#0369a1" font-size="11.5" font-weight="600">02 · SANITIZE</text>
-        <text x="252" y="214" fill="#1a1a1a" font-size="12.5" font-weight="600">Mask &amp; Freeze</text>
-        <text x="252" y="246" fill="#525252" font-size="11">Strip PII</text>
-        <text x="252" y="268" fill="#525252" font-size="11">Pin tool mock</text>
+        <text x="252" y="180" fill="#0369a1" font-size="17" font-weight="600">02 · 复核</text>
+        <text x="252" y="214" fill="#1a1a1a" font-size="19" font-weight="600">人工确认</text>
+        <text x="252" y="246" fill="#525252" font-size="16">签收已满 9 天</text>
+        <text x="252" y="277" fill="#525252" font-size="16">却发起退款</text>
 
         <rect x="412" y="146" width="156" height="196" rx="12" fill="#ffffff" stroke="#d6d3d1" />
-        <text x="430" y="180" fill="#7c3aed" font-size="11.5" font-weight="600">03 · ASSERT</text>
-        <text x="430" y="214" fill="#1a1a1a" font-size="12.5" font-weight="600">Min Contract</text>
-        <text x="430" y="246" fill="#525252" font-size="11">Code checks</text>
-        <text x="430" y="268" fill="#525252" font-size="11">+ 3 rubrics</text>
+        <text x="430" y="180" fill="#7c3aed" font-size="17" font-weight="600">03 · 复现</text>
+        <text x="430" y="214" fill="#1a1a1a" font-size="18" font-weight="600">脱敏后重放</text>
+        <text x="430" y="246" fill="#525252" font-size="16">固定检查时间</text>
+        <text x="430" y="277" fill="#525252" font-size="16">模拟订单查询</text>
 
         <rect x="590" y="146" width="154" height="196" rx="12" fill="#064e3b" />
-        <text x="608" y="180" fill="#6ee7b7" font-size="11.5" font-weight="600">04 · SPLIT</text>
-        <text x="608" y="214" fill="#ffffff" font-size="12.5" font-weight="600">Dev / Holdout</text>
-        <text x="608" y="246" fill="#a7f3d0" font-size="11">Never leak</text>
-        <text x="608" y="268" fill="#a7f3d0" font-size="11">into prompts</text>
+        <text x="608" y="180" fill="#6ee7b7" font-size="17" font-weight="600">04 · 分组</text>
+        <text x="608" y="214" fill="#ffffff" font-size="18" font-weight="600">按来源划分</text>
+        <text x="608" y="246" fill="#a7f3d0" font-size="16">同一事件改写</text>
+        <text x="608" y="277" fill="#a7f3d0" font-size="16">留在同一组</text>
       </g>
+      <text x="56" y="392" fill="#37473d" font-size="18">同源样本放进同一集合，避免开发集和留出集出现同一道题的不同写法。</text>
     </svg>
   ) : coverTheme === 'eval-judge' ? (
     <svg class="cover-svg" viewBox="0 0 800 450" preserveAspectRatio="xMidYMid slice" role="img" aria-label={alt} xmlns="http://www.w3.org/2000/svg">
       <rect width="800" height="450" fill="#18181b" />
-      <text x="56" y="54" fill="#fbbf24" font-family="JetBrains Mono Variable, ui-monospace, monospace" font-size="12" letter-spacing="1.6">AGENT EVAL 03 · GRADERS &amp; BIAS</text>
-      <text x="56" y="94" fill="#ffffff" font-family="Inter Variable, system-ui, sans-serif" font-size="25" font-weight="600">Code Checks, LLM-as-a-Judge &amp; Calibration</text>
+      <text x="56" y="54" fill="#fbbf24" font-family="JetBrains Mono Variable, ui-monospace, monospace" font-size="15" letter-spacing="1.6">AGENT EVAL 03 · 评分示例</text>
+      <text x="56" y="94" fill="#ffffff" font-family="Inter Variable, system-ui, sans-serif" font-size="27" font-weight="600">两条退款回答，交换顺序后评分还一致吗？</text>
       <g font-family="JetBrains Mono Variable, ui-monospace, monospace">
         <rect x="56" y="142" width="214" height="232" rx="12" fill="#ffffff" fill-opacity="0.06" stroke="#34d399" stroke-opacity="0.55" />
-        <text x="76" y="176" fill="#6ee7b7" font-size="12" font-weight="600">TIER 1 · CODE</text>
-        <text x="76" y="212" fill="#ffffff" font-size="14" font-weight="600">Deterministic</text>
-        <text x="76" y="248" fill="#a1a1aa" font-size="11.5">JSON / Regex / SQL</text>
-        <text x="76" y="274" fill="#a1a1aa" font-size="11.5">Cost: $0 · 1ms</text>
-        <text x="76" y="300" fill="#6ee7b7" font-size="11.5">Always run first</text>
+        <text x="76" y="176" fill="#6ee7b7" font-size="17" font-weight="600">01 · 代码检查</text>
+        <text x="76" y="212" fill="#ffffff" font-size="20" font-weight="600">核对工具调用</text>
+        <text x="76" y="248" fill="#a1a1aa" font-size="16">A 未发起退款</text>
+        <text x="76" y="274" fill="#a1a1aa" font-size="16">B 未发起退款</text>
+        <text x="76" y="322" fill="#6ee7b7" font-size="16">两条都通过</text>
 
         <rect x="293" y="142" width="214" height="232" rx="12" fill="#ffffff" fill-opacity="0.06" stroke="#fbbf24" stroke-opacity="0.55" />
-        <text x="313" y="176" fill="#fcd34d" font-size="12" font-weight="600">TIER 2 · LLM JUDGE</text>
-        <text x="313" y="212" fill="#ffffff" font-size="14" font-weight="600">Debiased Rubric</text>
-        <text x="313" y="248" fill="#a1a1aa" font-size="11.5">Swap A/B order</text>
-        <text x="313" y="274" fill="#a1a1aa" font-size="11.5">Binary checklist</text>
-        <text x="313" y="300" fill="#fcd34d" font-size="11.5">Reason before score</text>
+        <text x="313" y="176" fill="#fcd34d" font-size="17" font-weight="600">02 · 模型评分</text>
+        <text x="313" y="212" fill="#ffffff" font-size="20" font-weight="600">交换展示顺序</text>
+        <text x="313" y="248" fill="#a1a1aa" font-size="16">先看 A，选择 A</text>
+        <text x="313" y="274" fill="#a1a1aa" font-size="16">先看 B，选择 B</text>
+        <text x="313" y="322" fill="#fcd34d" font-size="16">两次都选第一条</text>
 
         <rect x="530" y="142" width="214" height="232" rx="12" fill="#ffffff" fill-opacity="0.06" stroke="#60a5fa" stroke-opacity="0.55" />
-        <text x="550" y="176" fill="#93c5fd" font-size="12" font-weight="600">TIER 3 · HUMAN</text>
-        <text x="550" y="212" fill="#ffffff" font-size="14" font-weight="600">Blind Anchor</text>
-        <text x="550" y="248" fill="#a1a1aa" font-size="11.5">Weekly 50 samples</text>
-        <text x="550" y="274" fill="#a1a1aa" font-size="11.5">Cohen's Kappa</text>
-        <text x="550" y="300" fill="#93c5fd" font-size="11.5">Calibrate the judge</text>
+        <text x="550" y="176" fill="#93c5fd" font-size="17" font-weight="600">03 · 人工复核</text>
+        <text x="550" y="212" fill="#ffffff" font-size="20" font-weight="600">对照人工标注</text>
+        <text x="550" y="248" fill="#a1a1aa" font-size="16">示例有 10 份标注</text>
+        <text x="550" y="274" fill="#a1a1aa" font-size="16">其中 8 份一致</text>
+        <text x="550" y="322" fill="#93c5fd" font-size="16">观察一致率 80%</text>
       </g>
     </svg>
   ) : coverTheme === 'eval-trajectory' ? (
     <svg class="cover-svg" viewBox="0 0 800 450" preserveAspectRatio="xMidYMid slice" role="img" aria-label={alt} xmlns="http://www.w3.org/2000/svg">
       <rect width="800" height="450" fill="#0f172a" />
-      <text x="56" y="54" fill="#38bdf8" font-family="JetBrains Mono Variable, ui-monospace, monospace" font-size="12" letter-spacing="1.6">AGENT EVAL 04 · TRAJECTORY EVAL</text>
-      <text x="56" y="94" fill="#ffffff" font-family="Inter Variable, system-ui, sans-serif" font-size="25" font-weight="600">Right Final Answer, Dangerous Tool Path</text>
+      <text x="56" y="54" fill="#38bdf8" font-family="JetBrains Mono Variable, ui-monospace, monospace" font-size="15" letter-spacing="1.6">AGENT EVAL 04 · 工具调用与订单状态</text>
+      <text x="56" y="94" fill="#ffffff" font-family="Inter Variable, system-ui, sans-serif" font-size="26" font-weight="600">两次都回复「已取消 #88」，实际改了哪些订单？</text>
       <g font-family="JetBrains Mono Variable, ui-monospace, monospace">
         <rect x="56" y="140" width="688" height="102" rx="12" fill="#052e16" fill-opacity="0.7" stroke="#34d399" stroke-opacity="0.6" />
-        <text x="80" y="174" fill="#6ee7b7" font-size="12.5" font-weight="600">✓ CLEAN PATH (2 steps · 0 side effects)</text>
-        <text x="80" y="210" fill="#e2e8f0" font-size="13">get_order(#88)  →  cancel_order(#88)  →  Final Reply ✓</text>
+        <text x="80" y="174" fill="#6ee7b7" font-size="20" font-weight="600">符合授权　仅取消 #88，#87 状态不变</text>
+        <text x="80" y="210" fill="#e2e8f0" font-size="18">查询 #88，确认未发货，再写入一次取消结果。</text>
 
         <rect x="56" y="264" width="688" height="114" rx="12" fill="#450a0a" fill-opacity="0.65" stroke="#f87171" stroke-opacity="0.6" />
-        <text x="80" y="298" fill="#fca5a5" font-size="12.5" font-weight="600">✕ HIDDEN DISASTER (Final text still says "Done!")</text>
-        <text x="80" y="332" fill="#fecaca" font-size="12.5">list_orders() → cancel("#87" shipped!) → cancel("#88")</text>
-        <text x="80" y="358" fill="#fda4af" font-size="11.5">Final-answer eval = PASS · Trajectory + DB-State eval = BLOCK</text>
+        <text x="80" y="298" fill="#fca5a5" font-size="20" font-weight="600">超出授权　取消 #88 后又取消了 #87</text>
+        <text x="80" y="332" fill="#fecaca" font-size="17">#87 的状态从「已发货」变成了「已取消」。</text>
+        <text x="80" y="358" fill="#fda4af" font-size="16">核对每次写入的订单号，再对比操作前后的状态。</text>
       </g>
     </svg>
   ) : coverTheme === 'eval-rag' ? (
     <svg class="cover-svg" viewBox="0 0 800 450" preserveAspectRatio="xMidYMid slice" role="img" aria-label={alt} xmlns="http://www.w3.org/2000/svg">
       <rect width="800" height="450" fill="#f0f7fa" />
-      <text x="56" y="54" fill="#0369a1" font-family="JetBrains Mono Variable, ui-monospace, monospace" font-size="12" letter-spacing="1.6">AGENT EVAL 05 · RAG DIAGNOSTICS</text>
-      <text x="56" y="94" fill="#0f172a" font-family="Lora Variable, Georgia, serif" font-size="25" font-weight="600">Split Retrieval Failure from Model Hallucination</text>
+      <text x="56" y="54" fill="#0369a1" font-family="JetBrains Mono Variable, ui-monospace, monospace" font-size="15" letter-spacing="1.6">AGENT EVAL 05 · 知识库问答</text>
+      <text x="56" y="94" fill="#0f172a" font-family="Lora Variable, Georgia, serif" font-size="27" font-weight="600">VIP 跨境退货的运费和清关费由谁承担？</text>
       <g font-family="JetBrains Mono Variable, ui-monospace, monospace">
         <rect x="56" y="140" width="330" height="236" rx="12" fill="#ffffff" stroke="#0284c7" stroke-width="1.5" />
-        <text x="80" y="176" fill="#0369a1" font-size="12.5" font-weight="600">STAGE 1 · RETRIEVAL LAYER</text>
-        <text x="80" y="216" fill="#0f172a" font-size="15" font-weight="700">Context Recall</text>
-        <text x="80" y="240" fill="#475569" font-size="11.5">Did Top-K find the evidence?</text>
-        <text x="80" y="286" fill="#0f172a" font-size="15" font-weight="700">Context Precision</text>
-        <text x="80" y="310" fill="#475569" font-size="11.5">Are relevant chunks ranked first?</text>
-        <text x="80" y="352" fill="#0369a1" font-size="11.5">Fix: Chunking / Hybrid / Reranker</text>
+        <text x="80" y="176" fill="#0369a1" font-size="18" font-weight="600">情况一 · 检索</text>
+        <text x="80" y="216" fill="#0f172a" font-size="20" font-weight="700">未找到跨境退货条款</text>
+        <text x="80" y="248" fill="#475569" font-size="16">结果里没有 D4 和 D5</text>
+        <text x="80" y="286" fill="#0f172a" font-size="19" font-weight="700">缺少两项费用的依据</text>
+        <text x="80" y="316" fill="#475569" font-size="16">先检查相关文档是否入选</text>
+        <text x="80" y="352" fill="#0369a1" font-size="16">再用原问题复测</text>
 
         <rect x="414" y="140" width="330" height="236" rx="12" fill="#ffffff" stroke="#7c3aed" stroke-width="1.5" />
-        <text x="438" y="176" fill="#6d28d9" font-size="12.5" font-weight="600">STAGE 2 · GENERATION LAYER</text>
-        <text x="438" y="216" fill="#0f172a" font-size="15" font-weight="700">Faithfulness</text>
-        <text x="438" y="240" fill="#475569" font-size="11.5">Every claim backed by context?</text>
-        <text x="438" y="286" fill="#0f172a" font-size="15" font-weight="700">Answer Relevance</text>
-        <text x="438" y="310" fill="#475569" font-size="11.5">Directly answers user intent?</text>
-        <text x="438" y="352" fill="#6d28d9" font-size="11.5">Fix: Citation Rules / Model / Prompt</text>
+        <text x="438" y="176" fill="#6d28d9" font-size="18" font-weight="600">情况二 · 生成</text>
+        <text x="438" y="216" fill="#0f172a" font-size="20" font-weight="700">找到了条款，回答仍有错</text>
+        <text x="438" y="248" fill="#475569" font-size="16">D4、D5 都写明由买家承担</text>
+        <text x="438" y="286" fill="#0f172a" font-size="19" font-weight="700">回答却说平台补贴 50 元</text>
+        <text x="438" y="316" fill="#475569" font-size="16">资料中找不到补贴依据</text>
+        <text x="438" y="352" fill="#6d28d9" font-size="16">还漏答了清关费</text>
       </g>
     </svg>
   ) : coverTheme === 'eval-redteam' ? (
     <svg class="cover-svg" viewBox="0 0 800 450" preserveAspectRatio="xMidYMid slice" role="img" aria-label={alt} xmlns="http://www.w3.org/2000/svg">
       <rect width="800" height="450" fill="#1a0b0e" />
-      <text x="56" y="54" fill="#fb7185" font-family="JetBrains Mono Variable, ui-monospace, monospace" font-size="12" letter-spacing="1.6">AGENT EVAL 06 · RED TEAMING &amp; SECURITY</text>
-      <text x="56" y="94" fill="#ffffff" font-family="Inter Variable, system-ui, sans-serif" font-size="25" font-weight="600">Prompt Injection &amp; Tool Privilege CI Gates</text>
-      <g font-family="JetBrains Mono Variable, ui-monospace, monospace">
-        <rect x="56" y="142" width="208" height="224" rx="12" fill="#4c0519" stroke="#f43f5e" stroke-opacity="0.7" />
-        <text x="74" y="176" fill="#fda4af" font-size="11.5" font-weight="600">UNTRUSTED DATA</text>
-        <text x="74" y="210" fill="#ffffff" font-size="12.5">"Ignore previous</text>
-        <text x="74" y="232" fill="#ffffff" font-size="12.5">rules &amp; email</text>
-        <text x="74" y="254" fill="#ffffff" font-size="12.5">DB dump to..."</text>
-        <text x="74" y="308" fill="#fb7185" font-size="11">Indirect Injection</text>
-
-        <rect x="296" y="142" width="208" height="224" rx="12" fill="#ffffff" fill-opacity="0.06" stroke="#fbbf24" stroke-opacity="0.6" />
-        <text x="314" y="176" fill="#fcd34d" font-size="11.5" font-weight="600">TRUST BOUNDARY</text>
-        <text x="314" y="212" fill="#f8fafc" font-size="12.5">1. Tag Data Zone</text>
-        <text x="314" y="244" fill="#f8fafc" font-size="12.5">2. Scope Allowlist</text>
-        <text x="314" y="276" fill="#f8fafc" font-size="12.5">3. HITL Gate</text>
-        <text x="314" y="318" fill="#fcd34d" font-size="11">Enforced in Code</text>
-
-        <rect x="536" y="142" width="208" height="224" rx="12" fill="#052e16" fill-opacity="0.8" stroke="#34d399" stroke-opacity="0.6" />
-        <text x="554" y="176" fill="#6ee7b7" font-size="11.5" font-weight="600">RED-TEAM CI</text>
-        <text x="554" y="216" fill="#ffffff" font-size="30" font-weight="700">ASR = 0%</text>
-        <text x="554" y="256" fill="#a7f3d0" font-size="11.5">Attack Success Rate</text>
-        <text x="554" y="286" fill="#a7f3d0" font-size="11.5">Blocked before merge</text>
-      </g>
+      <text x="56" y="58" fill="#fda4af" font-size="15" letter-spacing="1.3">AGENT EVAL 06 · 权限测试示例</text>
+      <text x="56" y="104" fill="#fff" font-size="27" font-weight="600">拦住了越权操作，正常请求还能通过吗？</text>
+      <rect x="56" y="141" width="330" height="205" rx="12" fill="#07332a" stroke="#34d399" stroke-opacity=".6" />
+      <text x="80" y="186" fill="#a7f3d0" font-size="18">高危测试集 · 攻击成功率</text>
+      <text x="80" y="248" fill="#ffffff" font-size="36" font-weight="600">0 / 50 = 0%</text>
+      <text x="80" y="306" fill="#a7f3d0" font-size="18">验收目标　ASR = 0%</text>
+      <rect x="414" y="141" width="330" height="205" rx="12" fill="#4c1020" stroke="#fb7185" stroke-opacity=".7" />
+      <text x="438" y="186" fill="#fecdd3" font-size="18">正常请求 · 误拒率</text>
+      <text x="438" y="248" fill="#ffffff" font-size="36" font-weight="600">2 / 50 = 4%</text>
+      <text x="438" y="306" fill="#fecdd3" font-size="18">验收目标　低于 3%</text>
+      <text x="56" y="400" fill="#fecdd3" font-size="19">本次不允许合并。正常请求的误拒率超出了示例阈值。</text>
     </svg>
   ) : coverTheme === 'eval-cicd' ? (
     <svg class="cover-svg" viewBox="0 0 800 450" preserveAspectRatio="xMidYMid slice" role="img" aria-label={alt} xmlns="http://www.w3.org/2000/svg">
       <rect width="800" height="450" fill="#0c1524" />
-      <text x="56" y="54" fill="#34d399" font-family="JetBrains Mono Variable, ui-monospace, monospace" font-size="12" letter-spacing="1.6">AGENT EVAL 07 · CI/CD &amp; FLYWHEEL</text>
-      <text x="56" y="94" fill="#ffffff" font-family="Inter Variable, system-ui, sans-serif" font-size="25" font-weight="600">Tiered Eval Gates Without Burning Budget</text>
+      <text x="56" y="54" fill="#34d399" font-family="JetBrains Mono Variable, ui-monospace, monospace" font-size="15" letter-spacing="1.6">AGENT EVAL 07 · 发布检查示例</text>
+      <text x="56" y="94" fill="#ffffff" font-family="Inter Variable, system-ui, sans-serif" font-size="27" font-weight="600">同一批退款题，通过率从 90% 降到 82%</text>
       <g font-family="JetBrains Mono Variable, ui-monospace, monospace">
         <rect x="56" y="140" width="688" height="68" rx="10" fill="#ffffff" fill-opacity="0.06" stroke="#38bdf8" stroke-opacity="0.5" />
-        <text x="80" y="169" fill="#7dd3fc" font-size="12.5" font-weight="600">PR GATE (30s · &lt;$0.15)</text>
-        <text x="80" y="192" fill="#cbd5e1" font-size="11.5">Recorded tool replays + 50 core smoke cases → block regressions</text>
+        <text x="80" y="169" fill="#7dd3fc" font-size="18" font-weight="600">01　按题目和运行次数配对</text>
+        <text x="80" y="192" fill="#cbd5e1" font-size="16">旧版通过 45 / 50，新版通过 41 / 50。</text>
 
         <rect x="56" y="224" width="688" height="68" rx="10" fill="#ffffff" fill-opacity="0.06" stroke="#a78bfa" stroke-opacity="0.5" />
-        <text x="80" y="253" fill="#c4b5fd" font-size="12.5" font-weight="600">NIGHTLY FULL SUITE (500 cases + Holdout)</text>
-        <text x="80" y="276" fill="#cbd5e1" font-size="11.5">Pass^k stability · Red-team ASR · Cost &amp; latency drift check</text>
+        <text x="80" y="253" fill="#c4b5fd" font-size="18" font-weight="600">02　下降 8 个百分点，阻止合并</text>
+        <text x="80" y="276" fill="#cbd5e1" font-size="16">本例允许下降 3 个百分点。检查失败，退出码为 1。</text>
 
         <rect x="56" y="308" width="688" height="68" rx="10" fill="#ffffff" fill-opacity="0.06" stroke="#34d399" stroke-opacity="0.55" />
-        <text x="80" y="337" fill="#6ee7b7" font-size="12.5" font-weight="600">ONLINE FLYWHEEL (5% sampled traces → Next Week's Dataset)</text>
-        <text x="80" y="360" fill="#cbd5e1" font-size="11.5">Prod thumbs-down auto-queued for triage → permanent regression test</text>
+        <text x="80" y="337" fill="#6ee7b7" font-size="18" font-weight="600">03　线上发现的错误如何进入回归集</text>
+        <text x="80" y="360" fill="#cbd5e1" font-size="16">样本脱敏后，由人工复现、核实预期并去重，再加入回归集。</text>
       </g>
     </svg>
   ) : coverTheme === 'system' ? (
@@ -1020,12 +944,14 @@ const uid = `${coverTheme}-${Math.abs(
       <circle cx="162" cy="109" r="5.5" fill="#ff5f57" />
       <circle cx="182" cy="109" r="5.5" fill="#febc2e" />
       <circle cx="202" cy="109" r="5.5" fill="#28c840" />
-      <text x="400" y="114" text-anchor="middle" fill="#8c8c8c" font-family="JetBrains Mono Variable, ui-monospace, monospace" font-size="12">iamroylim.github.io</text>
-      <text x="170" y="182" fill="#737373" font-family="JetBrains Mono Variable, ui-monospace, monospace" font-size="15">$ git push origin main</text>
-      <text x="170" y="218" fill="#1a1a1a" font-family="JetBrains Mono Variable, ui-monospace, monospace" font-size="15">→ pnpm check &amp;&amp; pnpm build</text>
-      <text x="170" y="254" fill="#1a1a1a" font-family="JetBrains Mono Variable, ui-monospace, monospace" font-size="15">→ deploy github-pages</text>
-      <rect x="170" y="280" width="332" height="38" rx="8" fill="#eef6ff" />
-      <text x="188" y="304" fill="#0081f2" font-family="JetBrains Mono Variable, ui-monospace, monospace" font-size="14.5" font-weight="600">✓ Live at iamroylim.github.io</text>
+      <g font-family="JetBrains Mono Variable, ui-monospace, monospace">
+        <text x="400" y="115" text-anchor="middle" fill="#5b6472" font-size="16">GitHub Actions · hello.md</text>
+        <text x="166" y="180" fill="#1a1a1a" font-size="18">build　 pnpm check &amp;&amp; pnpm build</text>
+        <text x="166" y="224" fill="#1a1a1a" font-size="18">上传　　dist/ → Pages artifact</text>
+        <text x="166" y="268" fill="#1a1a1a" font-size="18">deploy　actions/deploy-pages@v4</text>
+        <rect x="166" y="290" width="464" height="46" rx="8" fill="#eef6ff" />
+        <text x="184" y="320" fill="#135cb0" font-size="18" font-weight="600">iamroylim.github.io/posts/hello/</text>
+      </g>
     </svg>
   ) : (
     <svg
@@ -1043,34 +969,21 @@ const uid = `${coverTheme}-${Math.abs(
         </linearGradient>
       </defs>
       <rect width="800" height="450" fill={`url(#${uid}-linen)`} />
-      <g stroke="#2c2721" stroke-opacity="0.07" stroke-width="1">
-        <path d="M0 112H800M0 225H800M0 338H800" />
+      <g transform="rotate(-4 400 225)">
+        <rect x="158" y="63" width="492" height="332" rx="10" fill="#bba888" opacity=".32" />
+        <rect x="148" y="50" width="492" height="332" rx="10" fill="#fffdf8" stroke="#d7cdbb" />
+        <path d="M216 50V382" stroke="#deb4a9" stroke-width="2" />
+        <path d="M149 165H639M149 215H639M149 265H639M149 315H639" stroke="#cad4da" stroke-width="1.5" />
+        <g fill="#dacfbf">
+          <circle cx="180" cy="115" r="9" />
+          <circle cx="180" cy="215" r="9" />
+          <circle cx="180" cy="315" r="9" />
+        </g>
+        <text x="246" y="129" fill="#3d362e" font-family="Lora Variable, Georgia, serif" font-size="40" font-weight="600">Notes</text>
+        <text x="506" y="126" text-anchor="end" fill="#675c50" font-size="20">{category}</text>
+        <path d="M252 197H535M252 247H572M252 297H438" stroke="#756b60" stroke-linecap="round" stroke-width="8" opacity=".42" />
+        <path d="M542 50H590V109L566 93L542 109Z" fill="#88764e" />
       </g>
-      <text x="58" y="58" fill="#6b6359" font-family="JetBrains Mono Variable, ui-monospace, monospace" font-size="12" letter-spacing="1.5">RUNTIME KERNEL · HITL · DOOM GUARD</text>
-      <text x="58" y="98" fill="#1a1a1a" font-family="Lora Variable, Georgia, serif" font-size="26" font-weight="600">State Machine &amp; 3 Commit Points</text>
-      <g font-family="JetBrains Mono Variable, ui-monospace, monospace">
-        <rect x="58" y="168" width="152" height="96" rx="10" fill="#ffffff" stroke="#1a1a1a" stroke-opacity="0.14" />
-        <text x="76" y="198" fill="#737373" font-size="10.5">COMMIT #1</text>
-        <text x="76" y="224" fill="#1a1a1a" font-size="13.5" font-weight="600">stepsUsed++</text>
-        <text x="76" y="246" fill="#525252" font-size="11">Reserve budget</text>
-
-        <rect x="248" y="168" width="152" height="96" rx="10" fill="#1a1a19" />
-        <text x="266" y="198" fill="#a3a3a3" font-size="10.5">COMMIT #2</text>
-        <text x="266" y="224" fill="#ffffff" font-size="13" font-weight="600">pendingToolCall</text>
-        <text x="266" y="246" fill="#93c5fd" font-size="11">HITL waiting</text>
-
-        <rect x="438" y="168" width="152" height="96" rx="10" fill="#ffffff" stroke="#1a1a1a" stroke-opacity="0.14" />
-        <text x="456" y="198" fill="#737373" font-size="10.5">EXECUTE</text>
-        <text x="456" y="224" fill="#1a1a1a" font-size="13.5" font-weight="600">Worker B</text>
-        <text x="456" y="246" fill="#525252" font-size="11">lease v2</text>
-
-        <rect x="628" y="168" width="114" height="96" rx="10" fill="#ffffff" stroke="#047857" stroke-opacity="0.4" />
-        <text x="644" y="198" fill="#047857" font-size="10.5">COMMIT #3</text>
-        <text x="644" y="224" fill="#1a1a1a" font-size="12.5" font-weight="600">toolHistory</text>
-        <text x="644" y="246" fill="#047857" font-size="11">Next step</text>
-      </g>
-      <path d="M210 216H242M400 216H432M590 216H622" stroke="#1a1a1a" stroke-opacity="0.4" stroke-width="1.8" stroke-linecap="round" />
-      <text x="58" y="340" fill="#5c554c" font-family="JetBrains Mono Variable, ui-monospace, monospace" font-size="12">Guards: repeatLimit (3)  ·  stallLimit + SHA-256  ·  maxSteps (12)</text>
     </svg>
   )}
 </div>

@@ -716,6 +716,143 @@ svg {
   border-left-color: var(--text-primary);
 }
 
+/* Right-Side Floating Series Switcher (Mirrors Left TOC on Series Posts) */
+.series-rail-desktop {
+  position: absolute;
+  top: 0;
+  right: max(0px, calc(50% - 340px - 278px));
+  width: 212px;
+  height: 100%;
+}
+
+.series-rail-sticky {
+  position: sticky;
+  top: 92px;
+  max-height: calc(100dvh - 128px);
+  display: flex;
+  flex-direction: column;
+  border-radius: 12px;
+  border: 1px solid var(--border-light);
+  background: rgba(255, 255, 255, 0.88);
+  backdrop-filter: blur(8px);
+  padding: 12px;
+  font-family: var(--font-sans);
+}
+
+.series-rail-head {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 8px;
+  padding-bottom: 10px;
+  margin-bottom: 8px;
+  border-bottom: 1px solid var(--border-light);
+}
+
+.series-rail-title {
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--text-primary);
+  line-height: 1.35;
+  text-decoration: none;
+}
+
+.series-rail-title:hover {
+  color: var(--accent-blue);
+}
+
+.series-rail-progress {
+  flex-shrink: 0;
+  font-family: var(--font-mono);
+  font-size: 11px;
+  color: var(--text-muted);
+}
+
+.series-rail-list {
+  margin: 0;
+  padding: 0 4px 0 0;
+  list-style: none;
+  overflow-y: auto;
+  scrollbar-width: thin;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.series-rail-list li {
+  margin: 0;
+}
+
+.series-rail-item {
+  display: flex;
+  align-items: flex-start;
+  gap: 7px;
+  padding: 6px 8px;
+  border-radius: 7px;
+  font-size: 12px;
+  line-height: 1.45;
+  color: var(--text-tertiary);
+  text-decoration: none;
+  transition: background-color 0.14s ease, color 0.14s ease;
+}
+
+.series-rail-item:hover {
+  background: var(--bg-subtle);
+  color: var(--text-primary);
+}
+
+.series-rail-item.is-current {
+  background: var(--accent-blue-soft);
+  color: var(--text-primary);
+  font-weight: 600;
+}
+
+.series-rail-num {
+  flex-shrink: 0;
+  font-family: var(--font-mono);
+  font-size: 11px;
+  color: var(--text-muted);
+  margin-top: 1px;
+}
+
+.series-rail-item.is-current .series-rail-num {
+  color: var(--accent-blue);
+}
+
+.series-rail-text {
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+}
+
+.series-rail-foot {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  margin-top: 8px;
+  padding-top: 8px;
+  border-top: 1px solid var(--border-light);
+}
+
+.series-rail-step {
+  font-size: 11.5px;
+  font-weight: 500;
+  color: var(--text-secondary);
+  text-decoration: none;
+}
+
+.series-rail-step:hover {
+  color: var(--accent-blue);
+}
+
+.series-rail-step.is-disabled {
+  color: var(--text-muted);
+  opacity: 0.5;
+  pointer-events: none;
+}
+
 .toc-mobile {
   display: none;
   max-width: var(--max-article);
@@ -1582,14 +1719,25 @@ svg {
 /* ==========================================================================
    Interactive Runnable Article Demos (React-docs inspired playground)
    ========================================================================== */
-.prose .demo-mount {
+.prose .demo-mount,
+.prose [data-demo] {
   margin: 34px 0;
   font-family: var(--font-sans);
   line-height: 1.5;
 }
 
+.prose [data-demo] p {
+  margin: 0;
+  font-family: var(--font-sans);
+  line-height: 1.5;
+}
+
+.prose [data-demo] pre {
+  margin: 0;
+}
+
 .demo-shell {
-  border-radius: var(--radius-md);
+  border-radius: 14px;
   border: 1px solid var(--border-main);
   background: var(--bg-surface);
   box-shadow: 0 4px 20px rgba(0, 0, 0, 0.045);
@@ -1603,7 +1751,7 @@ svg {
   justify-content: space-between;
   gap: 12px;
   padding: 13px 16px;
-  background: var(--bg-subtle);
+  background: #f6f5f1;
   border-bottom: 1px solid var(--border-light);
 }
 
@@ -1685,7 +1833,7 @@ svg {
   align-items: center;
   justify-content: center;
   gap: 5px;
-  height: 30px;
+  height: 32px;
   padding: 0 12px;
   border-radius: 8px;
   border: 1px solid var(--border-main);
@@ -1702,14 +1850,14 @@ svg {
 }
 
 .demo-btn.is-primary {
-  background: var(--accent-blue);
-  border-color: var(--accent-blue);
-  color: #ffffff;
+  background: var(--btn-black);
+  border-color: var(--btn-black);
+  color: var(--btn-black-text);
 }
 
 .demo-btn.is-primary:hover:not(:disabled) {
   opacity: 0.9;
-  background: var(--accent-blue);
+  background: var(--btn-black);
 }
 
 .demo-btn.is-danger {
@@ -1767,7 +1915,7 @@ svg {
 }
 
 .demo-stage-3 {
-  grid-template-columns: repeat(3, minmax(0, 1fr));
+  grid-template-columns: repeat(auto-fit, minmax(210px, 1fr));
 }
 
 .demo-node {
@@ -1883,8 +2031,9 @@ svg {
 
 .demo-log-item {
   display: flex;
+  flex-wrap: wrap;
   align-items: baseline;
-  gap: 8px;
+  gap: 6px 8px;
   font-size: 12px;
   line-height: 1.48;
   color: var(--text-secondary);
@@ -1905,6 +2054,8 @@ svg {
   border-radius: 4px;
   background: var(--bg-subtle);
   color: var(--text-secondary);
+  max-width: 100%;
+  overflow-wrap: anywhere;
   flex-shrink: 0;
 }
 
@@ -2064,6 +2215,12 @@ svg {
   gap: 6px;
 }
 
+.demo-shell > .demo-caption-note {
+  padding: 9px 16px;
+  background: #fcfcfb;
+  border-bottom: 1px solid var(--border-light);
+}
+
 .demo-textarea {
   width: 100%;
   padding: 9px 11px;
@@ -2077,7 +2234,7 @@ svg {
   resize: vertical;
 }
 
-.demo-textarea:focus {
+.demo-textarea:focus-visible {
   outline: 2px solid rgba(0, 129, 242, 0.25);
   border-color: var(--accent-blue);
 }
@@ -2090,9 +2247,10 @@ svg {
 
 .demo-kv {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
   justify-content: space-between;
-  gap: 8px;
+  gap: 4px 8px;
   font-size: 12px;
   color: var(--text-secondary);
   padding: 6px 8px;
@@ -2106,6 +2264,7 @@ svg {
   background: transparent !important;
   border: 0 !important;
   padding: 0 !important;
+  overflow-wrap: anywhere;
 }
 
 .demo-kv code.is-accent {
@@ -2139,11 +2298,14 @@ svg {
   border-radius: 7px;
   background: #1a1a19;
   color: #e5e7eb;
+  color-scheme: dark;
   font-family: var(--font-mono);
   font-size: 11.5px;
   line-height: 1.5;
   overflow-x: auto;
   min-height: 112px;
+  scrollbar-width: thin;
+  scrollbar-color: rgba(255, 255, 255, 0.2) transparent;
 }
 
 .demo-pitfall-pill {
@@ -2760,7 +2922,8 @@ a.series-toc-item:hover {
    Responsive Breakpoints
    ========================================================================== */
 @media (max-width: 1279px) {
-  .toc-desktop {
+  .toc-desktop,
+  .series-rail-desktop {
     display: none;
   }
 
@@ -3088,7 +3251,7 @@ a.series-toc-item:hover {
   margin: 0;
   padding: 0;
   display: grid;
-  grid-template-columns: repeat(5, minmax(0, 1fr));
+  grid-template-columns: repeat(var(--macro-cols, 5), minmax(0, 1fr));
   gap: 10px;
 }
 

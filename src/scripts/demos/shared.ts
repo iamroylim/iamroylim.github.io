@@ -17,8 +17,29 @@ export function el<K extends keyof HTMLElementTagNameMap>(
   return node;
 }
 
+const prefersReducedMotion = (): boolean =>
+  typeof window !== 'undefined' &&
+  typeof window.matchMedia === 'function' &&
+  window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+
+const activeTimerBags = new Set<TimerBag>();
+let pagehideHooked = false;
+
+function ensurePagehideCleanup(): void {
+  if (pagehideHooked || typeof window === 'undefined') return;
+  pagehideHooked = true;
+  window.addEventListener('pagehide', () => {
+    for (const bag of activeTimerBags) bag.clear();
+  });
+}
+
 export class TimerBag {
   private ids: number[] = [];
+
+  constructor() {
+    ensurePagehideCleanup();
+    activeTimerBags.add(this);
+  }
 
   after(ms: number, fn: () => void): void {
     const id = window.setTimeout(() => {
@@ -103,6 +124,15 @@ export class StepPlayer {
       this.onReset();
       this.steps = this.buildSteps();
     }
+    if (prefersReducedMotion()) {
+      while (this.idx < this.steps.length) {
+        this.steps[this.idx]();
+        this.idx += 1;
+      }
+      this.playing = false;
+      this.onState(this.idx, this.steps.length, false);
+      return;
+    }
     this.playing = true;
     this.onState(this.idx, this.steps.length, true);
 
@@ -127,4 +157,49 @@ export class StepPlayer {
     this.playing = false;
     this.onState(this.idx, this.steps.length, false);
   }
+}
+
+/**
+ * Unifies ARIA landmarks, toggle button states, live status announcements,
+ * and safe keyboard stepping across all mounted JS demos.
+ */
+export function enhanceDemoRoot(root: HTMLElement): void {
+  const shell = root.querySelector<HTMLElement>('.demo-shell') ?? root;
+  const titleText = root.querySelector<HTMLElement>('.demo-title')?.textContent?.trim();
+  if (!shell.getAttribute('role')) shell.setAttribute('role', 'region');
+  if (titleText && !shell.getAttribute('aria-label')) shell.setAttribute('aria-label', titleText);
+
+  const syncPressed = () => {
+    for (const group of root.querySelectorAll<HTMLElement>('.demo-mode-tabs')) {
+      if (group.getAttribute('role') === 'tablist' || !group.getAttribute('role')) {
+        group.setAttribute('role', 'group');
+      }
+      for (const btn of group.querySelectorAll<HTMLButtonElement>('.demo-tab')) {
+        btn.setAttribute('aria-pressed', btn.classList.contains('is-active') ? 'true' : 'false');
+      }
+    }
+  };
+  syncPressed();
+  root.addEventListener('click', (e) => {
+    if ((e.target as HTMLElement | null)?.closest('.demo-tab')) {
+      window.queueMicrotask(syncPressed);
+    }
+  });
+
+  for (const statusEl of root.querySelectorAll<HTMLElement>('[data-step-pill], [data-verdict]')) {
+    if (!statusEl.getAttribute('role')) statusEl.setAttribute('role', 'status');
+    if (!statusEl.getAttribute('aria-live')) statusEl.setAttribute('aria-live', 'polite');
+  }
+
+  root.addEventListener('keydown', (e) => {
+    const target = e.target as HTMLElement | null;
+    if (!target || target.closest('input, textarea, select, a')) return;
+    if (e.key === 'ArrowRight') {
+      const stepBtn = root.querySelector<HTMLButtonElement>('[data-step], [data-next]');
+      if (stepBtn && !stepBtn.disabled) {
+        e.preventDefault();
+        stepBtn.click();
+      }
+    }
+  });
 }

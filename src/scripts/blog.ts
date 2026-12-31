@@ -249,10 +249,19 @@ function initCopyActions(): void {
   }
 }
 
+function initSeriesRailScroll(): void {
+  const list = document.querySelector<HTMLElement>('.series-rail-list');
+  const active = list?.querySelector<HTMLElement>('.series-rail-item.is-current');
+  if (!list || !active) return;
+  const target = active.offsetTop - list.clientHeight / 2 + active.clientHeight / 2;
+  if (target > 0) list.scrollTop = target;
+}
+
 initHeaderScroll();
 initMobileDrawer();
 initCategoryTabs();
 initReadingProgress();
 initTocScrollSpy();
+initSeriesRailScroll();
 initCopyActions();
 initInteractiveDemos();

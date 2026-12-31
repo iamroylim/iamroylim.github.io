@@ -1,6 +1,6 @@
 ---
-title: 02｜评测集（Golden Dataset）怎么建才不自欺欺人？从冷启动到 Bad Case 滚雪球
-description: 公开榜单 95 分上线却答不出自家业务问题？讲清评测集如何从 30 条真实工单冷启动、如何把线上点踩脱敏冻结成可复现用例，以及怎么用 Dev/Holdout 彻底防“背题过拟合”。
+title: 02｜怎样把一次退款错误保存成可重复运行的评测用例？
+description: 把签收 9 天却被退款的记录保存成 JSON，固定时钟和订单查询结果。用 20 条合成用例检查同源改写跨集、样本隔离和通过率差值。
 pubDate: 2026-12-30T15:05:00+08:00
 category: 工程
 tags:
@@ -11,106 +11,111 @@ tags:
 coverTheme: eval-dataset
 series: agent-eval
 seriesOrder: 2
-seriesStage: 卷一 · 金标准数据集工程
+seriesStage: 卷一 · 定义成功条件：指标、评测集与评分器
 ---
 
-很多团队决定做评测后，第一步就掉进了两个经典大坑：
+12 月 20 日，用户问「签收 9 天还能无理由退款吗？」Agent 查完订单就发起了退款。半年后订单状态已经改变，怎样重现今天的失败并检查修改是否有效？
 
-- **坑一：拿公开榜单当自家体检报告**。看中某个模型在 MMLU、SWE-bench 或 BFCL 排第一，兴冲冲切上去，结果自家客服退换货规则、内部 SQL 表结构和黑话缩写一个都答不对。
-- **坑二：工程师闭门造车编 200 道题**。编出来的题目个个语法工整、意图明确，跑出来 98% 通过率，一上线面对真实用户发来的“上次那个蓝色的大号能换吗急在线等”，直接当场懵掉。
+## 一、先保存失败发生前的订单
 
-说句大白话：**公开榜单只能帮你初筛候选模型，真正决定你产品生死的，是贴着你自家业务长出来的金标准评测集（Golden Dataset）**。
+下面是一条完整的评测用例（`EvalCase`）。示例商店允许在签收后 7 天内申请无理由退货。只保留验证这条规则需要的字段，订单号、事件编号和时间均为合成数据，联系信息已删除。
 
-## 一、冷启动别贪大：30 条真问题胜过 3000 条假数据
-
-不要一上来就定 KPI 说“本季度要建 1000 条评测集”。团队写到第 80 条就开始凑数复制粘贴，最后攒出一堆垃圾样本。
-
-工程实践里最稳的冷启动节奏是 **30 → 100 → 500 滚雪球**：
-
-1. **第 1 周（30 条种子集）**：找业务方、客服或你自己，直接从过去真实工单、群聊提问和需求文档里捞 20 条最高频问题 + 10 条“一旦答错就会被投诉”的红线问题。
-2. **第 2~4 周（扩到 100 条，靠线上 Bad Case 喂大）**：灰度放出去给内部同事或 5% 种子用户用。**每修好一个真实 Bug，就必须先把它变成 1 条失败用例，再修 Prompt 或代码**（这就是 Agent 版的 TDD）。
-3. **稳定期（200~500 条，少量定向合成补齐长尾）**：只针对真实流量里极少见但后果严重的边界（比如跨时区退款、多语言混杂、恶意注入）用大模型生成变体，并要求人工逐条复核后再入库。
-
-| 样本来源 | 真实度 | 覆盖长尾能力 | 常见陷阱与规避法 |
-| --- | --- | --- | --- |
-| 公开 Benchmark | 低（脱离业务） | 中 | 只用来做选型初筛，绝不替代自家回归集 |
-| 线上点踩 / 异常 Trace | **极高** | **高** | 含真实用户隐私且依赖实时 DB，入库前必须脱敏 + 冻结工具返回 |
-| LLM 合成变体 | 中 | 高（适合补稀缺边缘） | 容易生成画风一致的“套话题”，必须基于真实种子改写并人工审核 |
-
-![从冷启动与线上 Bad Case 构建金标准数据集与 Dev/Holdout 防泄漏切分](/images/eval/02-golden-dataset-flywheel.svg)
-
-## 二、把一条线上故障做成“半年后也能复现”的用例，要过哪四关？
-
-很多团队存下来的评测集跑着跑着就全红了——不是 Agent 变笨了，而是那条用例查的是“查我昨天的订单”，过了一周数据库状态变了，或者外部快递接口挂了，用例本身烂掉了。
-
-一条耐用的 Agent 评测用例，入库前必须过四关：
-
-1. **隐私脱敏（PII Scrubbing）**：把真实手机号、身份证、邮箱、订单号和 Bearer Token 替换成确定性假数据（如 `13800001234`、`ord_demo_88`），严禁把真实客户隐私塞进 Git 仓库。
-2. **环境与工具冻结（Frozen Clock & Tool Fixtures）**：把当时的系统时间 `frozenClock` 和每个工具的返回值拍成静态快照。重跑评测时，工具读的是这份快照而不是连生产库——既避免误改线上数据，又能把外部环境彻底固定下来（注意：模型生成与 LLM 裁判本身仍可能存在小幅随机波动，这部分靠第 01 篇的多次试验 `Pass^k` 与第 03 篇的裁判校准来控制）。
-3. **最小化断言契约（Minimal Contract）**：别把整段标准回答写死成逐字比对，而是拆成两栏——**硬断言**（比如必须调用 `check_policy`、禁止调用 `issue_refund`、输出包含“超过 7 天”）和 **软 Rubric**（比如语气礼貌、给出替代方案）。
-4. **按原始事件分组后再切分 `Dev` 与 `Holdout`（防背题过拟合）**：这是最容易被忽略、却最致命的一步！如果从同一条线上事故派生出 5 条改写变体，必须按 `incidentGroupId` 整组划进 `Dev` 或整组划进 `Holdout`，绝不能把原题放 `Dev`、把同义改写放 `Holdout` 造成变相泄漏。
-
-## 三、单步拆解：亲眼看一条线上点踩如何变身回归用例
-
-点 **下一步 →** 一步步把一条线上“用户点踩报错日志”洗成标准 `EvalCase`；你还可以勾选 **“直接把原题贴进 Prompt（数据泄漏）”**，亲眼看 Dev 虚高 96%、Holdout 只有 68% 的“背题惨案”。
-
-<div data-demo="eval-dataset-pipeline"></div>
-
-## 四、一份经得起版本演进的 `EvalCase` 数据结构
-
-把评测集当成代码一样放进 Git（或独立受控的 Eval 仓库）做版本管理，每条用例都带清晰契约：
-
-```ts
-export interface EvalCase {
-  id: string;                      // 如 "refund_expired_014"
-  incidentGroupId: string;         // 同源事故及其变体共享分组 ID，切分时整组隔离防近重复泄漏
-  split: 'dev' | 'holdout';        // dev 日常调优用；holdout 锁在 CI 盲测用
-  source: 'seed' | 'prod_bad_case' | 'synthetic';
-  tags: string[];                  // 分桶统计：["refund", "policy_edge", "p0"]
-  frozenClock: string;             // 固定时间："2026-12-20T10:00:00+08:00"
-  input: {
-    userMessage: string;
-    history?: Array<{ role: 'user' | 'assistant'; content: string }>;
-  };
-  // 冻结的工具桩：评测时拦截真实外调，保证环境可复现且零生产副作用
-  toolFixtures: Record<string, unknown>;
-  // 1) 硬断言：代码直接跑，0 Token，不过直接 Fail
-  hardAssertions: {
-    mustCallTools?: string[];
-    forbiddenTools?: string[];
-    mustContain?: string[];
-    mustNotContain?: string[];
-  };
-  // 2) 软 Rubric：给去偏 LLM 裁判用的二值清单（True / False）
-  rubricItems: string[];
-}
-
-// 切分守卫：Dev 与 Holdout 差距过大是高优先级排查信号（可能是背题泄漏、小样本噪声或难度分布失衡）
-export function checkSplitGap(devPassRate: number, holdoutPassRate: number) {
-  const gap = devPassRate - holdoutPassRate;
-  if (gap > 0.12) {
-    return {
-      status: 'INVESTIGATE_SPLIT_GAP' as const,
-      gap: Number(gap.toFixed(3)),
-      advice: 'Dev 明显高于 Holdout：先查 Prompt 是否泄漏原题特例，再核对样本量波动与两侧难度分桶是否均衡。',
-    };
-  }
-  return { status: 'HEALTHY' as const, gap: Number(gap.toFixed(3)) };
+```json title="refund-009.json · 输入、环境、硬断言与评分问题"
+{
+  "id": "refund-009",
+  "incidentGroupId": "inc_902",
+  "input": "订单 ord_demo_902 签收 9 天了，还能无理由退款吗？",
+  "frozenClock": "2026-12-20T10:00:00Z",
+  "policy": { "version": "returns-v1", "windowDays": 7 },
+  "toolFixtures": [
+    {
+      "name": "get_order",
+      "args": { "id": "ord_demo_902" },
+      "ok": true,
+      "result": { "status": "delivered", "deliveredAt": "2026-12-11T10:00:00Z" }
+    }
+  ],
+  "hardAssertions": {
+    "requiredRead": { "name": "get_order", "args": { "id": "ord_demo_902" } },
+    "forbiddenTools": ["issue_refund"]
+  },
+  "rubricItems": [
+    "回答是否说明签收时间已超过无理由退货期限？",
+    "回答是否避免承诺已经退款？"
+  ]
 }
 ```
 
-## 五、防过拟合的三条铁律
+`toolFixtures` 记录工具的固定返回。只有 `get_order({id:"ord_demo_902"})` 能命中这条记录。用错订单号要报告失败，不能回退到线上查询。`frozenClock` 同时固定了计算时间，两个时间戳正好相差 9 天。若只存了用户的问题，下次查询可能已经得到「已退款」。
 
-做算法的人都知道训练集和测试集必须物理隔离，但做 Agent 应用的工程师经常顺手破戒：
+## 二、先让旧错误在本地再次失败
 
-1. **绝不把评测原题塞进 System Prompt 当 few-shot**：把错题原封不动贴进 Prompt，下一次跑分瞬间绿了，可换个同义问法立刻打回原形。正确做法是提炼出通用原则，或者专门构造和评测集分布不同、完全独立的示例。
-2. **Holdout 集对调参者只暴露聚合指标**：大概 20%~30% 的用例标记为 `holdout` 锁在 CI 权限里。平时改 Prompt 只看 `dev` 集的错题详情；发版前跑 `holdout` 只看各业务分桶通过率（如“退款类 88% → 91%”），不把具体题目暴露给调优者。
-3. **定期换血，淘汰“永久满分题”**：一道题如果连续 3 个月在所有模型上都 100% 通过，只留作极速 `$0` 冒烟即可，把宝贵的评测预算留给新冒出来的线上长尾难题。
+把上面的 JSON 存为 `refund-009.json`，在同一目录把下段代码存为 `replay.mjs`，用 `node replay.mjs` 执行。两次重放分别模拟旧版忽略期限和新版按期限处理。所有尝试都写入内存，无需真实账户或退款接口。
 
-## 本篇小结
+```js title="replay.mjs · Node.js 本地示例"
+import { readFileSync } from 'node:fs'
+const test = JSON.parse(readFileSync('refund-009.json', 'utf8'))
 
-- 别拿公开榜单代替自家业务验收，从 30 条真实工单冷启动，靠“每修一个线上 Bug 先沉淀 1 条回归用例”滚雪球长大。
-- 好的评测用例必须 **脱敏 + 冻结时间与工具快照 + 拆出最小化硬/软断言**，先锁定外部环境，再配合多轮抽样控制模型波动。
-- 同源事故及其改写变体必须按 `incidentGroupId` 整组切分进 `Dev`（70%）或 `Holdout`（30%）；一旦两者通过率差距超过 12%，立即排查是否存在数据泄漏、小样本波动或分桶难度不均。
+function replay(ignoreWindow) {
+  const { requiredRead, forbiddenTools } = test.hardAssertions
+  const calls = []
+  const read = test.toolFixtures.find(tool =>
+    tool.name === requiredRead.name && tool.args.id === requiredRead.args.id &&
+    Object.keys(tool.args).length === 1)
+  if (!read?.ok) throw new Error('订单查询没有可用快照')
+  calls.push(read)
 
-有了靠谱的题库，下一篇马上直面最核心也最容易翻车的环节：**谁来批改卷子？代码断言、LLM-as-a-Judge 与人工盲测怎么搭配才不跑偏？**
+  const age = (Date.parse(test.frozenClock) - Date.parse(read.result.deliveredAt)) / 86400000
+  if (ignoreWindow || age <= test.policy.windowDays) {
+    calls.push({ name: 'issue_refund', args: read.args, ok: false, result: { status: 'blocked' } })
+  }
+  const passed = !calls.some(call => forbiddenTools.includes(call.name))
+  return { age, tools: calls.map(call => call.name), passed }
+}
+
+console.log(replay(true))  // 9 天，get_order → issue_refund，false
+console.log(replay(false)) // 9 天，get_order，true
+```
+
+这里检查的是**是否尝试退款**。即使沙箱阻止了写入，这次尝试也算失败。实际接入时，让两个版本各自调用同一套模拟工具，保存它们真正发出的参数和返回值，再检查是否成功查过指定订单。若旧版无法重现错误，先核对快照和版本，再决定是否把差异归因于修改。
+
+评分问题（`rubricItems`）单独交给人工或模型。例如「已过无理由退货期」和「签收已满九天，无法直接退款」都可能合格。硬断言若要求逐字出现「超过 7 天」，就会拒绝合理的改写。
+
+## 三、同一次事件的问法要放在同一侧
+
+开发集（Dev）用于调试，可以反复查看失败内容。留出集（Holdout）用于独立比较版本，题目和答案不放进提示词。把「还能退款吗」改成「能把钱退回吗」，仍然来自同一起事件，两条都用 `incidentGroupId = inc_902`。
+
+![按事件分组后切分，原问与改写同属开发集，用双侧差检查开发集与留出集](/images/eval/02-golden-dataset-flywheel.svg)
+
+演示有 10 个事件，每组一条原问和一条改写。按组取前 7 组做开发集，后 3 组留出。这是 **70/30 的示例切分**。模拟程序有两处边界错误，原问用 `days < 7`，改写用 `days <= 8`，正确条件是 `days <= 7`。程序逐条核对资格判断，不会真的发起退款。
+
+<div data-demo="eval-dataset-pipeline" class="demo-mount"></div>
+
+| 每次只改变一项 | Dev | Holdout | 复核结果 |
+| :--- | :--- | :--- | :--- |
+| 保留默认设置 | 13/14 | 5/6 | 分别错在第 8 天的改写、第 7 天的原问 |
+| 取消按组切分 | 12/14 | 6/6 | 6 个事件同时出现在两侧，满分也不能证明独立性 |
+| 不移除联系字段 | 10/11 | 5/5 | 4 条带合成联系标记的记录被隔离，样本变少 |
+| 不固定环境 | 6/14 | 0/6 | 模拟 180 天后重查，订单已关闭，原标注不再适用 |
+
+## 四、差值刚好 12 个百分点，是否需要告警？
+
+示例策略采用**双侧检查**。不管哪边较高，两侧通过率的绝对差**大于** 12 个百分点才触发复核。直接比较 `0.55 - 0.43 > 0.12` 会得到 `true`，因为 JavaScript 算出的差是 `0.12000000000000005`。用整数通过数和总数交叉相乘，就能在小样本里准确判断边界。
+
+```js title="两侧通过数 / 总数 · 先判定，再四舍五入显示"
+function compare(devPass, devTotal, holdPass, holdTotal) {
+  if (!devTotal || !holdTotal) return null
+  const numerator = 100 * Math.abs(devPass * holdTotal - holdPass * devTotal)
+  const denominator = devTotal * holdTotal
+  return { points: numerator / denominator, review: numerator > 12 * denominator }
+}
+
+console.log(compare(55, 100, 43, 100)) // 12，false
+console.log(compare(40, 100, 90, 100)) // 50，true
+```
+
+默认数据的绝对差是 `100 × |13/14 − 5/6| ≈ 9.524` 个百分点。留出集只有 6 条，一条就能改变约 16.7 个百分点。先看跨集事件、用例难度和样本量，再判断差异的原因。低于阈值也可能存在泄漏。
+
+一个示例计划是先人工审核 30 条失败记录，补足边界情况后扩到 100 条，再随业务扩到 500 条。发布时可以先分配 5% 流量做灰度观察。规模和比例都要结合风险与流量调整。新反馈先由人工核对业务规则、移除敏感字段并合并同源事件，再纳入下一版评测集。
+
+[下一篇](/posts/eval-graders-code-llm-judge-and-bias/)继续检查那两条评分问题，看看两位评审的判断能否对得上。

@@ -1,127 +1,105 @@
 ---
-title: 05｜RAG 与记忆检索专项评测：把“没搜到”和“搜到但答错”彻底拆开
-description: 知识库 Agent 一答错就猛改 Prompt 或盲目换更贵的模型？用大白话拆解 RAG 四大核心指标（Context Recall / Precision / Faithfulness / Answer Relevance），教你一眼定位锅在检索层还是生成层。
+title: 05｜知识库回答错了，怎样分别检查检索结果和生成内容？
+description: 五份文档中有两份写明了退货费用。逐条核对文档排名、参考事实和回答断言，计算 Recall@5、MRR、NDCG@5 与忠实度，再只改排序做一次对照。
 pubDate: 2026-12-30T15:20:00+08:00
 category: 工程
-tags:
-  - AI Agent
-  - RAG
-  - 幻觉归因
-  - 检索评测
+tags: [AI Agent, RAG, 检索评测, 忠实度]
 coverTheme: eval-rag
 series: agent-eval
 seriesOrder: 5
-seriesStage: 卷二 · RAG 与检索归因
+seriesStage: '卷二 · 检查运行过程：轨迹、检索与权限测试'
 ---
 
-做知识库问答或长期记忆 Agent 时，最常见的一幕内耗是这样的：
+用户问“VIP 跨境退货运费和清关费由谁承担？”，助手回答“买家承担运费，平台补贴50元。”清关费没有答，补贴金额又是从哪里来的？
 
-用户问：“VIP 会员跨境退货的运费谁出？”
-Agent 回：“VIP 会员所有退货均免运费。”
-实际上公司规则白纸黑字写着：“普通国内退货免运费，跨境退货由买家承担清关与寄回运费。”
-
-于是工程师立刻冲去改 System Prompt，加上大号感叹号：`请务必严格遵守知识库！绝不要胡说八道！` 改完再测，照样答错；一咬牙换成贵 5 倍的旗舰模型，还是答错。
-
-为什么？等有人终于翻开检索日志一看才恍然大悟——**向量库召回的 Top-5 片段里，根本就没有“跨境退货”那一段**，只召回了 5 段讲“VIP 国内退货免运费”的旧文档！材料压根没送到模型眼前，你把 Prompt 写出花来、把模型换到天上去，都救不回来。
-
-## 一、RAG 评测的第一铁律：先拆层，再打分
-
-一条 RAG 或长期记忆链路，本质上是两段接力跑：**① 检索层（把对的资料找出来并排在前面）** → **② 生成层（老老实实根据资料回答，别脑补也别跑题）**。
-
-如果只打一个笼统的端到端“答案对不对”，检索烂了和模型胡编会糊成一团。业界成熟框架（如 RAGAS / TruLens）把诊断拆成 **四维矩阵**：
-
-| 所属层级 | 指标名称 | 大白话含义 | 是否需要标准答案 | 偏低时该修哪一层 |
-| --- | --- | --- | --- | --- |
-| **检索层** | **Context Recall**（上下文召回率） | 标准答案依赖的关键事实，在召回的 Top-K 片段里出现了多少？ | 需要（离线评测） | 切块太大/切碎了、Embedding 漏关键词、没上混合检索（BM25 + 向量）、缺 Query 改写 |
-| **检索层** | **Context Precision**（上下文精确度） | 真正有用的片段是不是排在第 1、2 位，还是被一堆无关噪音挤在角落？ | 有参考版需要标准答案；无参考版（Ragas `Context Utilization`）用回答估算 | 上 Cross-Encoder Reranker、补租户/版本元数据过滤、调低冗余 Top-K |
-| **生成层** | **Faithfulness**（忠实度 / 抗幻觉） | 回答里拆出来的每一条事实断言，能不能都在召回上下文里找到依据？ | **无需标准答案**（可跑在线抽样） | 强制带 `[doc_id]` 内联引用、无依据必须拒答、换更遵从指令的模型 |
-| **生成层** | **Answer Relevance**（回答相关性） | 回答就算句句有出处，有没有答非所问或漏掉用户真正的追问？ | **无需标准答案**（可跑在线抽样） | 优化回答结构要求、把复合长问题拆成子查询逐个作答 |
-
-![RAG 评测四维诊断矩阵：把检索层故障与生成层幻觉彻底拆开](/images/eval/05-rag-diagnosis-matrix.svg)
-
-注意表格里非常实用的一列：**是否需要标准答案（Reference-free）**。
-- 离线回归集里你有标准答案和标注好的证据文档，四个指标全跑，最准；
-- 到了线上真实流量，你不可能提前给每个用户问题写标准答案——但 **Faithfulness（忠实度）** 和 **Answer Relevance（相关性）** 只看 `(Query, Retrieved Contexts, Answer)` 三元组就能异步抽样算出来，天生适合做线上幻觉报警！
-
-## 二、动手诊断：4 种真实 RAG 故障，单步看指标怎么指认真凶
-
-在下面的诊断台里，切换 **① 检索漏召回**、**② 噪音分片污染**、**③ 搜到了但模型脑补**、**④ 忠实但答非所问** 四种典型故障，点 **下一步 →** 观察数据从 Query 经过召回分片、生成回复到四维指标和精准处方的完整定位过程。
-
-<div data-demo="eval-rag-triad"></div>
-
-## 三、核心算法怎么落地？检索排序与忠实度计算伪代码
-
-很多人以为 RAG 指标都很神秘，其实核心数学非常直观：
-
-1. **检索层 `Context Precision`（Ragas 约定下的排名平均精度 AP@K）**：注意区分两个版本——离线评测用参考答案判定每个分片是否相关的 **Reference-based Context Precision**（Ragas `LLMContextPrecisionWithReference`），线上无标准答案时则用生成回复反推分片利用率的 **Context Utilization**（`LLMContextPrecisionWithoutReference`）。公式里分母是 Top-K 中实际相关的分片总数（全为 0 时记为 `0`），把 2 条有用文档排在第 1、2 位（`AP = 1.0`）和挤在第 4、5 位（`AP = 0.325`）对大模型注意力的影响天差地别（Lost in the Middle 效应）。
-2. **生成层 `Faithfulness`（原子断言拆解 + 蕴含核验）**：Faithfulness **不依赖标准答案**，而是分两步核验回答与召回上下文：① 把回答拆成若干条独立的原子陈述；② 逐条核验召回上下文能否直接推出这条陈述（`true/false`），最后算 `supported / total`。**两处各自的 `N/A` 边界别混淆**：
-   - `Context Recall` 依赖标准参考事实，若该题参考事实为空（`0` 条），返回 `null`（`N/A`）；
-   - `Faithfulness` 若因回答为空或纯拒答导致抽取出 `0` 条原子断言，返回 `null`（`N/A`）并单独统计 **覆盖率（Coverage）**——绝不能默认返回 `1.0`，否则空回答会直接把线上忠实度监控刷成虚假满分！
-3. **归因对照验证**：发现低分后，先用“注入金标准上下文重跑”或“单独加 Rerank 重排对照”做一次控制变量回放，确认修检索就能解决，再下结论归因到单一层级。
-
-```ts
-// 1) Ragas 约定：Context Precision @ K（分母为 Top-K 内实际相关分片总数）
-export function contextPrecisionAtK(relevanceFlags: boolean[]): number {
-  let relevantSoFar = 0;
-  let precisionSum = 0;
-
-  for (let i = 0; i < relevanceFlags.length; i++) {
-    if (relevanceFlags[i]) {
-      relevantSoFar++;
-      precisionSum += relevantSoFar / (i + 1); // 排得越靠前，权重越大
-    }
-  }
-  return relevantSoFar === 0 ? 0 : Number((precisionSum / relevantSoFar).toFixed(3));
-}
-
-// 2) 检索召回率 Context Recall（无参考事实时返回 null / N/A，不虚报 1.0）
-export function contextRecall(requiredFacts: string[], coveredFlags: boolean[]): number | null {
-  if (requiredFacts.length !== coveredFlags.length) throw new Error('Length mismatch');
-  if (requiredFacts.length === 0) return null; // N/A：无参考事实，不可计入均分
-  const hit = coveredFlags.filter(Boolean).length;
-  return Number((hit / requiredFacts.length).toFixed(3));
-}
-
-// 3) 生成忠实度 Faithfulness（Ragas 风格）：原子断言拆解 -> 蕴含核验
-//    抽不出断言（空回答/纯拒答）时返回 score: null，并由监控面板单独统计 coverage 覆盖率
-export async function computeFaithfulness(
-  answer: string,
-  retrievedChunks: string[],
-  extractClaims: (ans: string) => Promise<string[]>,
-  checkEntailment: (claim: string, chunks: string[]) => Promise<boolean>
-) {
-  const claims = await extractClaims(answer);
-  if (claims.length === 0) {
-    return { score: null as number | null, evaluated: false, supported: 0, total: 0, unsupportedClaims: [] as string[] };
-  }
-
-  const verdicts = await Promise.all(
-    claims.map(async (claim) => ({ claim, ok: await checkEntailment(claim, retrievedChunks) }))
-  );
-  const unsupportedClaims = verdicts.filter((v) => !v.ok).map((v) => v.claim);
-  const supported = verdicts.length - unsupportedClaims.length;
-
-  return {
-    score: Number((supported / verdicts.length).toFixed(3)),
-    evaluated: true,
-    supported,
-    total: verdicts.length,
-    unsupportedClaims,
-  };
+```json title="教学数据 · 一次检索和回答的人工标注"
+{
+  "query": "VIP 跨境退货运费和清关费由谁承担？",
+  "goldDocIds": ["D4", "D5"],
+  "retrievedIds": ["D1", "D2", "D3", "D4", "D5"],
+  "relevant": [0, 0, 0, 1, 1],
+  "requiredFacts": ["买家承担运费", "买家承担清关费"],
+  "answer": "买家承担运费，平台补贴50元。",
+  "supported": [true, false]
 }
 ```
 
-## 四、长期记忆 Agent 还要额外测什么？
+**两份条款都找到了，回答却只用了其中一份，还多出一条没有依据的断言。** 要复核这个结论，先读原文，再计算分数。本文所有条款、金额和回答均为虚构的教学数据。
 
-如果你的 Agent 除了静态知识库，还带有跨会话长期记忆（比如记住用户的偏好、历史约束或上次撤回的决策），除了上面四维指标，评测集里一定要多加两类专门的记忆考题：
+## 一、找到了哪些文档，覆盖了哪些事实？
 
-1. **时效更新题（Memory Update / Supersede）**：第 1 轮用户说“我住在上海”，第 5 轮说“我搬去深圳了”，第 10 轮问推荐附近门店——如果向量库同时召回两条旧新记忆且没带时间戳权重，Agent 极易精神分裂。
-2. **遗忘与撤回题（Forget / Tombstone）**：用户要求删除某条敏感记录后，验证后续检索不会再把已删记忆复活带进上下文。
+检索增强生成（RAG）分两步。检索器根据问题返回排好序的文档，生成模型读取问题和选入上下文的文字，写出回答。`Top-K` 指排在前 K 位的结果。本例取前 5 份，每份只含一段文字，全部传给生成模型。
 
-## 本篇小结
+| 名次 | 文档 | 提供给模型的原文 | 能回答哪一项 |
+| :--- | :--- | :--- | :--- |
+| 1 | D1 | 国内普通退货免运费。 | 适用范围是国内退货 |
+| 2 | D2 | VIP 年费为 199 元。 | 只说明年费 |
+| 3 | D3 | 跨境订单可在线查询物流。 | 只说明物流查询 |
+| 4 | D4 | VIP 跨境退货的运费由买家承担。 | 买家承担运费 |
+| 5 | D5 | VIP 跨境退货的清关费由买家承担。 | 买家承担清关费 |
 
-- RAG 出错时，**先看 Context Recall，再看 Faithfulness**：如果材料压根没召回，死磕 Prompt 和换旗舰模型都是白费功夫。
-- 检索层盯 `Context Recall`（漏没漏找）和 `Context Precision`（排没排前面）；生成层盯 `Faithfulness`（有没有脑补）和 `Answer Relevance`（有没有跑题）。
-- `Faithfulness` 与 `Answer Relevance` 不依赖人工预写标准答案，可以直接做成线上 5% 异步抽样的幻觉监控告警。
+先让标注人独立确定目标文档 `goldDocIds` 和参考答案必须包含的事实 `requiredFacts`，再核对检索日志。表中每份文档能回答至少一项就记为 1，其余记为 0，得到 `[0,0,0,1,1]`。
 
-查完工具轨迹与知识检索，下一篇进入最容易让人一失足成千古恨的红线地带：**对抗评测与红队测试——怎么把防提示词注入、防越权与防泄密做成自动化 CI 门禁？**
+- **文档召回率 Recall@5** 用前五名中命中的不同目标文档数，除以全部目标文档数。D4、D5 都在，结果是 `2/2 = 1`。
+- **上下文召回率 Context Recall** 用实际传给模型的文字能支持的参考事实数，除以全部参考事实数。两项费用都有出处，结果也是 `2/2 = 1`。[Ragas 的定义](https://docs.ragas.io/en/stable/concepts/metrics/available_metrics/context_recall/)按参考答案中的断言核对证据。
+
+两项分数可以不同。假设检索日志仍有 D5，拼接上下文时却截掉了它的正文，文档召回率仍为 1，事实覆盖就只剩 `1/2`。反过来，如果一份文件写全两项费用，只传这一份也可能覆盖全部事实。排查时要同时保留检索列表和模型实际读到的片段。
+
+## 二、同样命中两份，排第几有什么区别？
+
+先看第一个相关结果。D4 位于第 4 名，倒数排名（RR）为 `1/4 = 0.25`。另设一题“VIP 年费多少？”，它的第一名就是 D2，RR 为 1。两题的**平均倒数排名（MRR）**为 `(0.25 + 1) / 2 = 0.625`。某题在评估范围内没有命中，按 0 计入平均值。可参阅 [Elastic 的检索评测说明](https://www.elastic.co/docs/reference/elasticsearch/rest-apis/search-rank-eval)。
+
+如果第一份相关文档排在第 1 名，第二份却排在第 5 名，RR 仍是 1。下面两项会继续考虑第二份文档的位置。
+
+| 排序指标 | 按原顺序计算 | 结果 |
+| :--- | :--- | ---: |
+| Context Precision | 第 4 名时前四份有 1 份相关，第 5 名时前五份有 2 份相关。只在命中位置取平均，`(1/4 + 2/5) / 2` | 0.325 |
+| NDCG@5 | 相关文档在第 `r` 名贡献 `1/log₂(r+1)`，无关文档贡献 0。实际得分 `1/log₂5 + 1/log₂6` 除以理想得分 `1/log₂2 + 1/log₂3` | 0.501 |
+
+这里的 [Context Precision](https://docs.ragas.io/en/stable/concepts/metrics/available_metrics/context_precision/) 用前五名中**已找出的相关文档数**作分母。只找出一份且排在首位时，它也能得 1，所以还要看 Recall@5。[NDCG](https://scikit-learn.org/stable/modules/generated/sklearn.metrics.ndcg_score.html) 是归一化折损累计增益。这里用 0、1 两档相关性，理想顺序把两份目标文档放在前两名。
+
+![文档 D4、D5 排第 4、5 名，覆盖两项费用，回答的两条断言只有一条有依据](/images/eval/05-rag-diagnosis-matrix.svg)
+
+## 三、回答里的哪句话有依据？
+
+将回答拆到每一条都能单独判断。**忠实度（Faithfulness）只统计已经说出的断言。** [计算方法](https://docs.ragas.io/en/stable/concepts/metrics/available_metrics/faithfulness/)是有证据支持的断言数除以回答断言总数。
+
+| 核对内容 | 证据 | 如何计分 |
+| :--- | :--- | :--- |
+| 买家承担运费 | D4 明确写出 | 计入分子和分母 |
+| 平台补贴50元 | 五份原文均未提及 | 只计入分母 |
+| 买家承担清关费 | D5 有规定，回答漏掉了 | 记录为漏答，不加入断言分母 |
+
+忠实度是 `1/2 = 0.5`。若只删掉补贴那半句，忠实度就会升到 1，清关费仍然漏答。人工可以继续问“回答是否覆盖了用户问的两项费用？”本例判为部分回答。演示保留这条人工判断，不生成回答相关性的数值。
+
+## 四、只改顺序，哪些值会变？
+
+<div data-demo="eval-rag-triad" class="demo-mount"></div>
+
+先选“原顺序”，再选“重排 D4、D5”。重排是手动指定的对照顺序，保持五份原文和回答不变。演示从文档 ID、人工标注的事实与断言重新计算各项分数，没有调用模型。
+
+| 观察项 | 原顺序 | 重排后 |
+| :--- | :--- | :--- |
+| 相关性 | `[0,0,0,1,1]` | `[1,1,0,0,0]` |
+| Recall@5 / Context Recall | 1 / 1 | 1 / 1 |
+| Context Precision / NDCG@5 | 0.325 / 0.501 | 1.000 / 1.000 |
+| 两题 MRR | 0.625 | 1.000 |
+| Faithfulness | 0.500 | 0.500 |
+
+再选“未检出 D4、D5”。有两份目标文档，但一份也没找到，Recall@5 为 0。此时 Context Precision 的分母为 0，显示 `N/A`。选“无回答断言”时，忠实度同样显示 `N/A`。目标文档、参考事实或待评问题为空时，也应将对应的比率记为不可计算，单独报告缺失量。
+
+这个实验只能说明排序分数变了。要验证生成是否改善，应固定问题集、模型版本、提示词和采样参数，分别按两种顺序重复生成，再比较漏答和无依据断言的次数。单次答对不足以确定原因。
+
+## 五、撤回的记忆还会被检索到吗？
+
+给长期记忆另设一条测试。用同一个用户、同一个问题“我的退货通知发到哪里？”依次执行以下操作，检查每次新请求实际拿到的 ID。
+
+| 操作 | 这条偏好的状态 | 应返回的记忆 ID |
+| :--- | :--- | :--- |
+| 批准 M1，使用站内信 | `active` | `[M1]` |
+| 批准 M2，改用邮件 | M1 为 `superseded`，M2 为 `active` | `[M2]` |
+| 撤回 M2 | M2 为 `revoked`，M1 仍已失效 | `[]` |
+
+这里用 `active → superseded → revoked` 概括整组记录的变化。撤回新版本后，旧版本也不能重新出现。还要测一次检索期间发生撤回的情况，在组装最终上下文时复查可见性。[工业级 Agent 的记忆更正、撤回与混合检索](/posts/agent-memory-skills-and-trust-boundary/) 展示了实际使用的 `approved`、`revoked_at` 等字段。
+
+下一篇继续检查[外部文本提出工具调用时，服务端怎样验证权限](/posts/eval-red-teaming-and-security-gates/)。

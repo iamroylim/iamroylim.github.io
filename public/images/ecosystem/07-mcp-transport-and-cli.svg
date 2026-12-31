@@ -1,83 +1,47 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 960 540" width="960" height="540" role="img" aria-label="MCP stdio 管道污染事故与 MCP 对比 CLI 上下文税示意图">
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 960 540" width="960" height="540" role="img" aria-label="MCP 2026-07-28 的 stdin 请求、stdout 响应和绿色 stderr 日志箭头，三代 HTTP 模式与假设的模型输入量">
+  <title>一次工具调用的标准流、HTTP 版本与输入用量</title>
   <defs>
     <style>
-      .sans { font-family: -apple-system, BlinkMacSystemFont, "PingFang SC", "Hiragino Sans GB", "Microsoft YaHei", sans-serif; }
-      .mono { font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; }
-      .h1:not([fill]) { fill: #1a1a1a; } .h1 { font-size: 16px; font-weight: 700; }
-      .h2:not([fill]) { fill: #1a1a1a; } .h2 { font-size: 13px; font-weight: 600; }
-      .sub:not([fill]) { fill: #525252; } .sub { font-size: 11.5px; }
-      .muted:not([fill]) { fill: #737373; } .muted { font-size: 10.5px; }
-      .tag { font-size: 11px; font-weight: 600; }
+      text { font: 16px -apple-system, BlinkMacSystemFont, "PingFang SC", "Microsoft YaHei", sans-serif; fill: #253449; }
+      .title { font-size: 23px; font-weight: 700; }
+      .head { font-size: 18px; font-weight: 600; }
+      .small { font-size: 14px; }
+      .code { font: 15px ui-monospace, Menlo, Consolas, monospace; }
     </style>
-    <marker id="arr-c" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6.5" markerHeight="6.5" orient="auto">
-      <path d="M0 1L9 5L0 9Z" fill="#0081f2" />
-    </marker>
-    <marker id="arr-cr" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6.5" markerHeight="6.5" orient="auto">
-      <path d="M0 1L9 5L0 9Z" fill="#dc2626" />
-    </marker>
+  <marker id="blue" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto"><path d="M0 0L10 5L0 10Z" fill="#165bbb"/></marker>
+  <marker id="green" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto"><path d="M0 0L10 5L0 10Z" fill="#087657"/></marker>
   </defs>
-  <rect width="960" height="540" rx="14" fill="#ffffff" />
-  <rect x="0.5" y="0.5" width="959" height="539" rx="13.5" fill="none" stroke="#e7e5e0" />
-
-  <text x="32" y="38" class="sans h1">一、MCP 本地 stdio 模式最常见新手事故：为什么一句 console.log() 直接打崩整个服务？</text>
-
-  <rect x="32" y="56" width="212" height="172" rx="10" fill="#1a1a19" />
-  <text x="48" y="84" class="sans h2" fill="#ffffff">MCP Host (如 IDE)</text>
-  <text x="48" y="108" class="mono muted" fill="#93c5fd">stdin  → 发 JSON-RPC</text>
-  <text x="48" y="130" class="mono muted" fill="#6ee7b7">stdout ← 收 JSON-RPC</text>
-  <text x="48" y="152" class="mono muted" fill="#a3a3a3">stderr ← 纯日志窗口</text>
-  <text x="48" y="190" class="sans muted" fill="#fca5a5">Host 逐行 JSON.parse</text>
-  <text x="48" y="208" class="sans muted" fill="#fca5a5">来自 stdout 的每一行！</text>
-
-  <!-- Pipes -->
-  <path d="M244 102H388" stroke="#0081f2" stroke-width="1.8" marker-end="url(#arr-c)" />
-  <text x="316" y="94" text-anchor="middle" class="mono muted" fill="#0081f2">tools/call (stdin)</text>
-
-  <path d="M394 146H250" stroke="#dc2626" stroke-width="1.8" stroke-dasharray="4 3" marker-end="url(#arr-cr)" />
-  <text x="322" y="138" text-anchor="middle" class="mono muted" fill="#dc2626">混入 Debug → 崩!</text>
-
-  <path d="M394 192H250" stroke="#047857" stroke-width="1.8" marker-end="url(#arr-c)" />
-  <text x="322" y="184" text-anchor="middle" class="mono muted" fill="#047857">日志安全走 stderr</text>
-
-  <rect x="394" y="56" width="256" height="172" rx="10" fill="#fef2f2" stroke="#fecaca" />
-  <text x="410" y="84" class="sans h2" fill="#991b1b">你的 MCP Server 子进程</text>
-  <rect x="410" y="98" width="224" height="54" rx="7" fill="#ffffff" stroke="#fca5a5" />
-  <text x="422" y="118" class="mono muted" fill="#b91c1c">console.log("Debug: ok")</text>
-  <text x="422" y="138" class="sans muted">写进了 stdout，把协议帧搞脏了！</text>
-  <rect x="410" y="162" width="224" height="50" rx="7" fill="#ecfdf5" stroke="#86efac" />
-  <text x="422" y="182" class="mono muted" fill="#065f46">console.error("Debug: ok")</text>
-  <text x="422" y="200" class="sans muted">写进 stderr，stdout 保持纯净</text>
-
-  <!-- Remote evolution box -->
-  <rect x="674" y="56" width="254" height="172" rx="10" fill="#eff6ff" stroke="#93c5fd" />
-  <text x="690" y="84" class="sans h2" fill="#1e3a8a">远端为何放弃 HTTP+SSE？</text>
-  <text x="690" y="110" class="sans sub">旧版要拆两条连接（GET SSE +</text>
-  <text x="690" y="128" class="sans sub">POST 发命令），K8s 多副本必须</text>
-  <text x="690" y="146" class="sans sub">做粘性会话，Serverless 直接死。</text>
-  <rect x="690" y="162" width="222" height="50" rx="7" fill="#ffffff" stroke="#93c5fd" />
-  <text x="702" y="182" class="mono tag" fill="#0081f2">→ 演进为 Streamable HTTP</text>
-  <text x="702" y="200" class="sans muted">单端点 /mcp，按需才升 SSE 流</text>
-
-  <line x1="32" y1="252" x2="928" y2="252" stroke="#eceae4" />
-  <text x="32" y="284" class="sans h1">二、清醒选型：挂 10 个 MCP 的“上下文税” vs 直接给 Agent 一个 CLI</text>
-
-  <rect x="32" y="304" width="436" height="210" rx="10" fill="#fffbeb" stroke="#fde68a" />
-  <text x="48" y="330" class="sans h2" fill="#92400e">全量挂载 10 个 MCP Server（120 个工具）</text>
-  <text x="48" y="356" class="sans sub">• 还没跟用户说第一句话，光 tools[] 定义就先吃掉 25,000+ Tokens！</text>
-  <text x="48" y="378" class="sans sub">• 同名/相似工具挤满视野，大模型选错工具的概率直线上升</text>
-  <text x="48" y="400" class="sans sub">• 必须配合 Deferred Loading（工具搜索按需加载）止血</text>
-  <rect x="48" y="424" width="404" height="72" rx="8" fill="#ffffff" stroke="#fcd34d" />
-  <text x="62" y="448" class="sans tag" fill="#065f46">✓ MCP 真正不可替代的场景：</text>
-  <text x="62" y="468" class="sans muted">无 Shell 权限的桌面/网页宿主（如 Claude Desktop）、</text>
-  <text x="62" y="485" class="sans muted">需要 OAuth 2.1 统一鉴权的 SaaS 生态与非技术人员即插即用。</text>
-
-  <rect x="492" y="304" width="436" height="210" rx="10" fill="#f7fbf9" stroke="#86efac" />
-  <text x="508" y="330" class="sans h2" fill="#065f46">Coding Agent 已有 Shell 时：直接给 CLI + --help</text>
-  <text x="508" y="356" class="sans sub">• 初始上下文税 = 0（只需告诉模型“机器上有 gh / kubectl”）</text>
-  <text x="508" y="378" class="sans sub">• 用到时自己跑 gh pr --help 按需查文档，用完可 jq / grep 过滤</text>
-  <text x="508" y="400" class="sans sub">• 调试极简单：人类开发者复制同一条命令就能在终端复现</text>
-  <rect x="508" y="424" width="404" height="72" rx="8" fill="#ffffff" stroke="#86efac" />
-  <text x="522" y="448" class="mono muted" fill="#047857">$ gh pr view 42 --json title,files | jq '.files[].path'</text>
-  <text x="522" y="470" class="sans muted">用 Unix 管道在沙箱里就把 10MB 脏数据裁成 200 字节再给模型，</text>
-  <text x="522" y="487" class="sans muted">比 MCP 一股脑把整份 JSON 塞回上下文省钱十倍！</text>
+  <rect x="0.5" y="0.5" width="959" height="539" rx="14" fill="#ffffff" stroke="#dae1e9"/>
+  <text x="32" y="43" class="title" style="fill:#165bbb">07</text>
+  <text x="86" y="43" class="title">一次工具调用的标准流、HTTP 版本与输入用量</text>
+  <path d="M32 64L928 64" stroke="#dae1e9" stroke-width="1.5"/>
+  <rect x="32" y="88" width="222" height="152" rx="9" fill="#182132" stroke="none"/>
+  <text x="52" y="121" class="head" style="fill:#ffffff">宿主中的 MCP 客户端</text>
+  <text x="52" y="157" style="fill:#ffffff">发送请求 id = 7</text>
+  <text x="52" y="184" style="fill:#ffffff">按行解析 stdout</text>
+  <text x="52" y="211" style="fill:#ffffff">单独读取诊断日志</text>
+  <rect x="664" y="88" width="264" height="152" rx="9" fill="#edf5ff" stroke="none"/>
+  <text x="684" y="121" class="head" style="fill:#165bbb">工具服务 · 子进程</text>
+  <text x="684" y="157" class="code">list_pr_files({pr:42})</text>
+  <text x="684" y="184" class="code">content → src/pay.ts</text>
+  <text x="684" y="211" class="code" style="fill:#087657">日志 → db connected</text>
+  <text x="458" y="114" text-anchor="middle" class="code" style="fill:#165bbb">stdin  ·  tools/call</text>
+  <path d="M268 124L650 124" stroke="#165bbb" stroke-width="2" marker-end="url(#blue)"/>
+  <text x="458" y="161" text-anchor="middle" class="code" style="fill:#165bbb">stdout  ·  JSON-RPC</text>
+  <path d="M650 171L268 171" stroke="#165bbb" stroke-width="2" marker-end="url(#blue)"/>
+  <text x="458" y="208" text-anchor="middle" class="code" style="fill:#087657">stderr  ·  诊断日志</text>
+  <path d="M650 218L268 218" stroke="#087657" stroke-width="2" marker-end="url(#green)"/>
+  <text x="32" y="271" style="fill:#b42d3f">若第一行 stdout 是 db connected，该行无法解析。后续处理取决于客户端策略。</text>
+  <text x="32" y="319" class="head">远程传输</text>
+  <text x="195" y="319" class="head">客户端怎样开始请求</text>
+  <path d="M32 332L928 332" stroke="#dae1e9" stroke-width="1.5"/>
+  <text x="32" y="357" class="code" style="fill:#506074">2024-11-05</text>
+  <text x="195" y="357" style="fill:#253449">HTTP + SSE · 先从 endpoint 事件取得 POST 地址</text>
+  <text x="32" y="388" class="code" style="fill:#506074">2025-11-25</text>
+  <text x="195" y="388" style="fill:#253449">Streamable HTTP · 初始化握手，会话标识可选，独立 GET 流可返回 405</text>
+  <text x="32" y="419" class="code" style="fill:#165bbb">2026-07-28</text>
+  <text x="195" y="419" style="fill:#165bbb">Streamable HTTP · 每次 POST 自带版本和能力，无初始化、协议会话或独立 GET 流</text>
+  <rect x="32" y="444" width="896" height="70" rx="9" fill="#eaf8f2" stroke="none"/>
+  <text x="50" y="472" class="head" style="fill:#087657">输入估算 · 假设每份定义 220 Token</text>
+  <text x="50" y="498" style="fill:#253449">全量 120 × 220 = 26,400　　按需 650 + 220 = 870　　仅命令说明 120　　均不含工具结果</text>
 </svg>

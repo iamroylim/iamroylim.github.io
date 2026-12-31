@@ -17,19 +17,19 @@ const seriesCards = SERIES_LIST.map((series) => {
 ---
 
 <BaseLayout
-  title="技术专栏"
-  description="三套互补的 AI Agent 长篇工程专栏：搭出工业级 Runtime、深挖周边生态底座、建立可量化的评测与迭代闭环。"
+  title="AI Agent 技术专栏"
+  description="三套 AI Agent 技术专栏：任务执行与持久化运行、模型接口与工具连接、评测方法与发布检查。"
 >
   <section class="series-hub-page">
     <header class="series-hero">
       <div class="series-eyebrow">
         <span>技术专栏</span>
         <span class="meta-dot" aria-hidden="true">·</span>
-        <span>共 {seriesCards.length} 套体系</span>
+        <span>共 {seriesCards.length} 套</span>
       </div>
-      <h1 class="series-h1">造出来、懂底座、测得准：三套 AI Agent 专栏</h1>
+      <h1 class="series-h1">AI Agent 技术专栏</h1>
       <p class="series-lead">
-        一套<strong>纵向搭骨架</strong>（从零搭建工业级 Agent Runtime），一套<strong>横向拆盲区</strong>（追问每天顺手在用的 SSE、Markdown、MCP、向量检索与沙箱，为什么赢下的是它而不是隔壁方案），一套<strong>闭环稳发版</strong>（把 Agent 评测做成可回归的工程标尺与线上飞轮）。
+        想看懂一个 Agent 如何从提交请求运行到完成，从第一套开始；想看懂模型流式输出、分词缓存、工具协议与命令执行，阅读第二套；想检查一次改动是否引入错误，阅读第三套。
       </p>
     </header>
 
@@ -70,7 +70,7 @@ const seriesCards = SERIES_LIST.map((series) => {
 
               <div class="series-hub-actions">
                 <a class="pill-btn" href={href}>
-                  查看完整路线 →
+                  查看专栏目录 →
                 </a>
                 {firstPost && (
                   <a class="ghost-btn" href={`/posts/${firstPost.id}/`}>

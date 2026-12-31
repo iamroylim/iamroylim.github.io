@@ -1,104 +1,41 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 960 510" width="960" height="510" role="img" aria-label="Partial JSON 增量解析状态机原理图：一边吐半截 JSON 一边压栈补全闭合括号">
+<svg xmlns="http://www.w3.org/2000/svg" width="900" height="515" viewBox="0 0 900 515" role="img" aria-label="文件路径未闭合时，依据 inString、escaped 和待闭合括号栈生成预览，保留真实参数">
   <defs>
     <style>
-      .sans { font-family: -apple-system, BlinkMacSystemFont, "PingFang SC", "Hiragino Sans GB", "Microsoft YaHei", sans-serif; }
-      .mono { font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; }
-      .h1:not([fill]) { fill: #1a1a1a; }
-      .h1 { font-size: 16px; font-weight: 700; }
-      .h2:not([fill]) { fill: #1a1a1a; }
-      .h2 { font-size: 13px; font-weight: 600; }
-      .sub:not([fill]) { fill: #525252; }
-      .sub { font-size: 11.5px; }
-      .muted:not([fill]) { fill: #737373; }
-      .muted { font-size: 10.6px; }
-      .tag { font-size: 11px; font-weight: 600; }
+      text { font-family: -apple-system, BlinkMacSystemFont, "PingFang SC", "Microsoft YaHei", sans-serif; }
+      .title { font-size: 23px; font-weight: 700; }
+      .label { font-size: 17px; font-weight: 650; }
+      .body { font-size: 16px; }
+      .code { font: 15px ui-monospace, Menlo, Consolas, monospace; }
+      .edge { stroke: #66788d; stroke-width: 1.7; fill: none; }
     </style>
-    <marker id="arr-p" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6.5" markerHeight="6.5" orient="auto">
-      <path d="M0 1L9 5L0 9Z" fill="#0081f2" />
-    </marker>
-    <marker id="arr-pg" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6.5" markerHeight="6.5" orient="auto">
-      <path d="M0 1L9 5L0 9Z" fill="#047857" />
-    </marker>
+    <marker id="arrow" viewBox="0 0 8 8" refX="7" refY="4" markerWidth="6" markerHeight="6" orient="auto"><path d="M0 0 L8 4 L0 8 Z" fill="#66788d"/></marker>
   </defs>
-
-  <rect width="960" height="510" rx="14" fill="#ffffff" />
-  <rect x="0.5" y="0.5" width="959" height="509" rx="13.5" fill="none" stroke="#e7e5e0" />
-
-  <text x="32" y="38" class="sans h1">大模型 JSON 只吐了一半，前端怎么实时画卡片？—— Partial JSON 括号栈补全原理</text>
-  <text x="32" y="58" class="sans sub">直接调 JSON.parse() 100% 抛 SyntaxError；增量解析器只干一件事：扫一遍已收字符，把还没关上的门按反序全补上</text>
-
-  <!-- Step 1: Incoming half-baked JSON -->
-  <rect x="32" y="82" width="268" height="236" rx="10" fill="#fef2f2" stroke="#fecaca" />
-  <text x="48" y="108" class="mono tag" fill="#b91c1c">STEP 1 · 收到的半截字符串</text>
-  <rect x="48" y="122" width="236" height="114" rx="8" fill="#1a1a19" />
-  <text x="60" y="146" class="mono muted" fill="#e5e7eb">&#123;</text>
-  <text x="60" y="166" class="mono muted" fill="#e5e7eb">  "title": "修超时Bug",</text>
-  <text x="60" y="186" class="mono muted" fill="#e5e7eb">  "files": [</text>
-  <text x="60" y="206" class="mono muted" fill="#fca5a5">    &#123;"path": "src/sse.ts</text>
-  <text x="60" y="226" class="mono muted" fill="#f87171">                        ▲ 断在这里!</text>
-  <text x="48" y="260" class="sans sub" fill="#991b1b">标准 JSON.parse()：</text>
-  <text x="48" y="280" class="mono muted" fill="#b91c1c">✗ Unterminated string</text>
-  <text x="48" y="300" class="sans muted">只能干等 8 秒全吐完再显示，体验极差</text>
-
-  <path d="M300 200H334" stroke="#0081f2" stroke-width="2" marker-end="url(#arr-p)" />
-
-  <!-- Step 2: Scanner & Stack -->
-  <rect x="340" y="82" width="280" height="236" rx="10" fill="#eff6ff" stroke="#93c5fd" />
-  <text x="356" y="108" class="mono tag" fill="#0081f2">STEP 2 · 扫描状态机 + 括号栈</text>
-  <text x="356" y="132" class="sans sub">从头扫一遍，记录 3 个状态：</text>
-
-  <rect x="356" y="144" width="248" height="44" rx="7" fill="#ffffff" stroke="#bfdbfe" />
-  <text x="368" y="163" class="mono tag" fill="#1e3a8a">inString = true</text>
-  <text x="368" y="180" class="sans muted">发现引号没闭合（注意跳过 \" 转义）</text>
-
-  <rect x="356" y="198" width="248" height="52" rx="7" fill="#ffffff" stroke="#bfdbfe" />
-  <text x="368" y="218" class="mono tag" fill="#1e3a8a">openStack = [ '&#123;', '[', '&#123;' ]</text>
-  <text x="368" y="238" class="sans muted">按打开顺序压栈，结尾残缺的逗号/冒号裁掉</text>
-
-  <rect x="356" y="260" width="248" height="44" rx="7" fill="#0081f2" />
-  <text x="480" y="287" text-anchor="middle" class="mono tag" fill="#ffffff">反向弹栈补齐后缀： " &#125; ] &#125;</text>
-
-  <path d="M620 200H654" stroke="#047857" stroke-width="2" marker-end="url(#arr-pg)" />
-
-  <!-- Step 3: Valid JSON -> Live UI -->
-  <rect x="660" y="82" width="268" height="236" rx="10" fill="#f7fbf9" stroke="#86efac" />
-  <text x="676" y="108" class="mono tag" fill="#047857">STEP 3 · 补完即合法，立刻渲染</text>
-  <rect x="676" y="122" width="236" height="90" rx="8" fill="#ffffff" stroke="#bbf7d0" />
-  <text x="688" y="144" class="mono muted" fill="#065f46">JSON.parse(repaired) ✓</text>
-  <text x="688" y="165" class="mono muted">title: "修超时Bug"</text>
-  <text x="688" y="185" class="mono muted">files[0].path: "src/sse.ts"</text>
-  <text x="688" y="203" class="sans muted" fill="#047857">（其余字段未到达，先按可选渲染）</text>
-
-  <rect x="676" y="224" width="236" height="80" rx="8" fill="#ecfdf5" stroke="#10b981" />
-  <text x="690" y="247" class="sans h2" fill="#065f46">前端卡片已实时亮起</text>
-  <text x="690" y="269" class="sans sub" fill="#064e3b">标题：修超时Bug</text>
-  <text x="690" y="291" class="mono muted" fill="#047857">▸ 正在修改 src/sse.ts ...</text>
-
-  <!-- Edge cases strip at bottom -->
-  <rect x="32" y="338" width="896" height="148" rx="10" fill="#faf9f6" stroke="#e5e2da" />
-  <text x="48" y="364" class="sans h2">最容易把新手写哭的 4 个边界截断点（生产级 Partial Parser 必须处理）</text>
-
-  <rect x="48" y="380" width="204" height="88" rx="8" fill="#ffffff" stroke="#dedbd3" />
-  <text x="60" y="402" class="mono tag" fill="#b45309">① 断在转义符后</text>
-  <text x="60" y="424" class="mono muted">"...hello\</text>
-  <text x="60" y="444" class="sans muted">直接补 " 会变成 \" 依然报错</text>
-  <text x="60" y="460" class="sans muted" fill="#047857">解：先去掉末尾孤立 \</text>
-
-  <rect x="268" y="380" width="204" height="88" rx="8" fill="#ffffff" stroke="#dedbd3" />
-  <text x="280" y="402" class="mono tag" fill="#b45309">② 断在孤立 Key 后</text>
-  <text x="280" y="424" class="mono muted">&#123;"a":1, "title":</text>
-  <text x="280" y="444" class="sans muted">有 key 没 value，补 &#125; 违法</text>
-  <text x="280" y="460" class="sans muted" fill="#047857">解：补 null 或裁掉末尾悬空键</text>
-
-  <rect x="488" y="380" width="204" height="88" rx="8" fill="#ffffff" stroke="#dedbd3" />
-  <text x="500" y="402" class="mono tag" fill="#b45309">③ 断在关键字中间</text>
-  <text x="500" y="424" class="mono muted">&#123;"ok": tr</text>
-  <text x="500" y="444" class="sans muted">tr / fal / nu 都不是合法字面量</text>
-  <text x="500" y="460" class="sans muted" fill="#047857">解：截回逗号前或补完字面量</text>
-
-  <rect x="708" y="380" width="204" height="88" rx="8" fill="#ffffff" stroke="#dedbd3" />
-  <text x="720" y="402" class="mono tag" fill="#b45309">④ 断在尾逗号后</text>
-  <text x="720" y="424" class="mono muted">["a", "b",</text>
-  <text x="720" y="444" class="sans muted">JSON 严禁尾随逗号 ,]</text>
-  <text x="720" y="460" class="sans muted" fill="#047857">解：弹栈前先剥掉末尾逗号</text>
+  <rect x="0.5" y="0.5" width="899" height="514" rx="14" fill="#fff" stroke="#dce1e7"/>
+  <text x="28" y="40" class="title" fill="#172334">只在预览副本中补齐 JSON</text>
+  <text x="28" y="70" class="body" fill="#435163">输入在文件路径的第一个字符后暂停。保存原文，后续内容仍从这里继续追加。</text>
+  <line x1="28" y1="90" x2="872" y2="90" stroke="#dce1e7"/>
+  <rect x="28" y="110" width="844" height="72" rx="10" fill="#f7f8fa" stroke="#dce1e7"/>
+  <text x="47" y="152" class="code" fill="#172334">{"files":[{"path":"a</text>
+  <path d="M314 147 L236 147" class="edge" marker-end="url(#arrow)"/>
+  <text x="328" y="152" class="body" fill="#435163">当前接收位置 · 文件路径仍可能继续变化</text>
+  <rect x="28" y="206" width="254" height="119" rx="10" fill="#eff6ff" stroke="#b9d6fa"/>
+  <text x="44" y="235" class="label" fill="#17569e">01 · 字符串状态</text>
+  <text x="44" y="265" class="code" fill="#17569e">inString = true</text>
+  <text x="44" y="292" class="code" fill="#17569e">escaped = false</text>
+  <rect x="322" y="206" width="254" height="119" rx="10" fill="#f4f1ff" stroke="#d5caf8"/>
+  <text x="338" y="235" class="label" fill="#63459a">02 · 待闭合栈</text>
+  <text x="338" y="265" class="code" fill="#63459a">["}", "]", "}"]</text>
+  <text x="338" y="292" class="body" fill="#172334">从右向左取出</text>
+  <rect x="616" y="206" width="256" height="119" rx="10" fill="#eaf8f3" stroke="#a3deca"/>
+  <text x="632" y="235" class="label" fill="#086650">03 · 临时追加</text>
+  <text x="632" y="265" class="code" fill="#086650">"}]}</text>
+  <text x="632" y="292" class="body" fill="#172334">先关闭字符串，再补括号</text>
+  <path d="M287 267 L317 267" class="edge" marker-end="url(#arrow)"/>
+  <path d="M581 267 L611 267" class="edge" marker-end="url(#arrow)"/>
+  <rect x="28" y="347" width="844" height="75" rx="10" fill="#eaf8f3" stroke="#a3deca"/>
+  <text x="47" y="377" class="label" fill="#435163">预览</text>
+  <text x="129" y="377" class="code" fill="#172334">{"files":[{"path":"a"}]}</text>
+  <text x="47" y="404" class="body" fill="#435163">a 是待确认的文件路径。校验原始参数和访问权限之前，不执行读取。</text>
+  <rect x="28" y="445" width="844" height="46" rx="8" fill="#fff7e7" stroke="#efd49c"/>
+  <text x="44" y="474" class="body" fill="#925112">遇到 [tr、1e、\u4 或未结束的转义时，等待后续输入。字符串末尾的空格也属于原值。</text>
 </svg>

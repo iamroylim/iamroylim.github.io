@@ -1,10 +1,13 @@
 ---
 import '../../styles/slide-deck.css';
+import { renderInlineMarkup } from '../../lib/inline-markup';
 import {
   TINY_AGENT_COMMIT,
   githubBlobUrl,
+  type CodeLine,
   type LayerKind,
   type SlideDeck,
+  type TagTone,
 } from '../../data/slide-decks/types';
 
 interface Props {
@@ -15,42 +18,54 @@ interface Props {
 const { deck, variant = 'post' } = Astro.props;
 const total = deck.slides.length;
 const shortSha = TINY_AGENT_COMMIT.slice(0, 7);
+const sourceKind = deck.sourceKind ?? 'repo';
+const isRepo = sourceKind === 'repo';
+const headerBadge = isRepo ? (deck.sourceBadge ?? `tiny-agent@${shortSha}`) : deck.sourceBadge;
 
-const LAYER_BADGE: Record<LayerKind, string> = {
+const REPO_LAYER_BADGE: Record<LayerKind, string> = {
   memory: '仅内存 · 崩溃会丢',
   persisted: '已落盘 · 崩溃可见',
   signal: '易失信号 · 可降级',
   http: '接口请求 / 响应',
 };
 
-const escapeHtml = (s: string) =>
-  s.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
+const EXAMPLE_LAYER_BADGE: Record<LayerKind, string> = {
+  memory: '当前状态',
+  persisted: '已保存 / 结果',
+  signal: '事件 / 信号',
+  http: '请求 / 响应',
+};
 
-const inline = (s: string) =>
-  escapeHtml(s)
-    .replace(/`([^`]+)`/g, '<code>$1</code>')
-    .replace(/\*\*([^*]+)\*\*/g, '<strong>$1</strong>');
+const LAYER_BADGE = isRepo ? REPO_LAYER_BADGE : EXAMPLE_LAYER_BADGE;
 
-const tagTone = (tag: string): string => {
-  if (/仅内存/.test(tag)) return 'mem';
-  if (/拦截|退出|判停/.test(tag)) return 'warn';
-  if (/写库|落盘|领任务|存档/.test(tag)) return 'disk';
+const inline = renderInlineMarkup;
+
+const resolveTagTone = (line: CodeLine): TagTone => {
+  if (line.tagTone) return line.tagTone;
+  const tag = line.tag ?? '';
+  if (/仅内存|缓冲|易失|临时|采样/.test(tag)) return 'mem';
+  if (/拦截|退出|判停|丢包|超时|乱码|注入|误杀|阻断|泄漏|失效|报错|拒绝|失败|越权|429|400|503/.test(tag)) return 'warn';
+  if (/写库|落盘|领任务|存档|通过|命中|去重|脱敏|放行|发布|提交|确认|生效/.test(tag)) return 'disk';
   return 'info';
 };
 
-const prepareLines = (lines: SlideDeck['slides'][number]['lines']) => {
-  const realIndents = lines
-    .filter((l) => l.num !== null && l.text.trim().length > 0)
+const prepareLines = (lines: CodeLine[]) => {
+  const hasLineNums = lines.some((l) => l.num !== null);
+  const measured = lines
+    .filter((l) => (hasLineNums ? l.num !== null : !l.dim) && l.text.trim().length > 0)
     .map((l) => l.text.match(/^ */)?.[0].length ?? 0);
-  const commonIndent = realIndents.length ? Math.min(...realIndents) : 0;
+  const commonIndent = measured.length ? Math.min(...measured) : 0;
 
-  return lines.map((l) => {
-    const leading = l.text.match(/^ */)?.[0].length ?? 0;
-    const dedented = l.text.slice(Math.min(commonIndent, leading));
-    const relIndent = dedented.trim().length ? (dedented.match(/^ */)?.[0].length ?? 0) : 0;
-    const gloss = l.gloss ? l.gloss.replace(/^←\s*/, '') : undefined;
-    return { ...l, dedented, relIndent, gloss };
-  });
+  return {
+    hasLineNums,
+    items: lines.map((l) => {
+      const leading = l.text.match(/^ */)?.[0].length ?? 0;
+      const dedented = l.text.slice(Math.min(commonIndent, leading));
+      const relIndent = dedented.trim().length ? (dedented.match(/^ */)?.[0].length ?? 0) : 0;
+      const gloss = l.gloss ? l.gloss.replace(/^←\s*/, '') : undefined;
+      return { ...l, dedented, relIndent, gloss };
+    }),
+  };
 };
 ---
 
@@ -65,7 +80,14 @@ const prepareLines = (lines: SlideDeck['slides'][number]['lines']) => {
       <div class="td-eyebrow-row">
         <span class="td-dot" aria-hidden="true"></span>
         <span class="td-label">{deck.label}</span>
-        <span class="td-sha" title={`源码基线 commit ${TINY_AGENT_COMMIT}`}>tiny-agent@{shortSha}</span>
+        {headerBadge && (
+          <span
+            class="td-sha"
+            title={isRepo ? `源码基线 commit ${TINY_AGENT_COMMIT}` : undefined}
+          >
+            {headerBadge}
+          </span>
+        )}
       </div>
       <h2 class="td-title" set:html={inline(deck.title)} />
       {deck.subtitle && <p class="td-subtitle" set:html={inline(deck.subtitle)} />}
@@ -82,7 +104,7 @@ const prepareLines = (lines: SlideDeck['slides'][number]['lines']) => {
     <div class="td-mode-note" set:html={inline(deck.modeNote)} />
   )}
 
-  <nav class="td-strip" role="tablist" aria-label="源码讲解步骤">
+  <nav class="td-strip" role="tablist" aria-label={isRepo ? '源码讲解步骤' : '分步讲解导航'}>
     {deck.slides.map((slide, i) => (
       <button
         type="button"
@@ -102,11 +124,15 @@ const prepareLines = (lines: SlideDeck['slides'][number]['lines']) => {
 
   <div class="td-stage">
     {deck.slides.map((slide, i) => {
-      const ghUrl = githubBlobUrl(slide.file, slide.lineRange);
-      const rangeLabel =
-        slide.lineRange[0] === slide.lineRange[1]
+      const linkUrl =
+        slide.sourceUrl ?? (isRepo && slide.lineRange ? githubBlobUrl(slide.file, slide.lineRange) : undefined);
+      const linkLabel = slide.sourceLabel ?? (isRepo ? 'GitHub 源码 ↗' : '参考规范 ↗');
+      const rangeLabel = slide.lineRange
+        ? slide.lineRange[0] === slide.lineRange[1]
           ? `L${slide.lineRange[0]}`
-          : `L${slide.lineRange[0]}–L${slide.lineRange[1]}`;
+          : `L${slide.lineRange[0]}–L${slide.lineRange[1]}`
+        : undefined;
+      const prepared = prepareLines(slide.lines);
       return (
         <article
           id={`${deck.id}-panel-${i}`}
@@ -121,9 +147,12 @@ const prepareLines = (lines: SlideDeck['slides'][number]['lines']) => {
           </div>
 
           <div class="td-grid">
-            <div class="td-code-card is-wrapped" data-td-code-card>
+            <div class:list={['td-code-card', 'is-wrapped', !prepared.hasLineNums ? 'no-ln' : null]} data-td-code-card>
               <div class="td-code-bar">
-                <span class="td-code-file">{slide.file}<span class="td-code-lines">:{rangeLabel}</span></span>
+                <span class="td-code-file">
+                  {slide.file}
+                  {rangeLabel && <span class="td-code-lines">:{rangeLabel}</span>}
+                </span>
                 <div class="td-code-actions">
                   <button
                     type="button"
@@ -134,15 +163,19 @@ const prepareLines = (lines: SlideDeck['slides'][number]['lines']) => {
                   >
                     换行
                   </button>
-                  <a class="td-code-link" href={ghUrl} target="_blank" rel="noopener noreferrer">
-                    GitHub 源码 ↗
-                  </a>
+                  {linkUrl && (
+                    <a class="td-code-link" href={linkUrl} target="_blank" rel="noopener noreferrer">
+                      {linkLabel}
+                    </a>
+                  )}
                 </div>
               </div>
-              <div class="td-code-body" role="region" aria-label={`${slide.file} 源码片段`}>
-                {prepareLines(slide.lines).map((line) => (
+              <div class="td-code-body" role="region" aria-label={`${slide.file} ${isRepo ? '源码片段' : '示例片段'}`}>
+                {prepared.items.map((line) => (
                   <div class:list={['td-code-row', line.highlight ? 'is-hi' : null, line.dim ? 'is-dim' : null]}>
-                    <span class="td-ln" aria-hidden="true">{line.num ?? '···'}</span>
+                    {prepared.hasLineNums && (
+                      <span class="td-ln" aria-hidden="true">{line.num ?? '···'}</span>
+                    )}
                     <span
                       class="td-line-wrap"
                       style={line.relIndent ? `--indent:${line.relIndent}` : undefined}
@@ -151,7 +184,7 @@ const prepareLines = (lines: SlideDeck['slides'][number]['lines']) => {
                       {line.gloss && <span class="td-code-gloss">// {line.gloss}</span>}
                     </span>
                     {line.tag && (
-                      <span class={`td-code-tag td-code-tag--${tagTone(line.tag)}`}>{line.tag}</span>
+                      <span class={`td-code-tag td-code-tag--${resolveTagTone(line)}`}>{line.tag}</span>
                     )}
                   </div>
                 ))}

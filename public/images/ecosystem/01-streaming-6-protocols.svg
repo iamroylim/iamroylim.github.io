@@ -1,99 +1,44 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 960 560" width="960" height="560" role="img" aria-label="六种流式传输方案全景对比图：SSE、WebSocket、NDJSON、gRPC、WebRTC 与长轮询">
+<svg xmlns="http://www.w3.org/2000/svg" width="900" height="548" viewBox="0 0 900 548" role="img" aria-label="SSE、NDJSON、WebSocket、gRPC、WebRTC 与轮询的方向、消息边界和连接行为">
   <defs>
     <style>
-      .sans { font-family: -apple-system, BlinkMacSystemFont, "PingFang SC", "Hiragino Sans GB", "Microsoft YaHei", sans-serif; }
-      .mono { font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; }
-      .h1:not([fill]) { fill: #1a1a1a; }
-      .h1 { font-size: 16px; font-weight: 700; }
-      .h2:not([fill]) { fill: #1a1a1a; }
-      .h2 { font-size: 13.5px; font-weight: 600; }
-      .sub:not([fill]) { fill: #525252; }
-      .sub { font-size: 11.5px; }
-      .muted:not([fill]) { fill: #737373; }
-      .muted { font-size: 10.8px; }
-      .tag { font-size: 11px; font-weight: 600; }
+      text { font-family: -apple-system, BlinkMacSystemFont, "PingFang SC", "Microsoft YaHei", sans-serif; }
+      .title { font-size: 23px; font-weight: 700; }
+      .label { font-size: 17px; font-weight: 650; }
+      .body { font-size: 16px; }
+      .code { font: 15px ui-monospace, Menlo, Consolas, monospace; }
     </style>
   </defs>
-
-  <rect width="960" height="560" rx="14" fill="#ffffff" />
-  <rect x="0.5" y="0.5" width="959" height="559" rx="13.5" fill="none" stroke="#e7e5e0" />
-
-  <text x="32" y="38" class="sans h1">同样是把字“一口一口”送到浏览器：6 种传输方案各自的胜负手</text>
-  <text x="32" y="58" class="sans sub">大白话判断法则：先看「单向吐字还是双向抢话」，再看「走不走普通 HTTP 网关和 CDN」</text>
-
-  <!-- Card 1: SSE (Winner) -->
-  <rect x="32" y="78" width="286" height="214" rx="11" fill="#eff6ff" stroke="#0081f2" stroke-width="1.8" />
-  <rect x="48" y="92" width="136" height="22" rx="11" fill="#0081f2" />
-  <text x="116" y="107" text-anchor="middle" class="sans tag" fill="#ffffff">★ 文本 Agent 默认赢家</text>
-  <text x="48" y="138" class="sans h2" fill="#0f172a">1. SSE (text/event-stream)</text>
-  <text x="48" y="159" class="mono muted" fill="#1d4ed8">比喻：收音机直播（单向广播）</text>
-  <line x1="48" y1="170" x2="300" y2="170" stroke="#bfdbfe" />
-  <text x="48" y="191" class="sans sub">方向：Server ──► Client（单向）</text>
-  <text x="48" y="211" class="sans sub">穿透：普通 HTTP，CDN / 无状态 LB 友好</text>
-  <text x="48" y="231" class="sans sub">自带：event / id / : ping 心跳约定</text>
-  <rect x="48" y="246" width="254" height="32" rx="7" fill="#ffffff" stroke="#93c5fd" />
-  <text x="60" y="266" class="sans muted" fill="#1e40af">短板：不能双向发帧；原生仅 GET</text>
-
-  <!-- Card 2: WebSocket -->
-  <rect x="336" y="78" width="288" height="214" rx="11" fill="#faf9f6" stroke="#dedbd3" />
-  <rect x="352" y="92" width="112" height="22" rx="11" fill="#1a1a19" />
-  <text x="408" y="107" text-anchor="middle" class="sans tag" fill="#ffffff">双向高频交互</text>
-  <text x="352" y="138" class="sans h2">2. WebSocket (ws/wss)</text>
-  <text x="352" y="159" class="mono muted">比喻：拉一条电话专线（随时插嘴）</text>
-  <line x1="352" y1="170" x2="606" y2="170" stroke="#e7e5e0" />
-  <text x="352" y="191" class="sans sub">方向：Server ◄──► Client（全双工）</text>
-  <text x="352" y="211" class="sans sub">穿透：需 101 升级，有状态长连难扩容</text>
-  <text x="352" y="231" class="sans sub">适用：实时语音打断、协作白板、内网隧道</text>
-  <rect x="352" y="246" width="256" height="32" rx="7" fill="#ffffff" stroke="#e5e2da" />
-  <text x="364" y="266" class="sans muted">短板：一问一答用它杀鸡用牛刀，需自建重连</text>
-
-  <!-- Card 3: HTTP Chunked + NDJSON -->
-  <rect x="642" y="78" width="286" height="214" rx="11" fill="#faf9f6" stroke="#dedbd3" />
-  <rect x="658" y="92" width="118" height="22" rx="11" fill="#e5e7eb" />
-  <text x="717" y="107" text-anchor="middle" class="sans tag" fill="#374151">本地 / 内部极简流</text>
-  <text x="658" y="138" class="sans h2">3. HTTP Chunked + NDJSON</text>
-  <text x="658" y="159" class="mono muted">比喻：快递按行扔纸条（\n 分隔）</text>
-  <line x1="658" y1="170" x2="910" y2="170" stroke="#e7e5e0" />
-  <text x="658" y="191" class="sans sub">方向：Server ──► Client（单向）</text>
-  <text x="658" y="211" class="sans sub">穿透：普通 HTTP，比 SSE 更裸更少字符</text>
-  <text x="658" y="231" class="sans sub">适用：Ollama 本地流、后端服务间传输</text>
-  <rect x="658" y="246" width="254" height="32" rx="7" fill="#ffffff" stroke="#e5e2da" />
-  <text x="670" y="266" class="sans muted">短板：没心跳注释也没标准 id，网关易掐断</text>
-
-  <!-- Card 4: gRPC / Connect -->
-  <rect x="32" y="310" width="286" height="186" rx="11" fill="#f7fbf9" stroke="#cde9db" />
-  <rect x="48" y="324" width="118" height="22" rx="11" fill="#d1fae5" />
-  <text x="107" y="339" text-anchor="middle" class="sans tag" fill="#065f46">后端微服务内部</text>
-  <text x="48" y="368" class="sans h2">4. gRPC / Connect Streaming</text>
-  <text x="48" y="388" class="mono muted">比喻：工厂内部集装箱专线（二进制）</text>
-  <text x="48" y="414" class="sans sub">优势：Protobuf 强类型、HTTP/2 极高吞吐</text>
-  <text x="48" y="434" class="sans sub">适用：网关 ↔ 推理引擎 / Worker ↔ 沙箱</text>
-  <rect x="48" y="449" width="254" height="32" rx="7" fill="#ffffff" stroke="#bbf7d0" />
-  <text x="60" y="469" class="sans muted" fill="#065f46">短板：浏览器需代理转译，抓包调试门槛高</text>
-
-  <!-- Card 5: WebRTC -->
-  <rect x="336" y="310" width="288" height="186" rx="11" fill="#fdf8f3" stroke="#f0dcc4" />
-  <rect x="352" y="324" width="118" height="22" rx="11" fill="#ffedd5" />
-  <text x="411" y="339" text-anchor="middle" class="sans tag" fill="#9a3412">端到端音视频 Agent</text>
-  <text x="352" y="368" class="sans h2">5. WebRTC (UDP 优先)</text>
-  <text x="352" y="388" class="mono muted">比喻：微信实时语音通话（宁丢不卡）</text>
-  <text x="352" y="414" class="sans sub">优势：抗弱网抖动、百毫秒级实时语音打断</text>
-  <text x="352" y="434" class="sans sub">适用：OpenAI Realtime 语音 / 视频对话</text>
-  <rect x="352" y="449" width="256" height="32" rx="7" fill="#ffffff" stroke="#f5d0a9" />
-  <text x="364" y="469" class="sans muted" fill="#9a3412">短板：文本不能丢包，STUN/TURN 部署重</text>
-
-  <!-- Card 6: Polling -->
-  <rect x="642" y="310" width="286" height="186" rx="11" fill="#faf9f6" stroke="#dedbd3" />
-  <rect x="658" y="324" width="118" height="22" rx="11" fill="#f3f4f6" />
-  <text x="717" y="339" text-anchor="middle" class="sans tag" fill="#4b5563">极端受限环境兜底</text>
-  <text x="658" y="368" class="sans h2">6. 短轮询 / 长轮询 (Polling)</text>
-  <text x="658" y="388" class="mono muted">比喻：每隔 1 秒跑去问“写好了没？”</text>
-  <text x="658" y="414" class="sans sub">优势：100% 穿过最古董的企业防火墙</text>
-  <text x="658" y="434" class="sans sub">适用：离线批任务、流被拦截时的降级兜底</text>
-  <rect x="658" y="449" width="254" height="32" rx="7" fill="#ffffff" stroke="#e5e2da" />
-  <text x="670" y="469" class="sans muted">短板：没法丝滑逐字输出，高并发空转费资源</text>
-
-  <!-- Bottom rule bar -->
-  <rect x="32" y="510" width="896" height="34" rx="8" fill="#1a1a19" />
-  <text x="480" y="531" text-anchor="middle" class="sans tag" fill="#ffffff">一句话选型口诀：文本/工具流无脑 SSE · 语音打断上 WebRTC/WS · 后端内网跑 gRPC · 防火墙掐流降级轮询</text>
+  <rect x="0.5" y="0.5" width="899" height="547" rx="14" fill="#fff" stroke="#dce1e7"/>
+  <text x="28" y="40" class="title" fill="#172334">一次提问，回答怎样返回浏览器？</text>
+  <text x="28" y="70" class="body" fill="#435163">先确认谁需要主动发消息，再检查一条消息如何结束以及连接何时关闭。</text>
+  <line x1="28" y1="90" x2="872" y2="90" stroke="#dce1e7"/>
+  <text x="43" y="121" class="label" fill="#435163">传输方式</text>
+  <text x="215" y="121" class="label" fill="#435163">方向与消息边界</text>
+  <text x="490" y="121" class="label" fill="#435163">连接与使用条件</text>
+  <rect x="28" y="139" width="844" height="46" rx="6" fill="#eff6ff" stroke="#b9d6fa"/>
+  <text x="43" y="168" class="label" fill="#17569e">SSE</text>
+  <text x="215" y="168" class="body" fill="#172334">服务端发送，空行结束事件</text>
+  <text x="490" y="168" class="body" fill="#172334">一次 HTTP 响应可连续发送多条事件</text>
+  <rect x="28" y="193" width="844" height="46" rx="6" fill="#f7f8fa" stroke="#dce1e7"/>
+  <text x="43" y="222" class="label" fill="#17569e">NDJSON</text>
+  <text x="215" y="222" class="body" fill="#172334">单向返回，每行一份 JSON</text>
+  <text x="490" y="222" class="body" fill="#172334">读取到换行后解析，恢复规则由应用定义</text>
+  <rect x="28" y="247" width="844" height="46" rx="6" fill="#f7f8fa" stroke="#dce1e7"/>
+  <text x="43" y="276" class="label" fill="#17569e">WebSocket</text>
+  <text x="215" y="276" class="body" fill="#172334">双向通信，按消息读取</text>
+  <text x="490" y="276" class="body" fill="#172334">连接建立后，双方均可主动发送消息</text>
+  <rect x="28" y="301" width="844" height="46" rx="6" fill="#f7f8fa" stroke="#dce1e7"/>
+  <text x="43" y="330" class="label" fill="#17569e">gRPC</text>
+  <text x="215" y="330" class="body" fill="#172334">由方法定义请求和响应类型</text>
+  <text x="490" y="330" class="body" fill="#172334">浏览器可用 gRPC-Web 或 Connect</text>
+  <rect x="28" y="355" width="844" height="46" rx="6" fill="#f7f8fa" stroke="#dce1e7"/>
+  <text x="43" y="384" class="label" fill="#17569e">WebRTC</text>
+  <text x="215" y="384" class="body" fill="#172334">数据通道支持双向消息</text>
+  <text x="490" y="384" class="body" fill="#172334">先建立对等连接，可选可靠或部分可靠传输</text>
+  <rect x="28" y="409" width="844" height="46" rx="6" fill="#f7f8fa" stroke="#dce1e7"/>
+  <text x="43" y="438" class="label" fill="#17569e">短轮询与长轮询</text>
+  <text x="215" y="438" class="body" fill="#172334">客户端反复请求，服务端响应</text>
+  <text x="490" y="438" class="body" fill="#172334">短轮询定时查询，长轮询等待更新或超时</text>
+  <rect x="28" y="479" width="844" height="46" rx="8" fill="#eaf8f3" stroke="#a3deca"/>
+  <text x="44" y="508" class="body" fill="#086650">本例用 fetch 发送 POST，按 SSE 读取。原生 EventSource 使用 GET，可以自动尝试重连。</text>
 </svg>

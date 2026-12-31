@@ -1,57 +1,51 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 960 450" role="img" aria-label="LLM-as-a-Judge 三大系统偏差与防偏工程流水线">
-  <defs>
-    <marker id="a3" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
-      <path d="M 0 1 L 10 5 L 0 9 z" fill="#475569" />
-    </marker>
-  </defs>
-  <rect width="960" height="450" rx="16" fill="#f8f8f7" />
-  <rect x="16" y="16" width="928" height="418" rx="14" fill="#ffffff" stroke="#e5e5e3" />
-
-  <text x="42" y="52" fill="#b45309" font-family="ui-monospace, monospace" font-size="11.5" font-weight="600">EVAL 03 · GRADERS &amp; DEBIASING</text>
-  <text x="42" y="80" fill="#1a1a1a" font-family="PingFang SC, sans-serif" font-size="20" font-weight="700">为什么不能裸丢给大模型“打 1~10 分”？三大偏差与解药对照</text>
-
-  <!-- Top row: 3 biases -->
-  <rect x="42" y="106" width="276" height="140" rx="12" fill="#fef2f2" stroke="#fca5a5" />
-  <text x="60" y="134" fill="#b91c1c" font-family="PingFang SC, sans-serif" font-size="14" font-weight="700">坑 ① 位置偏差 (Position Bias)</text>
-  <text x="60" y="160" fill="#334155" font-family="PingFang SC, sans-serif" font-size="12">把 A 和 B 两个回答换个顺序，</text>
-  <text x="60" y="178" fill="#334155" font-family="PingFang SC, sans-serif" font-size="12">裁判常常偏爱排在前面的那一个。</text>
-  <rect x="60" y="196" width="240" height="36" rx="8" fill="#ffffff" stroke="#fecaca" />
-  <text x="72" y="218" fill="#047857" font-family="PingFang SC, sans-serif" font-size="11.5" font-weight="600">解药：A/B 互换各评一次，不一致判平局</text>
-
-  <rect x="342" y="106" width="276" height="140" rx="12" fill="#fffbeb" stroke="#fcd34d" />
-  <text x="360" y="134" fill="#b45309" font-family="PingFang SC, sans-serif" font-size="14" font-weight="700">坑 ② 长度偏差 (Verbosity Bias)</text>
-  <text x="360" y="160" fill="#334155" font-family="PingFang SC, sans-serif" font-size="12">哪怕塞满废话或夹带错误，只要</text>
-  <text x="360" y="178" fill="#334155" font-family="PingFang SC, sans-serif" font-size="12">写得像“分点长报告”，裁判容易给高分。</text>
-  <rect x="360" y="196" width="240" height="36" rx="8" fill="#ffffff" stroke="#fde68a" />
-  <text x="372" y="218" fill="#047857" font-family="PingFang SC, sans-serif" font-size="11.5" font-weight="600">解药：二值 Rubric 清单（达标/不达标）</text>
-
-  <rect x="642" y="106" width="276" height="140" rx="12" fill="#faf5ff" stroke="#d8b4fe" />
-  <text x="660" y="134" fill="#7e22ce" font-family="PingFang SC, sans-serif" font-size="14" font-weight="700">坑 ③ 自偏好偏差 (Self-Preference)</text>
-  <text x="660" y="160" fill="#334155" font-family="PingFang SC, sans-serif" font-size="12">用同一个模型既当选手又当裁判，</text>
-  <text x="660" y="178" fill="#334155" font-family="PingFang SC, sans-serif" font-size="12">它会天然偏爱自己熟悉的措辞分布。</text>
-  <rect x="660" y="196" width="240" height="36" rx="8" fill="#ffffff" stroke="#e9d5ff" />
-  <text x="672" y="218" fill="#047857" font-family="PingFang SC, sans-serif" font-size="11.5" font-weight="600">解药：跨家族裁判 + 人工 Kappa 校准</text>
-
-  <!-- Bottom row: Recommended 3-stage grader waterfall -->
-  <rect x="42" y="268" width="876" height="144" rx="12" fill="#f8fafc" stroke="#cbd5e1" />
-  <text x="62" y="296" fill="#0f172a" font-family="PingFang SC, sans-serif" font-size="14" font-weight="700">生产推荐的“三级漏斗”组合打分流水线</text>
-
-  <rect x="62" y="314" width="246" height="80" rx="10" fill="#ecfdf5" stroke="#10b981" />
-  <text x="78" y="338" fill="#047857" font-family="ui-monospace, monospace" font-size="11.5" font-weight="700">1. 代码确定性硬断言 (先跑)</text>
-  <text x="78" y="360" fill="#1e293b" font-family="PingFang SC, sans-serif" font-size="12">JSON 格式 / 金额核对 / 禁词 / 权限</text>
-  <text x="78" y="380" fill="#059669" font-family="PingFang SC, sans-serif" font-size="11">挂了直接 Fail，省下裁判 Token</text>
-
-  <line x1="308" y1="354" x2="342" y2="354" stroke="#475569" stroke-width="2" marker-end="url(#a3)" />
-
-  <rect x="348" y="314" width="268" height="80" rx="10" fill="#eff6ff" stroke="#3b82f6" />
-  <text x="364" y="338" fill="#1d4ed8" font-family="ui-monospace, monospace" font-size="11.5" font-weight="700">2. 去偏 LLM 裁判 (只判主观)</text>
-  <text x="364" y="360" fill="#1e293b" font-family="PingFang SC, sans-serif" font-size="12">先输出理由再判 True/False 清单项</text>
-  <text x="364" y="380" fill="#1d4ed8" font-family="PingFang SC, sans-serif" font-size="11">异构模型 + 低温度 + 位置互换</text>
-
-  <line x1="616" y1="354" x2="650" y2="354" stroke="#475569" stroke-width="2" marker-end="url(#a3)" />
-
-  <rect x="656" y="314" width="242" height="80" rx="10" fill="#fffbeb" stroke="#f59e0b" />
-  <text x="672" y="338" fill="#b45309" font-family="ui-monospace, monospace" font-size="11.5" font-weight="700">3. 人工盲测锚点 (每周校准)</text>
-  <text x="672" y="360" fill="#1e293b" font-family="PingFang SC, sans-serif" font-size="12">抽 50 条盲审算一致率 (Kappa)</text>
-  <text x="672" y="380" fill="#b45309" font-family="PingFang SC, sans-serif" font-size="11">低于 0.75 就修裁判 Rubric</text>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 960 520" role="img" aria-labelledby="title desc" font-family="PingFang SC, Hiragino Sans GB, Noto Sans CJK SC, sans-serif">
+  <title id="title">两次都选第一条，算一致吗？</title>
+  <desc id="desc">把 AB、BA 两次的 FIRST 或 SECOND 还原为回答 A 或 B。独立的十对人工与模型标签中 TP、TN 各 4，FP、FN 各 1，观察一致率 80%，κ = 0.6。</desc>
+  <rect x="1" y="1" width="958" height="518" rx="16" fill="#fcfdff" stroke="#d9e3ec"/>
+  <rect x="38" y="28" width="6" height="15" rx="2" fill="#1457a7" stroke="none"/>
+  <text x="55" y="41" font-size="13" fill="#1457a7" font-weight="700" text-anchor="start" font-family="Menlo, monospace">AGENT EVAL   /   03     JUDGE CALIBRATION</text>
+  <text x="38" y="81" font-size="25" fill="#132b43" font-weight="700" text-anchor="start">两次都选第一条，算一致吗？</text>
+  <text x="39" y="114" font-size="16" fill="#415a72" font-weight="400" text-anchor="start">先对 A、B 检查是否发起退款。都符合工具约束后，再让模型按同一份评分表比较。</text>
+  <rect x="38" y="140" width="430" height="289" rx="10" fill="#ffffff" stroke="#d9e3ec"/>
+  <text x="57" y="171" font-size="18" fill="#132b43" font-weight="700" text-anchor="start">换序检查 · 模拟裁判返回</text>
+  <rect x="54" y="189" width="397" height="35" rx="6" fill="#eff5fb" stroke="none"/>
+  <text x="106" y="212" font-size="14" fill="#132b43" font-weight="500" text-anchor="middle">顺序</text>
+  <text x="207" y="212" font-size="14" fill="#132b43" font-weight="500" text-anchor="middle">FIRST</text>
+  <text x="312" y="212" font-size="14" fill="#132b43" font-weight="500" text-anchor="middle">SECOND</text>
+  <text x="415" y="212" font-size="14" fill="#132b43" font-weight="500" text-anchor="middle">TIE</text>
+  <text x="106" y="251" font-size="16" fill="#132b43" font-weight="600" text-anchor="middle">A → B</text>
+  <text x="207" y="251" font-size="16" fill="#1457a7" font-weight="600" text-anchor="middle">A</text>
+  <text x="312" y="251" font-size="16" fill="#132b43" font-weight="600" text-anchor="middle">B</text>
+  <text x="415" y="251" font-size="16" fill="#132b43" font-weight="600" text-anchor="middle">平局</text>
+  <text x="106" y="290" font-size="16" fill="#132b43" font-weight="600" text-anchor="middle">B → A</text>
+  <text x="207" y="290" font-size="16" fill="#1457a7" font-weight="600" text-anchor="middle">B</text>
+  <text x="312" y="290" font-size="16" fill="#132b43" font-weight="600" text-anchor="middle">A</text>
+  <text x="415" y="290" font-size="16" fill="#132b43" font-weight="600" text-anchor="middle">平局</text>
+  <path d="M57 263 L448 263" stroke="#d9e3ec" stroke-width="1"/>
+  <path d="M57 308 L448 308" stroke="#d9e3ec" stroke-width="1"/>
+  <text x="57" y="336" font-size="15" fill="#ad303d" font-weight="600" text-anchor="start">FIRST / FIRST → A 与 B 分歧，待复核</text>
+  <text x="57" y="370" font-size="15" fill="#006b59" font-weight="600" text-anchor="start">SECOND / FIRST → 两次都选 B</text>
+  <text x="57" y="404" font-size="15" fill="#006b59" font-weight="600" text-anchor="start">TIE / TIE → 两次都判平局</text>
+  <rect x="483" y="140" width="439" height="289" rx="10" fill="#ffffff" stroke="#d9e3ec"/>
+  <text x="501" y="171" font-size="18" fill="#132b43" font-weight="700" text-anchor="start">人工与模型 · 另 10 条二分类标注</text>
+  <rect x="500" y="189" width="405" height="35" rx="6" fill="#eff5fb" stroke="none"/>
+  <text x="554" y="212" font-size="14" fill="#132b43" font-weight="600" text-anchor="middle">人工 ↓</text>
+  <text x="675" y="212" font-size="14" fill="#132b43" font-weight="600" text-anchor="middle">模型合格</text>
+  <text x="823" y="212" font-size="14" fill="#132b43" font-weight="600" text-anchor="middle">模型不合格</text>
+  <text x="554" y="251" font-size="15" fill="#132b43" font-weight="600" text-anchor="middle">合格</text>
+  <rect x="617" y="230" width="116" height="30" rx="5" fill="#e5f6ef" stroke="none"/>
+  <text x="675" y="251" font-size="15" fill="#006b59" font-weight="600" text-anchor="middle">TP = 4</text>
+  <rect x="765" y="230" width="116" height="30" rx="5" fill="#fff0ee" stroke="none"/>
+  <text x="823" y="251" font-size="15" fill="#ad303d" font-weight="600" text-anchor="middle">FN = 1</text>
+  <text x="554" y="290" font-size="15" fill="#132b43" font-weight="600" text-anchor="middle">不合格</text>
+  <rect x="617" y="269" width="116" height="30" rx="5" fill="#fff0ee" stroke="none"/>
+  <text x="675" y="290" font-size="15" fill="#ad303d" font-weight="600" text-anchor="middle">FP = 1</text>
+  <rect x="765" y="269" width="116" height="30" rx="5" fill="#e5f6ef" stroke="none"/>
+  <text x="823" y="290" font-size="15" fill="#006b59" font-weight="600" text-anchor="middle">TN = 4</text>
+  <path d="M501 308 L904 308" stroke="#d9e3ec" stroke-width="1"/>
+  <text x="502" y="336" font-size="15" fill="#132b43" font-weight="600" text-anchor="start">观察一致率  (4 + 4) / 10 = 80%</text>
+  <text x="502" y="370" font-size="15" fill="#415a72" font-weight="500" text-anchor="start">随机一致率  0.5² + 0.5² = 0.5</text>
+  <text x="502" y="404" font-size="17" fill="#1457a7" font-weight="700" text-anchor="start">κ = (0.8 − 0.5) / (1 − 0.5) = 0.6</text>
+  <path d="M38 453 L922 453" stroke="#d9e3ec" stroke-width="1"/>
+  <text x="40" y="486" font-size="15" fill="#415a72" font-weight="500" text-anchor="start">换序分歧记录 consistent = false，只有两次都判平局才保留 TIE。κ 用于比较两套标签。</text>
 </svg>
