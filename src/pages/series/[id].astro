@@ -50,6 +50,7 @@ const postByOrder = new Map<number, BlogPost>(
 );
 const defaultChipsLabel = guide?.chapterChipsLabel ?? '核心内容';
 const defaultDeckBadge = guide?.chapterDeckBadge ?? '含分步示例演示';
+const stripOrderPrefix = (title: string) => title.replace(/^\d+\s*[｜|·\-]\s*/, '');
 ---
 
 <BaseLayout
@@ -76,7 +77,7 @@ const defaultDeckBadge = guide?.chapterDeckBadge ?? '含分步示例演示';
       <div class="series-hero-actions">
         {firstPost && (
           <a class="pill-btn" href={`/posts/${firstPost.id}/`}>
-            从第 01 篇开始阅读 →
+            {firstPost.data.seriesOrder === 0 ? '从 00 前言开始阅读 →' : '从第 01 篇开始阅读 →'}
           </a>
         )}
         {guide?.lab && (
@@ -222,7 +223,7 @@ const defaultDeckBadge = guide?.chapterDeckBadge ?? '含分步示例演示';
                           </>
                         )}
                       </div>
-                      <h3 class="series-chapter-title">{meta?.cardTitle ?? post.data.title}</h3>
+                      <h3 class="series-chapter-title">{stripOrderPrefix(meta?.cardTitle ?? post.data.title)}</h3>
                       {meta?.question && (
                         <p class="series-chapter-question">
                           <span class="series-q-tag">本篇回答</span>

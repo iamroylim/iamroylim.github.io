@@ -49,6 +49,8 @@ interface Props {
 const { post, seriesCtx, related } = Astro.props;
 const displayTitle = (item: BlogPost) => getChapterMeta(item.id)?.cardTitle ?? item.data.title;
 const stripOrderPrefix = (title: string) => title.replace(/^\d+\s*[｜|·\-]\s*/, '');
+const railTitle = (item: BlogPost) =>
+  getChapterMeta(item.id)?.railTitle ?? stripOrderPrefix(displayTitle(item));
 const { Content, headings } = await render(post);
 const tocHeadings = headings
   .filter((h) => h.depth === 2 || h.depth === 3)
@@ -56,6 +58,8 @@ const tocHeadings = headings
 const readingMinutes = estimateReadingMinutes(post.body);
 const isoDate = formatIsoDate(post.data.pubDate);
 const deck = getPostDeck(post.id);
+const hasPreface = seriesCtx?.posts.some((item) => item.data.seriesOrder === 0) ?? false;
+const currentOrder = post.data.seriesOrder ?? (seriesCtx ? seriesCtx.index + 1 : 1);
 
 const jsonLd = {
   '@context': 'https://schema.org',
@@ -89,7 +93,11 @@ const jsonLd = {
           <span>专栏 · {seriesCtx.config.title}</span>
           <span class="meta-dot" aria-hidden="true">·</span>
           <span>
-            第 {formatOrder(post.data.seriesOrder ?? seriesCtx.index + 1)} / {formatOrder(seriesCtx.config.totalPlanned)} 篇
+            {currentOrder === 0
+              ? `00 前言 · 共 ${seriesCtx.config.totalPlanned} 篇`
+              : hasPreface
+                ? `第 ${formatOrder(currentOrder)} 篇 · 共 ${seriesCtx.config.totalPlanned} 篇`
+                : `第 ${formatOrder(currentOrder)} / ${formatOrder(seriesCtx.config.totalPlanned)} 篇`}
           </span>
         </a>
       )}
@@ -163,25 +171,27 @@ const jsonLd = {
               <a class="series-rail-title" href={getSeriesUrl(seriesCtx.config.id)}>
                 {seriesCtx.config.shortTitle}
               </a>
-              <span class="series-rail-progress">
-                {seriesCtx.index + 1} / {seriesCtx.posts.length}
+              <span class="series-rail-progress" aria-label="专栏阅读进度">
+                进度 {seriesCtx.index + 1}/{seriesCtx.posts.length}
               </span>
             </div>
             <ol class="series-rail-list">
               {seriesCtx.posts.map((item, idx) => {
                 const isCurrent = item.id === post.id;
-                const label = stripOrderPrefix(displayTitle(item));
+                const fullLabel = stripOrderPrefix(displayTitle(item));
+                const shortLabel = railTitle(item);
+                const orderLabel = formatOrder(item.data.seriesOrder ?? idx + 1);
                 return (
                   <li class={isCurrent ? 'is-current' : undefined}>
                     {isCurrent ? (
-                      <span class="series-rail-item is-current" aria-current="page">
-                        <span class="series-rail-num">{formatOrder(idx + 1)}</span>
-                        <span class="series-rail-text">{label}</span>
+                      <span class="series-rail-item is-current" aria-current="page" title={fullLabel}>
+                        <span class="series-rail-num">{orderLabel}</span>
+                        <span class="series-rail-text">{shortLabel}</span>
                       </span>
                     ) : (
-                      <a class="series-rail-item" href={`/posts/${item.id}/`}>
-                        <span class="series-rail-num">{formatOrder(idx + 1)}</span>
-                        <span class="series-rail-text">{label}</span>
+                      <a class="series-rail-item" href={`/posts/${item.id}/`} title={fullLabel}>
+                        <span class="series-rail-num">{orderLabel}</span>
+                        <span class="series-rail-text">{shortLabel}</span>
                       </a>
                     )}
                   </li>
@@ -219,18 +229,20 @@ const jsonLd = {
           <ol class="series-toc-list">
             {seriesCtx.posts.map((item, idx) => {
               const isCurrent = item.id === post.id;
+              const orderLabel = formatOrder(item.data.seriesOrder ?? idx + 1);
+              const cleanTitle = stripOrderPrefix(displayTitle(item));
               return (
                 <li class={isCurrent ? 'is-current' : undefined}>
                   {isCurrent ? (
                     <span class="series-toc-item" aria-current="page">
-                      <span class="series-toc-num">{formatOrder(idx + 1)}</span>
-                      <span class="series-toc-text">{displayTitle(item)}</span>
+                      <span class="series-toc-num">{orderLabel}</span>
+                      <span class="series-toc-text">{cleanTitle}</span>
                       <span class="series-toc-badge">当前</span>
                     </span>
                   ) : (
                     <a class="series-toc-item" href={`/posts/${item.id}/`}>
-                      <span class="series-toc-num">{formatOrder(idx + 1)}</span>
-                      <span class="series-toc-text">{displayTitle(item)}</span>
+                      <span class="series-toc-num">{orderLabel}</span>
+                      <span class="series-toc-text">{cleanTitle}</span>
                     </a>
                   )}
                 </li>

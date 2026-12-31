@@ -1,0 +1,227 @@
+<svg viewBox="0 0 960 760" width="960" height="760" xmlns="http://www.w3.org/2000/svg" role="img" aria-label="tiny-agent 四层存储、核心数据结构与指针关系图">
+  <defs>
+    <style>
+      .bg { fill: #0d1117; }
+      .font { font-family: -apple-system, BlinkMacSystemFont, "PingFang SC", "Hiragino Sans GB", "Microsoft YaHei", "Segoe UI", sans-serif; }
+      .mono { font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace; }
+      .h1 { font-size: 16px; font-weight: 700; fill: #f0f6fc; }
+      .h2 { font-size: 13.5px; font-weight: 700; fill: #f0f6fc; }
+      .h3 { font-size: 11.5px; font-weight: 700; fill: #f0f6fc; }
+      .sub { font-size: 10.5px; fill: #8b949e; }
+      .sub-hi { font-size: 10.5px; fill: #c9d1d9; }
+      .code { font-size: 10px; fill: #c9d1d9; }
+      .code-dim { font-size: 9.5px; fill: #8b949e; }
+      .code-xs { font-size: 8.4px; fill: #8b949e; }
+      .badge { font-size: 10px; font-weight: 700; }
+      .edge { font-size: 10px; font-weight: 600; fill: #d0d7de; }
+    </style>
+    <marker id="dm-blue" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse">
+      <path d="M 1 1.5 L 8.5 5 L 1 8.5 z" fill="#58a6ff" />
+    </marker>
+    <marker id="dm-purple" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse">
+      <path d="M 1 1.5 L 8.5 5 L 1 8.5 z" fill="#bc8cff" />
+    </marker>
+    <marker id="dm-amber" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse">
+      <path d="M 1 1.5 L 8.5 5 L 1 8.5 z" fill="#f0b429" />
+    </marker>
+    <marker id="dm-cyan" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse">
+      <path d="M 1 1.5 L 8.5 5 L 1 8.5 z" fill="#38bdf8" />
+    </marker>
+  </defs>
+
+  <!-- Canvas -->
+  <rect x="0" y="0" width="960" height="760" rx="16" class="bg" stroke="#30363d" stroke-width="1.5" />
+
+  <!-- Header -->
+  <rect x="24" y="16" width="30" height="20" rx="10" fill="#1f6feb" fill-opacity="0.24" />
+  <text x="39" y="29.5" text-anchor="middle" class="mono badge" fill="#58a6ff">00</text>
+  <text x="64" y="31" class="font h1">tiny-agent 数据结构与四层存储地图（cfd04bc）</text>
+
+  <!-- Legend -->
+  <line x1="636" y1="26" x2="658" y2="26" stroke="#bc8cff" stroke-width="2" />
+  <text x="664" y="30" class="font sub">外键 / 路径指针</text>
+  <line x1="772" y1="26" x2="794" y2="26" stroke="#f0b429" stroke-width="2" stroke-dasharray="4 3" />
+  <text x="800" y="30" class="font sub">可选通知 / 预览</text>
+
+  <!-- ===== LAYER 1: WORKER MEMORY ===== -->
+  <rect x="24" y="52" width="912" height="134" rx="13" fill="#1b160c" stroke="#f0b429" stroke-opacity="0.72" stroke-width="1.5" />
+  <text x="40" y="75" class="font h2">第 1 层 · Worker 进程内存（运行时对象）</text>
+  <text x="330" y="74.5" class="mono sub">src/worker/worker.ts · src/core/runtime.ts · src/core/budget.ts</text>
+  <rect x="786" y="61" width="136" height="19" rx="6" fill="#f0b429" fill-opacity="0.18" />
+  <text x="854" y="74" text-anchor="middle" class="font badge" fill="#f0b429">仅内存 · 崩溃即清空</text>
+
+  <!-- 1A: LeasedRun -->
+  <rect x="40" y="88" width="268" height="86" rx="9" fill="#0d1117" stroke="#f0b429" stroke-opacity="0.4" stroke-width="1" />
+  <text x="52" y="107" class="mono h3" fill="#fbbf24">LeasedRun</text>
+  <text x="296" y="107" text-anchor="end" class="font code-dim">db.ts:56</text>
+  <text x="52" y="125" class="mono code">id · status · lease_version</text>
+  <text x="52" y="142" class="mono code">checkpoint_path · steps_used</text>
+  <text x="52" y="159" class="mono code-dim">leaseDeadlineMs · leaseGuardMs</text>
+
+  <!-- 1B: Checkpoint -->
+  <rect x="322" y="88" width="352" height="86" rx="9" fill="#0d1117" stroke="#f0b429" stroke-opacity="0.4" stroke-width="1" />
+  <text x="334" y="107" class="mono h3" fill="#fbbf24">Checkpoint = { loopState, files }</text>
+  <text x="662" y="107" text-anchor="end" class="font code-dim">checkpoints.ts:12</text>
+  <text x="334" y="125" class="mono code">loopState: stepsUsed · toolHistory[] · pendingToolCall</text>
+  <text x="334" y="142" class="mono code">loopState: stopResult · budgetUsage · verification</text>
+  <text x="334" y="159" class="mono code-dim">files: Record&lt;string, string&gt;（如 {"sum.js": "..."}）</text>
+
+  <!-- 1C: RunBudget -->
+  <rect x="688" y="88" width="234" height="86" rx="9" fill="#0d1117" stroke="#f0b429" stroke-opacity="0.4" stroke-width="1" />
+  <text x="700" y="107" class="mono h3" fill="#fbbf24">RunBudget</text>
+  <text x="910" y="107" text-anchor="end" class="font code-dim">budget.ts:9</text>
+  <text x="700" y="125" class="mono code">calls &lt; 24（maxTotalCalls）</text>
+  <text x="700" y="142" class="mono code">totalTokens &lt; 200,000</text>
+  <text x="700" y="159" class="mono code-dim">elapsedMs &lt; 300s（排除等审批）</text>
+
+  <!-- ===== CONNECTORS: LAYER 1 <-> LAYER 2/3 ===== -->
+  <line x1="210" y1="186" x2="210" y2="232" stroke="#58a6ff" stroke-width="1.8" marker-start="url(#dm-blue)" marker-end="url(#dm-blue)" />
+  <rect x="82" y="198" width="256" height="20" rx="10" fill="#0d1117" stroke="#58a6ff" stroke-opacity="0.45" stroke-width="1" />
+  <text x="210" y="211.5" text-anchor="middle" class="font edge">claimNextRun / withLease / finishLease</text>
+
+  <line x1="786" y1="186" x2="786" y2="232" stroke="#bc8cff" stroke-width="1.8" marker-start="url(#dm-purple)" marker-end="url(#dm-purple)" />
+  <rect x="650" y="198" width="272" height="20" rx="10" fill="#0d1117" stroke="#bc8cff" stroke-opacity="0.5" stroke-width="1" />
+  <text x="786" y="211.5" text-anchor="middle" class="font edge">readCheckpoint / commitCheckpoint</text>
+
+  <!-- ===== LAYER 2: POSTGRESQL (LEFT) ===== -->
+  <rect x="24" y="236" width="568" height="352" rx="13" fill="#101a2d" stroke="#58a6ff" stroke-width="1.8" />
+  <text x="40" y="260" class="font h2">第 2 层 · PostgreSQL（18 张表 · dev 用 PGlite）</text>
+  <rect x="444" y="246" width="134" height="19" rx="6" fill="#58a6ff" fill-opacity="0.2" />
+  <text x="511" y="259" text-anchor="middle" class="font badge" fill="#58a6ff">唯一真相源 · 持久</text>
+
+  <!-- PG: sessions -->
+  <rect x="38" y="274" width="174" height="122" rx="9" fill="#0d1117" stroke="#58a6ff" stroke-opacity="0.55" stroke-width="1.2" />
+  <text x="49" y="293" class="mono h3" fill="#79c0ff">sessions</text>
+  <text x="202" y="293" text-anchor="end" class="font code-dim">会话头</text>
+  <text x="49" y="311" class="mono code">id (uuid PK)</text>
+  <text x="49" y="328" class="mono code">revision (int)</text>
+  <text x="49" y="345" class="mono code" fill="#79c0ff">head_run_id → runs</text>
+  <text x="49" y="362" class="mono code-dim">workspace_mode</text>
+  <text x="49" y="379" class="mono code-dim">initial_files (jsonb)</text>
+
+  <!-- PG: sessions <-> runs arrows -->
+  <line x1="212" y1="322" x2="250" y2="322" stroke="#58a6ff" stroke-width="1.5" marker-end="url(#dm-blue)" />
+  <line x1="250" y1="352" x2="212" y2="352" stroke="#58a6ff" stroke-width="1.5" marker-end="url(#dm-blue)" />
+
+  <!-- PG: runs -->
+  <rect x="254" y="274" width="324" height="122" rx="9" fill="#0d1117" stroke="#58a6ff" stroke-opacity="0.85" stroke-width="1.5" />
+  <text x="266" y="293" class="mono h3" fill="#79c0ff">runs（核心任务表）</text>
+  <text x="566" y="293" text-anchor="end" class="font code-dim">schema.sql:2</text>
+  <text x="266" y="311" class="mono code">id (PK) · idempotency_key (UNIQUE) · status</text>
+  <text x="266" y="328" class="mono code">lease_version · lease_expires_at · steps_used</text>
+  <text x="266" y="345" class="mono code" fill="#d2a8ff">checkpoint_path（指向对象存储）</text>
+  <text x="266" y="362" class="mono code">approval_request · approval_allowed · published</text>
+  <text x="266" y="379" class="mono code-xs">session_id, parent_run_id, frozen_inputs, shared_note</text>
+
+  <!-- PG: 4 sub-tables tied to runs.id -->
+  <rect x="38" y="410" width="138" height="102" rx="8" fill="#0d1117" stroke="#30363d" stroke-width="1.1" />
+  <text x="46" y="428" class="mono h3" fill="#93c5fd">run_leases</text>
+  <text x="46" y="446" class="mono code-xs">(run_id, lease_version)</text>
+  <text x="46" y="463" class="mono code">worker, outcome</text>
+  <text x="46" y="480" class="mono code-dim">sandbox_id</text>
+  <text x="46" y="498" class="font code-dim">每次认领记 1 行</text>
+
+  <rect x="182" y="410" width="112" height="102" rx="8" fill="#0d1117" stroke="#30363d" stroke-width="1.1" />
+  <text x="190" y="428" class="mono h3" fill="#93c5fd">run_events</text>
+  <text x="190" y="446" class="mono code-xs">seq (serial PK)</text>
+  <text x="190" y="463" class="mono code">run_id, kind</text>
+  <text x="190" y="480" class="mono code-dim">detail, at</text>
+  <text x="190" y="498" class="font code-dim">SSE 断线补读源</text>
+
+  <rect x="300" y="410" width="154" height="102" rx="8" fill="#0d1117" stroke="#30363d" stroke-width="1.1" />
+  <text x="308" y="428" class="mono h3" fill="#93c5fd">model_calls</text>
+  <text x="308" y="443" class="mono code-xs">(run_id, step)</text>
+  <text x="308" y="457" class="mono code-xs">input_tokens, output_tokens</text>
+  <text x="308" y="471" class="mono code-xs">route_tries, budget_report</text>
+  <text x="308" y="486" class="mono code" fill="#d2a8ff">model_input_gzip</text>
+  <text x="308" y="501" class="mono code" fill="#d2a8ff">model_input_path</text>
+
+  <rect x="460" y="410" width="118" height="102" rx="8" fill="#0d1117" stroke="#30363d" stroke-width="1.1" />
+  <text x="468" y="428" class="mono h3" fill="#93c5fd">stored_objects</text>
+  <text x="468" y="446" class="mono code-xs" fill="#d2a8ff">object_path (PK)</text>
+  <text x="468" y="463" class="mono code">run_id</text>
+  <text x="468" y="480" class="mono code">lease_version</text>
+  <text x="468" y="498" class="font code-dim">上传前先登记</text>
+
+  <!-- PG: Remaining 12 tables strip -->
+  <rect x="38" y="522" width="540" height="54" rx="8" fill="#0d1117" stroke="#30363d" stroke-width="1" />
+  <text x="50" y="540" class="font badge" fill="#79c0ff">其余 12 张表（共 18 张表 · inspect 巡检 14 张单任务表）：</text>
+  <text x="50" y="556" class="mono code-xs">child_runs, shared_note, runtime_config, project_prompts, trace_spans, trace_scores</text>
+  <text x="50" y="569" class="mono code-xs">knowledge_docs, memory_evidence, debug_frames, debug_controls, eval_batches, eval_results</text>
+
+  <!-- ===== LAYER 3: OBJECT STORE (RIGHT) ===== -->
+  <rect x="654" y="236" width="282" height="352" rx="13" fill="#1c152b" stroke="#bc8cff" stroke-width="1.6" />
+  <text x="668" y="260" class="font h2">第 3 层 · 对象存储</text>
+  <rect x="814" y="246" width="110" height="19" rx="6" fill="#bc8cff" fill-opacity="0.2" />
+  <text x="869" y="259" text-anchor="middle" class="font badge" fill="#d2a8ff">不可变 · 持久</text>
+
+  <!-- Object Store: checkpoints/ -->
+  <rect x="668" y="274" width="254" height="128" rx="9" fill="#0d1117" stroke="#bc8cff" stroke-opacity="0.65" stroke-width="1.2" />
+  <text x="680" y="294" class="mono h3" fill="#d2a8ff">checkpoints/</text>
+  <text x="910" y="294" text-anchor="end" class="font code-dim">≤ 16 MiB</text>
+  <text x="680" y="313" class="mono code">&lt;runId&gt;/&lt;leaseVersion&gt;/&lt;uuid&gt;.json.gz</text>
+  <text x="680" y="333" class="mono code-dim">内容: { loopState, files }</text>
+  <text x="680" y="352" class="font sub-hi">• 每次提交写新 UUID，绝不覆盖旧文件</text>
+  <text x="680" y="369" class="font sub-hi">• 上传后再经 withLease 更新 PG 指针</text>
+  <text x="680" y="386" class="font sub">• dev: 本地目录 · prod: S3 / 阿里云 OSS</text>
+
+  <!-- Object Store: model-inputs/ -->
+  <rect x="668" y="416" width="254" height="110" rx="9" fill="#0d1117" stroke="#bc8cff" stroke-opacity="0.5" stroke-width="1.2" />
+  <text x="680" y="436" class="mono h3" fill="#d2a8ff">model-inputs/</text>
+  <text x="910" y="436" text-anchor="end" class="font code-dim">&gt; 32 KiB 溢出</text>
+  <text x="680" y="455" class="mono code">&lt;runId&gt;/&lt;leaseVersion&gt;/&lt;uuid&gt;.json.gz</text>
+  <text x="680" y="475" class="mono code-dim">内容: { messages, tools }（观测快照）</text>
+  <text x="680" y="494" class="font sub-hi">• ≤ 32 KiB 直接 gzip 存 PG 列</text>
+  <text x="680" y="511" class="font sub">• 仅排障回看，不参与任务恢复</text>
+
+  <!-- Object Store: GC footer -->
+  <rect x="668" y="538" width="254" height="38" rx="8" fill="#0d1117" stroke="#30363d" stroke-width="1" />
+  <text x="680" y="555" class="mono code" fill="#d2a8ff">deleteOrphanObjects()</text>
+  <text x="680" y="569" class="font code-dim">每 60s 清理 &gt; 1h 未引用旧对象（每批 ≤ 32）</text>
+
+  <!-- ===== CROSS-LAYER POINTER ARROWS (DRAWN ON TOP OF LAYER 3) ===== -->
+  <!-- runs.checkpoint_path -> checkpoints/ -->
+  <line x1="578" y1="342" x2="665" y2="342" stroke="#bc8cff" stroke-width="1.8" marker-end="url(#dm-purple)" />
+  <rect x="594" y="324" width="48" height="15" rx="4" fill="#0d1117" />
+  <text x="618" y="335" text-anchor="middle" class="font code-dim" fill="#d2a8ff">最新指针</text>
+
+  <!-- model_calls.model_input_path -> model-inputs/ -->
+  <path d="M 454 498 L 457 498 L 457 517 L 616 517 L 616 482 L 665 482" fill="none" stroke="#bc8cff" stroke-width="1.5" marker-end="url(#dm-purple)" />
+
+  <!-- stored_objects.object_path -> GC covering both checkpoints/ & model-inputs/ -->
+  <path d="M 578 444 L 628 444 L 628 386 L 665 386" fill="none" stroke="#bc8cff" stroke-width="1.4" stroke-dasharray="4 3" marker-end="url(#dm-purple)" />
+  <path d="M 628 444 L 665 444" fill="none" stroke="#bc8cff" stroke-width="1.4" stroke-dasharray="4 3" marker-end="url(#dm-purple)" />
+  <rect x="592" y="426" width="54" height="15" rx="4" fill="#0d1117" />
+  <text x="619" y="437" text-anchor="middle" class="font code-dim" fill="#d2a8ff">两类 GC</text>
+
+  <!-- ===== CONNECTORS TO ROW 3 ===== -->
+  <line x1="238" y1="588" x2="238" y2="624" stroke="#38bdf8" stroke-width="1.8" marker-end="url(#dm-cyan)" />
+  <rect x="132" y="596" width="212" height="19" rx="9" fill="#0d1117" stroke="#38bdf8" stroke-opacity="0.45" stroke-width="1" />
+  <text x="238" y="609" text-anchor="middle" class="font edge">run_events.seq → SSE Last-Event-ID</text>
+
+  <!-- ===== LAYER 4: BROWSER / API PREVIEW + REDIS ===== -->
+  <!-- Bottom Left: API Server & Browser SSE -->
+  <rect x="24" y="628" width="444" height="114" rx="13" fill="#10202e" stroke="#38bdf8" stroke-opacity="0.72" stroke-width="1.4" />
+  <text x="40" y="651" class="font h2">API Server 内存 &amp; 浏览器 SSE</text>
+  <rect x="336" y="637" width="118" height="19" rx="6" fill="#38bdf8" fill-opacity="0.18" />
+  <text x="395" y="650" text-anchor="middle" class="font badge" fill="#38bdf8">聚合读 · 预览易失</text>
+  <text x="40" y="672" class="mono code">GET /runs/:id</text>
+  <text x="148" y="672" class="font sub-hi">合并 runs + Checkpoint + run_leases + run_events</text>
+  <text x="40" y="692" class="mono code">GET /runs/:id/events</text>
+  <text x="184" y="692" class="font sub-hi">持久事件靠 Last-Event-ID 按 seq 补读</text>
+  <text x="40" y="712" class="mono code-dim">textPreviewByRun / thinkingPreviewByRun</text>
+  <text x="40" y="728" class="font code-dim">API 进程内存保留流式前缀（120s 清理），重启清空，不写入数据库</text>
+
+  <!-- Dashed connector: API <-> Redis -->
+  <line x1="468" y1="685" x2="492" y2="685" stroke="#f0b429" stroke-width="1.8" stroke-dasharray="4 3" marker-start="url(#dm-amber)" marker-end="url(#dm-amber)" />
+
+  <!-- Bottom Right: Redis -->
+  <rect x="492" y="628" width="444" height="114" rx="13" fill="#21190c" stroke="#f0b429" stroke-width="1.4" stroke-dasharray="6 3.5" />
+  <text x="508" y="651" class="font h2">第 4 层 · Redis（可选 · 断开可降级）</text>
+  <rect x="812" y="637" width="110" height="19" rx="6" fill="#f0b429" fill-opacity="0.18" />
+  <text x="867" y="650" text-anchor="middle" class="font badge" fill="#f0b429">易失 · 非真相源</text>
+  <text x="508" y="672" class="mono code">Pub/Sub: tiny:wake · tiny:lease-check · tiny:stream-stop</text>
+  <text x="508" y="691" class="mono code">Pub/Sub: tiny:text-delta · tiny:thinking-delta</text>
+  <text x="508" y="710" class="mono code-dim">Stream : tiny:run:&lt;id&gt;:signals（MAXLEN ~ 64, TTL 300s）</text>
+  <text x="508" y="728" class="font code-dim">只存轻量信号与实时碎片；未配置或断线时，Worker 定时轮询 PostgreSQL</text>
+</svg>

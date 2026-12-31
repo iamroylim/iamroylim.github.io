@@ -79,7 +79,7 @@ export function getSeriesUrl(seriesId: string): string {
 }
 
 export function getSeriesBadge(post: BlogPost): string | undefined {
-  if (!post.data.seriesOrder) return undefined;
+  if (post.data.seriesOrder === undefined) return undefined;
   const order = formatOrder(post.data.seriesOrder);
   const cfg = post.data.series ? SERIES_MAP[post.data.series] : undefined;
   return `${cfg?.badgeLabel ?? '专栏'} ${order}`;

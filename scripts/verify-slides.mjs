@@ -11,6 +11,7 @@ import { dirname, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { TINY_AGENT_COMMIT } from '../src/data/slide-decks/types.ts';
 import { industrialAgentOverview, industrialAgentChapterMeta } from '../src/data/slide-decks/chapters/overview.ts';
+import { prefaceDecks } from '../src/data/slide-decks/chapters/preface.ts';
 import { ch01ToCh03Decks } from '../src/data/slide-decks/chapters/ch01-ch03.ts';
 import { ch04ToCh06Decks } from '../src/data/slide-decks/chapters/ch04-ch06.ts';
 import { ch07ToCh09Decks } from '../src/data/slide-decks/chapters/ch07-ch09.ts';
@@ -47,6 +48,7 @@ function getFileLines(relPath) {
 }
 
 const postDeckEntries = [
+  ...Object.entries(prefaceDecks),
   ...Object.entries(ch01ToCh03Decks),
   ...Object.entries(ch04ToCh06Decks),
   ...Object.entries(ch07ToCh09Decks),

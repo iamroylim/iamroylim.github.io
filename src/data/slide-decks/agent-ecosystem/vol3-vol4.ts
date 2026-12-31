@@ -3,26 +3,32 @@ import type { ChapterGuideMeta, SlideDeck } from '../types';
 export const ecoVol3To4ChapterMeta: Record<string, ChapterGuideMeta> = {
   'why-mcp-protocol-and-when-cli-wins': {
     question: '查询 PR #42 的文件时，工具定义、调用参数和结果分别在哪里？',
+    railTitle: 'MCP 协议与 CLI',
     chips: ['MCP 2026-07-28', 'stdio', 'Streamable HTTP', 'CLI'],
   },
   'why-four-agent-protocols-mcp-agui-a2a-acp': {
     question: '编辑器请求、审查任务和网页审批怎样关联到同一次修改？',
+    railTitle: '四大 Agent 协议',
     chips: ['ACP', 'MCP', 'A2A v1.0', 'AG-UI'],
   },
   'why-cdp-and-accessibility-tree': {
     question: '公告改变了布局，怎样确认点中的仍是订单 42 的提交按钮？',
+    railTitle: 'CDP 与无障碍树',
     chips: ['CDP', 'DOM', '无障碍树', '命中测试'],
   },
   'why-pty-pgid-and-microvm-for-agents': {
     question: '为什么命令没有输出，终止启动器后又是谁在监听端口？',
+    railTitle: '子进程、PTY 与隔离',
     chips: ['标准流', 'PTY', 'PGID', '文件隔离'],
   },
   'why-webhook-async-ack-and-idempotency': {
     question: '确认丢失和后台进程退出，会分别让哪个操作重复？',
+    railTitle: 'Webhook 验签与幂等',
     chips: ['Webhook', '验签', '唯一键', '幂等'],
   },
   'why-tpm-ratelimit-ttft-timeout-and-otel-genai': {
     question: '模型调用前怎样预留额度，输出中断后怎样判断超时和用量？',
+    railTitle: '限流、超时与 OTel',
     chips: ['TPM', '首段文字', '超时取消', 'OTel GenAI'],
   },
 };

@@ -16,6 +16,7 @@ const blog = defineCollection({
     coverTheme: z
       .enum([
         'agent',
+        'data-map',
         'context',
         'growth',
         'seo',
@@ -51,7 +52,7 @@ const blog = defineCollection({
     featured: z.boolean().default(false),
     draft: z.boolean().default(false),
     series: z.string().optional(),
-    seriesOrder: z.number().int().positive().optional(),
+    seriesOrder: z.number().int().min(0).optional(),
     seriesStage: z.string().optional(),
   }),
 });
